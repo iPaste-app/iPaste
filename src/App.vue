@@ -2,22 +2,30 @@
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from "vue";
-import { AlertCircle, CheckCircle2, ChevronRight, ClipboardCopy, CornerDownLeft, FolderInput, Inbox, Pencil, Plus, Trash2, X } from "lucide-vue-next";
+import { AlertCircle, CheckCircle2, ChevronRight, ClipboardCopy, CornerDownLeft, FolderInput, Inbox, Pencil, Plus, Share2, TextCursorInput, Trash2, X } from "lucide-vue-next";
 import AppCenterView from "./components/AppCenterView.vue";
 import CategoryRail from "./components/CategoryRail.vue";
 import ClipCard from "./components/ClipCard.vue";
 import ContentPinIcon from "./components/ContentPinIcon.vue";
 import ClipViewerWindow from "./components/ClipViewerWindow.vue";
+import QuickSearchPanel from "./components/QuickSearchPanel.vue";
 import SettingsWindow from "./components/SettingsWindow.vue";
 import StarPrompt from "./components/StarPrompt.vue";
 import TopBar from "./components/TopBar.vue";
 import UpdateDialog from "./components/UpdateDialog.vue";
+import LanShareDialog from "./components/LanShareDialog.vue";
 import { useUpdater } from "./composables/useUpdater";
 import { usePanelViewport } from "./composables/usePanelViewport";
 import { useElementWidth } from "./composables/useElementWidth";
+import {
+  refreshFileReferencePreviews,
+  setFileReferencePreviewSurfaceVisible,
+  useFileReferencePreview,
+} from "./composables/useFileReferencePreview";
 import { cleanLanguage, setLanguage, t } from "./i18n";
 import { clipImageSrc } from "./lib/clipMedia";
-import { categoryDisplayName, clipMetricText, formatShortcut, formatTime, typeLabel } from "./lib/format";
+import { clipFileName, fileIconSrc } from "./lib/clipFile";
+import { categoryDisplayName, clipMetricText, formatTime, typeLabel } from "./lib/format";
 import { ipasteApi } from "./lib/ipasteApi";
 import { clipColumnCount, selectionDelta, submenuPlacement } from "./lib/panelLayout";
 import { openGitHubRepository } from "./lib/starPrompt";
@@ -27,12 +35,19 @@ import type { Category, ClipViewItem } from "./types";
 const CATEGORY_COLORS = ["#0D9488", "#2563EB", "#7C3AED", "#D97706", "#DC2626", "#475569"];
 const store = useIpasteStore();
 const updater = useUpdater();
+const shareItem = ref<ClipViewItem | null>(null);
+const shareDialog = ref<InstanceType<typeof LanShareDialog> | null>(null);
+const showShareEnded = ref(false);
+let shareEndedTimer: ReturnType<typeof setTimeout> | undefined;
 const windowSearchParams = new URLSearchParams(window.location.search);
 const isSettingsWindow = windowSearchParams.get("window") === "settings";
 const isClipViewerWindow = windowSearchParams.get("window") === "clip-viewer";
 const isStarPromptPreview = import.meta.env.DEV && windowSearchParams.get("preview") === "star-prompt";
 const starPromptPreviewLanguage = windowSearchParams.get("preview-language");
 const isMacOs = /mac/i.test(navigator.platform) || /Mac OS/i.test(navigator.userAgent);
+const topBar = ref<InstanceType<typeof TopBar> | null>(null);
+const quickSearch = ref<InstanceType<typeof QuickSearchPanel> | null>(null);
+const isSearchOpen = ref(false);
 const isPreservingCurrentApp = ref(false);
 const showStarPrompt = ref(false);
 const isStarPromptBusy = ref(false);
@@ -57,14 +72,6 @@ const quickPreviewSelectedText = ref("");
 const isAppCenterOpen = ref(false);
 const appCenterElement = ref<InstanceType<typeof AppCenterView> | null>(null);
 const appCenterSearch = ref("");
-const panelSearch = computed({
-  get: () => isAppCenterOpen.value ? appCenterSearch.value : store.search,
-  set: (value: string) => {
-    if (isAppCenterOpen.value) appCenterSearch.value = value;
-    else store.search = value;
-  },
-});
-watch(isAppCenterOpen, () => { appCenterSearch.value = ""; });
 const pendingDeleteContextKey = ref<string | null>(null);
 const editingClipKey = ref<string | null>(null);
 const editingClipName = ref("");
@@ -95,7 +102,6 @@ let moveSubmenuCloseTimer: number | null = null;
 let clipListScrollTimer: number | null = null;
 let clipListResetFrame: number | null = null;
 let selectionScrollFrame: number | null = null;
-let searchReloadTimer: number | null = null;
 let quickPreviewOpenTimer: number | null = null;
 let starPromptTimer: number | null = null;
 let starThanksTimer: number | null = null;
@@ -129,7 +135,6 @@ const categoryItemCounts = computed(() =>
   }, {}),
 );
 
-const formattedShortcut = computed(() => `${formatShortcut("CommandOrControl+F")} ${t("shortcut.search")}`);
 const { width: panelWidth, flushSize } = usePanelViewport(!isSettingsWindow && !isClipViewerWindow, () => {
   closeFloatingLayers();
   scheduleSelectedClipScroll();
@@ -153,12 +158,12 @@ const isQuickPreviewLocked = computed(() => isQuickPreviewPinned.value);
 const quickPreviewTitle = computed(() => {
   const item = quickPreviewItem.value;
   if (!item) return "";
-  return item.displayName?.trim() || "";
+  return item.displayName?.trim() || (item.clipType === "file" ? clipFileName(item.text) : "");
 });
 const quickPreviewAriaLabel = computed(() => {
   const item = quickPreviewItem.value;
   if (!item) return "";
-  return item.displayName?.trim() || t("clip.clipboardTitle", { type: typeLabel(item.clipType) });
+  return item.displayName?.trim() || (item.clipType === "file" ? clipFileName(item.text) : t("clip.clipboardTitle", { type: typeLabel(item.clipType) }));
 });
 const quickPreviewContent = computed(() => quickPreviewItem.value?.text || quickPreviewItem.value?.previewText || "");
 const quickPreviewImageSrc = computed(() => quickPreviewItem.value ? clipImageSrc(quickPreviewItem.value) : "");
@@ -167,12 +172,57 @@ const quickPreviewTime = computed(() => {
   if (!item) return "";
   return item.collection === "history" ? item.lastCapturedAt : item.createdAt;
 });
+const quickPreviewFile = useFileReferencePreview(
+  () => quickPreviewItem.value?.clipType === "file" ? quickPreviewItem.value.text : null,
+  () => {
+    const item = quickPreviewItem.value;
+    if (!item) return "";
+    return item.collection === "history" ? item.lastCapturedAt : item.updatedAt;
+  },
+);
 const quickPreviewSize = computed(() => {
   const item = quickPreviewItem.value;
   if (!item) return "";
-  return clipMetricText(item.clipType, item.text, item.previewText);
+  return clipMetricText(item.clipType, item.text, item.previewText, quickPreviewFile.size.value);
 });
 const quickPreviewColorValue = computed(() => quickPreviewContent.value.trim());
+
+function openSearch() {
+  if (shareItem.value || updater.updateDialogOpen.value) return;
+  if (isSearchOpen.value) {
+    quickSearch.value?.focusInput(true);
+    return;
+  }
+  closeFloatingLayers();
+  cancelItemDrag();
+  isSearchOpen.value = true;
+}
+
+function closeSearch(restoreFocus = true) {
+  if (!isSearchOpen.value) return;
+  isSearchOpen.value = false;
+  appCenterSearch.value = "";
+  if (restoreFocus) topBar.value?.focusSearchTrigger();
+}
+
+function toggleSearch() {
+  if (isSearchOpen.value) closeSearch();
+  else openSearch();
+}
+
+function handleTopBarPress(event: PointerEvent) {
+  if (!topBar.value?.isSearchTrigger(event.target)) closeSearch(false);
+}
+
+function finishSearchReveal() {
+  closeSearch(false);
+  void nextTick(() => {
+    const card = clipListElement.value?.querySelector<HTMLElement>(".clip-card-selected");
+    if (card) card.focus({ preventScroll: true });
+    else topBar.value?.focusSearchTrigger();
+    scheduleSelectedClipScroll();
+  });
+}
 
 function toggleAppCenter() {
   isAppCenterOpen.value = !isAppCenterOpen.value;
@@ -182,12 +232,15 @@ function toggleAppCenter() {
 }
 
 function handlePanelShortcutOpened() {
+  closeSearch(false);
   isAppCenterOpen.value = false;
   closeFloatingLayers();
   scheduleClipListScrollReset();
+  refreshFileReferencePreviews();
 }
 
 function handleAppCenterShortcutOpened() {
+  closeSearch(false);
   isAppCenterOpen.value = true;
   closeFloatingLayers();
   scheduleClipListScrollReset();
@@ -201,7 +254,7 @@ onMounted(async () => {
   document.addEventListener("keydown", handleKeydown, true);
   document.addEventListener("keyup", handleKeyup, true);
   document.addEventListener("selectionchange", handleSelectionChange);
-  window.addEventListener("blur", closeFloatingLayers);
+  window.addEventListener("blur", handleWindowBlur);
   document.addEventListener("visibilitychange", handleVisibilityChange);
 
   await store.load();
@@ -237,16 +290,17 @@ onUnmounted(() => {
   if (isClipViewerWindow) return;
   if (isSettingsWindow) return;
 
+  clearShareEndedMessage();
+
   document.removeEventListener("keydown", handleKeydown, true);
   document.removeEventListener("keyup", handleKeyup, true);
   document.removeEventListener("selectionchange", handleSelectionChange);
-  window.removeEventListener("blur", closeFloatingLayers);
+  window.removeEventListener("blur", handleWindowBlur);
   document.removeEventListener("visibilitychange", handleVisibilityChange);
   clearMoveSubmenuCloseTimer();
   clearClipListScrollTimer();
   clearClipListResetFrame();
   clearSelectionScrollFrame();
-  clearSearchReloadTimer();
   clearQuickPreviewTimer();
   clearStarPromptTimer();
   clearStarThanksTimer();
@@ -262,18 +316,11 @@ onUnmounted(() => {
   document.body.classList.remove("ipaste-preserve-current-app");
 });
 
-watch(
-  () => store.search,
-  () => {
-    store.clampSelection();
-    if (store.selectedCategoryId === "history") {
-      scheduleSearchReload();
-    }
-  },
-);
+watch([isAppCenterOpen, () => store.selectedCategoryId], () => closeSearch(false));
+watch(updater.updateDialogOpen, (open) => { if (open) closeSearch(false); });
 
 watch(
-  () => [store.selectedIndex, store.selectedCategoryId, store.search],
+  () => [store.selectedIndex, store.selectedCategoryId],
   () => scheduleSelectedClipScroll(),
   { flush: "post" },
 );
@@ -287,10 +334,13 @@ function applyPanelVisibility(
   activateDefault = false,
 ) {
   isPanelVisible = payload.visible;
+  setFileReferencePreviewSurfaceVisible(payload.visible);
+  closeSearch(false);
   closeFloatingLayers();
   const nativePanel = payload.visible && Boolean(payload.nativePanel);
   isPreservingCurrentApp.value = payload.visible && payload.preservesCurrentApp && !nativePanel;
   if (!payload.visible) {
+    clearShareEndedMessage();
     void flushSize();
     clearStarPromptTimer();
     clearStarThanksTimer();
@@ -300,7 +350,6 @@ function applyPanelVisibility(
     clearSelectionScrollFrame();
     clearClipListScrollTimer();
     isClipListScrolling.value = false;
-    store.clearSearch();
     isAppCenterOpen.value = false;
     blurActiveElement();
     return;
@@ -314,6 +363,7 @@ function applyPanelVisibility(
     scheduleActiveElementBlur();
   }
   blurCategoryFocus();
+  refreshFileReferencePreviews();
   scheduleSilentUpdateCheck();
   scheduleStarPromptForPanelOpen();
 }
@@ -497,6 +547,51 @@ async function copyContextItem() {
   closeFloatingLayers();
   if (!item) return;
   await store.copyItem(item);
+}
+
+function shareContextItem() {
+  const item = contextMenu.value?.item;
+  closeFloatingLayers();
+  clearShareEndedMessage();
+  if (item) shareItem.value = item;
+}
+
+function clearShareEndedMessage() {
+  clearTimeout(shareEndedTimer);
+  shareEndedTimer = undefined;
+  showShareEnded.value = false;
+}
+
+function handleShareEnded() {
+  shareItem.value = null;
+  clearShareEndedMessage();
+  if (!isPanelVisible) return;
+  showShareEnded.value = true;
+  shareEndedTimer = setTimeout(clearShareEndedMessage, 1800);
+}
+
+async function copyContextFilePath() {
+  const item = contextMenu.value?.item;
+  closeFloatingLayers();
+  if (item?.clipType !== "file") return;
+  store.error = null;
+  try {
+    await ipasteApi.copyTextEphemeral(item.text);
+  } catch (error) {
+    store.error = String(error);
+  }
+}
+
+async function pasteContextFilePath() {
+  const item = contextMenu.value?.item;
+  closeFloatingLayers();
+  if (item?.clipType !== "file") return;
+  store.error = null;
+  try {
+    await ipasteApi.applyTextEphemeral(item.text);
+  } catch (error) {
+    store.error = String(error);
+  }
 }
 
 async function renameContextItem() {
@@ -761,10 +856,16 @@ async function copyQuickPreviewItem() {
   const item = quickPreviewItem.value;
   if (!item) return;
   await store.copyItem(item);
+  if (store.error) closeQuickPreview();
 }
 
 async function pasteQuickPreviewSelection() {
   const item = quickPreviewItem.value;
+  if (item?.clipType === "file") {
+    await store.applyItem(item);
+    closeQuickPreview();
+    return;
+  }
   const selectedText = quickPreviewSelectedText.value.trim();
   if (!item || !selectedText) return;
 
@@ -773,7 +874,7 @@ async function pasteQuickPreviewSelection() {
 }
 
 function handleSelectionChange() {
-  if (!quickPreviewItem.value) {
+  if (!quickPreviewItem.value || quickPreviewItem.value.clipType === "file") {
     quickPreviewSelectedText.value = "";
     return;
   }
@@ -869,11 +970,25 @@ async function openClipViewer(item: ClipViewItem) {
 function handleKeydown(event: KeyboardEvent) {
   if (event.defaultPrevented || event.isComposing || event.keyCode === 229) return;
 
+  if (shareItem.value) {
+    if (event.key === "Escape") {
+      event.preventDefault();
+      shareItem.value = null;
+    }
+    return;
+  }
+
   if (updater.updateDialogOpen.value) {
     if (event.key === "Escape") {
       event.preventDefault();
       updater.dismissUpdateDialog();
     }
+    return;
+  }
+
+  if (handleSearchKeydown(event)) return;
+  if (event.repeat && (event.key === "Enter" || event.key === "Escape") && !isEditableTarget(event.target)) {
+    event.preventDefault();
     return;
   }
 
@@ -913,10 +1028,6 @@ function handleKeydown(event: KeyboardEvent) {
       isAppCenterOpen.value = false;
       return;
     }
-    if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "f") {
-      event.preventDefault();
-      focusSearch();
-    }
     return;
   }
 
@@ -937,6 +1048,7 @@ function handleKeydown(event: KeyboardEvent) {
   }
 
   if (isEditableTarget(event.target)) return;
+  if (event.key === "Enter" && topBar.value?.isSearchTrigger(event.target)) return;
 
   if (contextMenu.value) {
     if (event.key === "Escape") {
@@ -946,15 +1058,32 @@ function handleKeydown(event: KeyboardEvent) {
     return;
   }
 
-  if (handlePanelKey(event.key)) {
+  if (handlePanelKey(event.key)) event.preventDefault();
+}
+
+function handleSearchKeydown(event: KeyboardEvent) {
+  if (quickSearch.value?.isComposing()) return true;
+  const isSearchShortcut = (event.metaKey || event.ctrlKey) && !event.altKey && !event.shiftKey
+    && event.key.toLowerCase() === "f";
+  if (isSearchShortcut && (isSearchOpen.value || !isEditableTarget(event.target))) {
     event.preventDefault();
-    return;
+    if (!event.repeat) openSearch();
+    return true;
+  }
+  if (!isSearchOpen.value) return false;
+
+  if (event.key === "Escape") {
+    if (isAppCenterOpen.value && !quickSearch.value?.containsFocus()
+      && document.querySelector(".mfa-context-menu, .mfa-editor-open")) return true;
+  } else if (event.altKey || event.shiftKey || event.ctrlKey || event.metaKey) {
+    return true;
+  } else if (event.key === "Enter" && event.target instanceof HTMLElement && event.target.closest("button")) {
+    if (event.repeat) event.preventDefault();
+    return true;
   }
 
-  if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "f") {
-    event.preventDefault();
-    focusSearch();
-  }
+  if (quickSearch.value?.handleKey(event.key, event.repeat)) event.preventDefault();
+  return true;
 }
 
 function handleKeyup(event: KeyboardEvent) {
@@ -976,8 +1105,17 @@ function hasQuickPreviewModifier(event: KeyboardEvent) {
 type PanelKey = "ArrowDown" | "ArrowUp" | "ArrowRight" | "ArrowLeft" | "Enter" | "Escape";
 
 function handlePanelKey(key: string) {
+  if (shareItem.value) {
+    if (key === "Escape") shareItem.value = null;
+    if (key === "Enter") shareDialog.value?.handleNativeEnter();
+    return true;
+  }
   if (updater.updateDialogOpen.value) {
     if (key === "Escape") updater.dismissUpdateDialog();
+    return true;
+  }
+  if (isSearchOpen.value && (!isAppCenterOpen.value || quickSearch.value?.containsFocus())) {
+    quickSearch.value?.handleKey(key);
     return true;
   }
   if (showStarPrompt.value && key === "Escape") {
@@ -988,7 +1126,8 @@ function handlePanelKey(key: string) {
   if (isAppCenterOpen.value) {
     if (appCenterElement.value?.handleNativePanelKey(key)) return true;
     if (key === "Escape") {
-      isAppCenterOpen.value = false;
+      if (isSearchOpen.value) closeSearch();
+      else isAppCenterOpen.value = false;
       return true;
     }
     return false;
@@ -1045,13 +1184,8 @@ function isEditableTarget(target: EventTarget | null) {
   return Boolean(target.closest("input, textarea, select, [contenteditable='true']"));
 }
 
-function focusSearch() {
-  const input = document.querySelector<HTMLInputElement>(".search-box input");
-  input?.focus();
-  input?.select();
-}
-
 async function hidePanelFromUi() {
+  closeSearch(false);
   blurActiveElement();
   await flushSize();
   await store.hidePanel();
@@ -1059,7 +1193,7 @@ async function hidePanelFromUi() {
 
 function scheduleActiveElementBlur() {
   void nextTick(() => {
-    window.requestAnimationFrame(blurActiveElement);
+    window.requestAnimationFrame(() => { if (!isSearchOpen.value) blurActiveElement(); });
   });
 }
 
@@ -1090,10 +1224,16 @@ function closeFloatingLayers() {
   categoryRailElement.value?.closeFloatingLayers();
 }
 
+function handleWindowBlur() {
+  closeSearch(false);
+  closeFloatingLayers();
+}
+
 function handleVisibilityChange() {
   if (document.hidden) {
-    closeFloatingLayers();
+    handleWindowBlur();
   } else {
+    refreshFileReferencePreviews();
     scheduleSilentUpdateCheck();
   }
 }
@@ -1232,20 +1372,6 @@ function clearSelectionScrollFrame() {
   selectionScrollFrame = null;
 }
 
-function scheduleSearchReload() {
-  clearSearchReloadTimer();
-  searchReloadTimer = window.setTimeout(() => {
-    searchReloadTimer = null;
-    void store.reloadClips();
-  }, 160);
-}
-
-function clearSearchReloadTimer() {
-  if (searchReloadTimer === null) return;
-  window.clearTimeout(searchReloadTimer);
-  searchReloadTimer = null;
-}
-
 function scrollSelectedClipIntoView() {
   const list = clipListElement.value;
   const selectedCard = list?.querySelector<HTMLElement>(".clip-card-selected");
@@ -1281,25 +1407,34 @@ function scrollSelectedClipIntoView() {
     @click="closeFloatingLayers"
   >
     <section class="flex min-w-0 flex-1 flex-col">
-      <div class="relative">
-        <TopBar
-          v-model="panelSearch"
-          :shortcut="formattedShortcut"
-          :settings-open="false"
-          :app-center-open="isAppCenterOpen"
-          :append-copy-enabled="store.isAppendCopyEnabled"
-          :append-copy-timeout-minutes="store.appendCopyTimeoutMinutes"
-          :has-update="updater.hasAvailableUpdate.value"
-          :downloading-update="updater.updateStatus.value === 'downloading'"
-          :update-progress="updater.updateProgressPercent.value"
-          :update-label="updater.updateButtonText.value"
-          @toggle-settings="store.showSettings"
-          @toggle-app-center="toggleAppCenter"
-          @toggle-append-copy="store.toggleAppendCopy"
-          @open-update="updater.openUpdateDialog"
-          @close="hidePanelFromUi"
-        />
-      </div>
+      <TopBar
+        ref="topBar"
+        :search-open="isSearchOpen"
+        :settings-open="false"
+        :app-center-open="isAppCenterOpen"
+        :append-copy-enabled="store.isAppendCopyEnabled"
+        :append-copy-timeout-minutes="store.appendCopyTimeoutMinutes"
+        :has-update="updater.hasAvailableUpdate.value"
+        :downloading-update="updater.updateStatus.value === 'downloading'"
+        :update-progress="updater.updateProgressPercent.value"
+        :update-label="updater.updateButtonText.value"
+        @pointerdown.capture="handleTopBarPress"
+        @toggle-search="toggleSearch"
+        @toggle-settings="store.showSettings"
+        @toggle-app-center="toggleAppCenter"
+        @toggle-append-copy="store.toggleAppendCopy"
+        @open-update="updater.openUpdateDialog"
+        @close="hidePanelFromUi"
+      />
+
+      <LanShareDialog v-if="shareItem" ref="shareDialog" :item="shareItem" @dismiss="shareItem = null" @ended="handleShareEnded" />
+
+      <Transition name="share-ended-toast">
+        <div v-if="showShareEnded" class="share-ended-toast" role="status" aria-live="polite">
+          <CheckCircle2 class="size-4" aria-hidden="true" />
+          <span>{{ t("share.ended") }}</span>
+        </div>
+      </Transition>
 
       <UpdateDialog
         :open="updater.updateDialogOpen.value"
@@ -1332,11 +1467,21 @@ function scrollSelectedClipIntoView() {
 
       <section
         class="main-content"
-        :class="{ 'main-content-side': isSideLayout, 'main-content-single-column': isSingleColumn }"
+        :class="{ 'main-content-side': isSideLayout && !isAppCenterOpen, 'main-content-single-column': isSingleColumn }"
       >
+        <QuickSearchPanel
+          v-if="isSearchOpen"
+          ref="quickSearch"
+          v-model:app-filter="appCenterSearch"
+          :app-center="isAppCenterOpen"
+          @dismiss="closeSearch()"
+          @reveal="finishSearchReveal"
+        />
+
         <CategoryRail
           v-if="!isAppCenterOpen"
           ref="categoryRailElement"
+          :inert="isSearchOpen"
           :categories="store.categories"
           :selected-category-id="store.selectedCategoryId"
           :editing-category-id="editingCategoryId"
@@ -1354,9 +1499,9 @@ function scrollSelectedClipIntoView() {
           @reorder="reorderCategories"
         />
 
-        <AppCenterView v-if="isAppCenterOpen" ref="appCenterElement" :search="appCenterSearch" @clear-search="appCenterSearch = ''" />
+        <AppCenterView v-if="isAppCenterOpen" ref="appCenterElement" :search="appCenterSearch" @clear-search="closeSearch(false)" />
 
-        <section v-else class="clip-area">
+        <section v-else class="clip-area" :inert="isSearchOpen">
           <div v-if="store.error" class="mx-4 mt-4 flex items-center gap-2 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
             <AlertCircle class="size-4" />
             <span class="min-w-0 flex-1 truncate">{{ store.error }}</span>
@@ -1390,6 +1535,7 @@ function scrollSelectedClipIntoView() {
                 :index="index"
                 :data-item-key="contextItemKey(item)"
                 :data-item-id="item.id"
+                tabindex="-1"
                 :selected="store.selectedIndex === index"
                 :category-tags="itemCategoryTags(item)"
                 :editing-name="editingClipKey === contextItemKey(item) ? editingClipName : null"
@@ -1445,15 +1591,15 @@ function scrollSelectedClipIntoView() {
               <button
                 type="button"
                 class="quick-preview-action-button"
-                :disabled="!quickPreviewSelectedText.trim()"
+                :disabled="quickPreviewItem.clipType !== 'file' && !quickPreviewSelectedText.trim()"
                 tabindex="-1"
-                :aria-label="t('common.paste')"
-                :data-tooltip="t('common.paste')"
+                :aria-label="t(quickPreviewItem.clipType === 'file' ? 'file.pasteFile' : 'common.paste')"
+                :data-tooltip="t(quickPreviewItem.clipType === 'file' ? 'file.pasteFile' : 'common.paste')"
                 @pointerdown.stop
                 @click.stop="pasteQuickPreviewSelection"
               >
                 <CornerDownLeft class="size-3.5" />
-                <span>{{ t("common.paste") }}</span>
+                <span>{{ t(quickPreviewItem.clipType === 'file' ? 'file.pasteFile' : 'common.paste') }}</span>
               </button>
               <button
                 type="button"
@@ -1488,6 +1634,30 @@ function scrollSelectedClipIntoView() {
               <code>{{ quickPreviewContent }}</code>
             </div>
 
+            <div v-else-if="quickPreviewItem.clipType === 'file'" class="quick-preview-file">
+              <img
+                v-if="quickPreviewFile.thumbnailSrc.value"
+                :src="quickPreviewFile.thumbnailSrc.value"
+                class="quick-preview-file-thumbnail"
+                :alt="quickPreviewTitle"
+                draggable="false"
+              />
+              <img
+                v-else
+                :src="fileIconSrc(quickPreviewItem.text)"
+                class="h-12 w-10 shrink-0 object-contain"
+                alt=""
+                aria-hidden="true"
+                draggable="false"
+              />
+              <div class="min-w-0">
+                <div class="select-text break-all text-sm text-slate-600" :aria-label="t('file.path')">{{ quickPreviewItem.text }}</div>
+                <p v-if="quickPreviewFile.error.value" class="quick-preview-file-error" role="status">
+                  {{ quickPreviewFile.error.value }}
+                </p>
+              </div>
+            </div>
+
             <div v-else class="quick-preview-text">{{ quickPreviewContent }}</div>
           </div>
         </section>
@@ -1507,11 +1677,23 @@ function scrollSelectedClipIntoView() {
     >
       <button type="button" class="context-menu-item context-menu-item-strong" tabindex="-1" role="menuitem" @click="pasteContextItem">
         <CornerDownLeft class="size-4" />
-        <span>{{ t("common.paste") }}</span>
+        <span>{{ t(contextMenu.item.clipType === 'file' ? "file.pasteFile" : "common.paste") }}</span>
       </button>
       <button type="button" class="context-menu-item" tabindex="-1" role="menuitem" @click="copyContextItem">
         <ClipboardCopy class="size-4" />
         <span>{{ t("common.copy") }}</span>
+      </button>
+      <button type="button" class="context-menu-item" tabindex="-1" role="menuitem" @click="shareContextItem">
+        <Share2 class="size-4" />
+        <span>{{ t("share.title") }}</span>
+      </button>
+      <button v-if="contextMenu.item.clipType === 'file'" type="button" class="context-menu-item" tabindex="-1" role="menuitem" @click="copyContextFilePath">
+        <TextCursorInput class="size-4" />
+        <span>{{ t("file.copyPath") }}</span>
+      </button>
+      <button v-if="contextMenu.item.clipType === 'file'" type="button" class="context-menu-item" tabindex="-1" role="menuitem" @click="pasteContextFilePath">
+        <CornerDownLeft class="size-4" />
+        <span>{{ t("file.pastePath") }}</span>
       </button>
       <div class="context-menu-separator" />
       <button

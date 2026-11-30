@@ -1,6 +1,8 @@
 import { invoke } from "@tauri-apps/api/core";
 import appPackage from "../../package.json";
+import { localizeFileError } from "./fileError";
 import { categoryOrderByIds, compareCategoryItemOrder, compareClipOrder } from "./clipOrder";
+import { matchesClipQuery } from "./clipSearch";
 import type {
   AppInfo,
   AppSettings,
@@ -12,12 +14,14 @@ import type {
   ClipPage,
   ClipViewerPayload,
   ClipViewItem,
+  FileReferencePreview,
   ImageOcrResult,
   Language,
   MfaAccount,
   MfaAccountInput,
   OcrMode,
   OcrInstallStatus,
+  SettingsTarget,
   StarPromptState,
 } from "../types";
 
@@ -165,6 +169,14 @@ async function call<T>(command: string, args?: Record<string, unknown>, fallback
 }
 
 export const ipasteApi = {
+  fileReferencePreview(path: string): Promise<FileReferencePreview | null> {
+    return isTauri
+      ? invoke<FileReferencePreview>("file_reference_preview", { path }).catch(localizeFileError)
+      : Promise.resolve(null);
+  },
+  imageThumbnail(path: string): Promise<string> {
+    return isTauri ? invoke<string>("image_thumbnail", { path }) : Promise.resolve(path);
+  },
   settings() {
     return call<AppSettings>("get_app_settings", undefined, mockSnapshot.settings);
   },
@@ -177,16 +189,7 @@ export const ipasteApi = {
   },
   listClips(offset = 0, limit = 20, search = "") {
     const query = search.trim().toLowerCase();
-    const source = query
-      ? mockClips.filter((item) =>
-          [
-            item.displayName ?? "",
-            item.previewText,
-            item.clipType,
-            item.clipType === "image" ? "image" : item.text,
-          ].some((value) => value.toLowerCase().includes(query)),
-        )
-      : mockClips;
+    const source = query ? mockClips.filter((item) => matchesClipQuery(item, query)) : mockClips;
     return call<ClipPage>("list_clips", { offset, limit, search }, {
       clips: [...source].sort(compareClipOrder).slice(offset, offset + limit),
       hasMore: offset + limit < source.length,
@@ -412,17 +415,23 @@ export const ipasteApi = {
       collection === "history"
         ? mockClips.find((item) => item.id === id)
         : mockCategoryItems.find((item) => item.id === id);
+    if (!isTauri && fallback?.clipType === "file") {
+      return Promise.reject("FILE_READ_ONLY").catch(localizeFileError);
+    }
     return call<ClipItem | CategoryItem>(
       "update_clip_content",
       { id, collection, text },
       fallback ? { ...fallback, text, previewText: previewText(text) } : undefined,
-    );
+    ).catch(localizeFileError);
   },
   copyClip(clipType: string, text: string) {
+    if (!isTauri && clipType === "file") {
+      return Promise.reject("FILE_NATIVE_ONLY").catch(localizeFileError);
+    }
     if (!isTauri && navigator.clipboard && clipType !== "image") {
       return navigator.clipboard.writeText(text);
     }
-    return call<void>("copy_clip", { clipType, text });
+    return call<void>("copy_clip", { clipType, text }).catch(localizeFileError);
   },
   copyTextEphemeral(text: string) {
     if (!isTauri && navigator.clipboard) {
@@ -520,7 +529,7 @@ export const ipasteApi = {
     });
   },
   setAppShortcutEnabled(enabled: boolean) {
-    return call<boolean>("set_app_shortcut_enabled", { enabled }, enabled);
+    return call<AppSettings>("set_app_shortcut_enabled", { enabled }, mockSnapshot.settings);
   },
   updatePanelOpenBehavior(behavior: AppSettings["panelOpenBehavior"]) {
     return call<AppSettings>("update_panel_open_behavior", { behavior }, {
@@ -669,11 +678,11 @@ export const ipasteApi = {
   showPanel() {
     return call<void>("show_panel");
   },
-  showSettings(tab?: "ocr") {
+  showSettings(tab?: SettingsTarget) {
     return call<void>("show_settings", tab ? { tab } : undefined);
   },
   takeSettingsTarget() {
-    return call<"ocr" | null>("take_settings_target", undefined, null);
+    return call<SettingsTarget | null>("take_settings_target", undefined, null);
   },
   hidePanel() {
     return call<void>("hide_panel");
@@ -685,7 +694,10 @@ export const ipasteApi = {
     return call<void>("open_accessibility_settings");
   },
   applyClip(id: string, clipType: string, text: string) {
-    return call<void>("apply_clip", { id, clipType, text });
+    if (!isTauri && clipType === "file") {
+      return Promise.reject("FILE_NATIVE_ONLY").catch(localizeFileError);
+    }
+    return call<void>("apply_clip", { id, clipType, text }).catch(localizeFileError);
   },
   applyTextEphemeral(text: string) {
     return call<void>("apply_text_ephemeral", { text });

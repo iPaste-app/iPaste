@@ -1,4 +1,16 @@
+import type { Language } from "./i18n/catalogs";
+
+export type { Language } from "./i18n/catalogs";
+
 export type ClipType = "text" | "link" | "color" | "image" | "file" | "html";
+
+// A file clip stores an immutable absolute path in `text`, never file contents.
+
+export type FileReferencePreview = {
+  size: number;
+  thumbnailPath: string | null;
+  dimensions: { width: number; height: number } | null;
+};
 
 export type ClipItem = {
   id: string;
@@ -48,7 +60,6 @@ export type CategoryWithItem = {
 export type PanelOpenBehavior = "history" | "last_selected";
 export type PanelLayout = "top" | "side";
 export type OcrMode = "fast" | "best";
-export type Language = "en" | "zh-CN" | "ja" | "ko" | "es" | "fr" | "de";
 export type MfaAlgorithm = "SHA1" | "SHA256" | "SHA512";
 
 export type MfaAccount = {
@@ -97,6 +108,7 @@ export type ClipPage = {
 };
 
 export type AppSettings = {
+  // An empty string means the shortcut is not configured.
   shortcut: string;
   appCenterShortcut: string;
   retentionDays: number;
@@ -107,6 +119,8 @@ export type AppSettings = {
   language: Language;
   cloud: CloudSettings;
 };
+
+export type SettingsTarget = "ocr" | "shortcuts";
 
 export type AppInfo = {
   version: string;
