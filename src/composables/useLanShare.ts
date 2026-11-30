@@ -2,9 +2,9 @@ import { computed, onMounted, onUnmounted, ref } from "vue";
 import { lanShareApi, shareCountdown, shareError, type LanShare } from "../lib/lanShare";
 import { ipasteApi } from "../lib/ipasteApi";
 import { t } from "../i18n";
-import type { ClipViewItem } from "../types";
+import type { ShareTarget } from "../lib/lanShare";
 
-export function useLanShare(item: ClipViewItem) {
+export function useLanShare(item: ShareTarget) {
   const share = ref<LanShare | null>(null);
   const busy = ref(false);
   const error = ref("");

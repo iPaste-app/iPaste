@@ -1,6 +1,6 @@
 import type { I18nKey } from "../i18n";
 
-export type BuiltinAppId = "mfa-manager";
+export type BuiltinAppId = "mfa-manager" | "documents";
 export type AppKind = "builtin" | "user" | "marketplace";
 
 export type AppDefinition = {
@@ -14,6 +14,7 @@ export type AppDefinition = {
 };
 
 export const builtinApps: AppDefinition[] = [
+  { id: "documents", kind: "builtin", nameKey: "apps.docs.name", descriptionKey: "apps.docs.description", statusKey:"appCenter.builtin", accent:"#0F766E", capabilities:[] },
   {
     id: "mfa-manager",
     kind: "builtin",

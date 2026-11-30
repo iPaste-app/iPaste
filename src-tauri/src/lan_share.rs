@@ -65,9 +65,38 @@ impl Session {
     }
 }
 
+enum DocumentSource {
+    Whole(super::Store, String),
+    Selection(super::Store, serde_json::Value),
+}
+impl DocumentSource {
+    fn read(&self) -> Result<serde_json::Value, String> {
+        let (store, title, mut body) = match self {
+            Self::Whole(store, id) => {
+                let n = super::documents::load(store, id)?;
+                let name = if n.title.is_empty() {
+                    n.plain
+                        .lines()
+                        .next()
+                        .unwrap_or_default()
+                        .chars()
+                        .take(72)
+                        .collect()
+                } else {
+                    n.title
+                };
+                (store, name, n.body)
+            }
+            Self::Selection(store, body) => (store, String::new(), body.clone()),
+        };
+        super::documents::hydrate(&store.connect()?, &mut body)?;
+        Ok(serde_json::json!({"kind":"document","name":title,"body":body,"text":null}))
+    }
+}
 #[derive(Serialize)]
-#[serde(rename_all = "camelCase")]
 struct Content {
+    #[serde(skip)]
+    document: Option<DocumentSource>,
     kind: String,
     name: String,
     text: Option<String>,
@@ -196,6 +225,7 @@ fn snapshot_content(
     let name = name.unwrap_or_default();
     if kind != "file" && kind != "image" {
         return Ok(Content {
+            document: None,
             kind,
             name,
             size: text.len() as u64,
@@ -245,6 +275,7 @@ fn snapshot_content(
         .seek(SeekFrom::Start(0))
         .map_err(|_| "SHARE_READ_FAILED")?;
     Ok(Content {
+        document: None,
         kind,
         name: filename,
         text: None,
@@ -344,7 +375,7 @@ async fn serve_content(State(shared): State<Arc<SharedContent>>, request: Reques
         HeaderValue::from_static("nosniff"),
     );
     headers.insert(header::CONTENT_SECURITY_POLICY, HeaderValue::from_static(
-        "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'",
+        "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'",
     ));
     if parts.method == Method::HEAD {
         *response.body_mut() = Body::empty();
@@ -378,11 +409,32 @@ async fn route_content(
         "" | "/" => typed_body("text/html; charset=utf-8", PAGE.replace("__SHARE_BASE__", &prefix)),
         "/page.js" => typed_body("text/javascript; charset=utf-8", SCRIPT),
         "/page.css" => typed_body("text/css; charset=utf-8", STYLE),
+        "/document.js" if shared.content.document.is_some() => typed_body(
+            "text/javascript; charset=utf-8", include_str!("lan_share/document.js")
+        ),
+        "/data" if shared.content.document.is_some() => document_response(shared).await,
         "/data" => axum::Json(serde_json::json!({ "content": shared.content, "expiresAt": shared.expires_at, "serverTime": now_ms() })).into_response(),
         "/status" => StatusCode::NO_CONTENT.into_response(),
         "/download" => file_response(shared, false).await,
         "/image" if shared.content.kind == "image" => file_response(shared, true).await,
         _ => StatusCode::NOT_FOUND.into_response(),
+    }
+}
+
+async fn document_response(shared: &Arc<SharedContent>) -> Response {
+    let session = shared.clone();
+    let content = tokio::task::spawn_blocking(move || {
+        session
+            .content
+            .document
+            .as_ref()
+            .ok_or("Missing document")?
+            .read()
+    })
+    .await;
+    match content {
+        Ok(Ok(content))=>axum::Json(serde_json::json!({ "content": content, "expiresAt": shared.expires_at, "serverTime": now_ms() })).into_response(),
+        _=>StatusCode::GONE.into_response(),
     }
 }
 
@@ -432,6 +484,43 @@ async fn file_response(shared: &Arc<SharedContent>, inline: bool) -> Response {
         }
     }
     response
+}
+
+#[tauri::command]
+pub(crate) async fn start_document_share(
+    state: tauri::State<'_, super::AppState>,
+    id: String,
+    selection: Option<serde_json::Value>,
+) -> Result<ShareInfo, String> {
+    let store = state.store.clone();
+    let key = if selection.is_some() {
+        format!("selection:{}", super::new_id())
+    } else {
+        format!("document:{id}")
+    };
+    state
+        .lan_share
+        .start_with(key, move || {
+            let source = if let Some(body) = selection {
+                DocumentSource::Selection(store, body)
+            } else {
+                super::documents::load(&store, &id)?;
+                DocumentSource::Whole(store, id)
+            };
+            Ok((
+                Content {
+                    document: Some(source),
+                    kind: "document".into(),
+                    name: String::new(),
+                    text: None,
+                    size: 0,
+                    file: None,
+                    mime: String::new(),
+                },
+                local_address()?,
+            ))
+        })
+        .await
 }
 
 #[tauri::command]

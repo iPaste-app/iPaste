@@ -228,7 +228,31 @@ async function initialize() {
       element("name").textContent = content.name;
       element("name").hidden = false;
     }
-    if (content.text !== null) {
+    if (content.kind === "document") {
+      const { renderDocument, documentHtml } = await import(`${base}/document.js`);
+      const article = renderDocument(content.body);
+      element("content").append(article);
+      const file = new Blob([documentHtml(content.name, article)], { type: "text/html;charset=utf-8" });
+      const url = URL.createObjectURL(file);
+      download.href = url;
+      download.download = `${content.name || "iPaste"}.html`;
+      download.textContent = t.download;
+      download.hidden = false;
+      copy.textContent = t.copy;
+      copy.hidden = false;
+      copy.onclick = async () => {
+        if (ended || Date.now() >= expiresAt) { finish(); return; }
+        text.value = article.innerText;
+        text.hidden = false;
+        const ok = await copySharedText(text.value, text, {
+          clipboard: navigator.clipboard, execCommand: command => document.execCommand(command),
+        });
+        text.hidden = ok;
+        copy.textContent = ok ? t.copied : t.copy;
+        message.textContent = ok ? "" : t.manual;
+      };
+      window.addEventListener("pagehide", event => { if (!event.persisted) URL.revokeObjectURL(url); });
+    } else if (content.text !== null) {
       text.value = content.text;
       text.setAttribute("aria-label", t.text);
       text.hidden = false;

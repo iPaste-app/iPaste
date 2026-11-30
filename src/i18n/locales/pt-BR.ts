@@ -339,6 +339,8 @@ export const ptBR = {
   "appCenter.toggle": "Alternar Central de apps",
   "appCenter.back": "Voltar à Central de apps",
 
+  "apps.docs.name": "Documentos",
+  "apps.docs.description": "Escrever, organizar e compartilhar notas.",
   "apps.mfa.name": "Autenticador",
   "apps.mfa.description": "Salve contas, gere códigos de verificação e cole-os rapidamente.",
   "apps.mfa.capability.clipboardQr": "QR da área de transferência",

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref } from "vue";
-import { ShieldCheck } from "lucide-vue-next";
+import { docApi } from "../documents/api";
+import { FileText, ShieldCheck } from "lucide-vue-next";
 import { builtinApps, type AppDefinition, type BuiltinAppId } from "../lib/appCenter";
 import { t } from "../i18n";
 import MfaManagerApp from "./MfaManagerApp.vue";
@@ -14,7 +15,10 @@ const visibleApps = computed(() => builtinApps.filter((app) =>
   `${t(app.nameKey)} ${t(app.descriptionKey)}`.toLocaleLowerCase().includes(props.search.trim().toLocaleLowerCase()),
 ));
 
-function openApp(app: AppDefinition) {
+const openError=ref("");
+async function openApp(app: AppDefinition) {
+  openError.value="";
+  if(app.id === "documents") { try { await docApi.openLibrary(); } catch(error){ openError.value=String(error); } return; }
   emit("clearSearch");
   activeAppId.value = app.id;
 }
@@ -50,18 +54,20 @@ defineExpose({
         >
           <span class="app-card-topline">
             <span class="app-card-icon">
-              <ShieldCheck v-if="app.id === 'mfa-manager'" class="size-5" />
+              <FileText v-if="app.id === 'documents'" class="size-5" />
+              <ShieldCheck v-else-if="app.id === 'mfa-manager'" class="size-5" />
             </span>
             <span class="app-card-title">{{ t(app.nameKey) }}</span>
           </span>
           <span class="app-card-body">
             <span class="app-card-description">{{ t(app.descriptionKey) }}</span>
-            <span class="app-card-capabilities">
+            <span v-if="app.capabilities.length" class="app-card-capabilities">
               <span v-for="capability in app.capabilities" :key="capability">{{ t(capability) }}</span>
             </span>
           </span>
         </button>
       </div>
+      <p v-if="openError" role="alert">{{openError}}</p>
       <div v-if="!visibleApps.length" class="mfa-empty" role="status">{{ t('apps.mfa.noMatches') }}</div>
     </template>
 

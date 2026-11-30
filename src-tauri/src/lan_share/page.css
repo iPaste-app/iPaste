@@ -24,3 +24,5 @@ button:disabled { opacity: 0.55; cursor: default; }
   .actions:empty { display: none; }
   .actions button, .actions a { width: 100%; }
 }
+
+article { overflow-wrap:anywhere; line-height:1.65; } article img{max-width:100%;height:auto} article pre{white-space:pre-wrap} article ul, article ol {padding-left:1.5em}

@@ -263,6 +263,8 @@ export const es = {
   "appCenter.builtin": "App integrada",
   "appCenter.toggle": "Alternar el Centro de apps",
   "appCenter.back": "Volver al Centro de apps",
+  "apps.docs.name": "Documentos",
+  "apps.docs.description": "Escribir, organizar y compartir notas.",
   "apps.mfa.name": "Autenticador",
   "apps.mfa.description": "Guarda cuentas, genera códigos de verificación y pégalos rápidamente.",
   "apps.mfa.capability.clipboardQr": "QR del portapapeles",

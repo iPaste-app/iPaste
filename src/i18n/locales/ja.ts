@@ -263,6 +263,8 @@ export const ja = {
   "appCenter.builtin": "内蔵アプリ",
   "appCenter.toggle": "アプリセンターを切り替え",
   "appCenter.back": "アプリセンターに戻る",
+  "apps.docs.name": "ドキュメント",
+  "apps.docs.description": "メモの作成・整理・共有。",
   "apps.mfa.name": "認証アプリ",
   "apps.mfa.description": "アカウントを保存し、確認コードを生成してすばやく貼り付けられます。",
   "apps.mfa.capability.clipboardQr": "クリップボードの QR コード",

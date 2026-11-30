@@ -3,9 +3,9 @@ import { nextTick, onMounted, onUnmounted, ref } from "vue";
 import { Check, Copy, X } from "lucide-vue-next";
 import { useLanShare } from "../composables/useLanShare";
 import { t } from "../i18n";
-import type { ClipViewItem } from "../types";
+import type { ShareTarget } from "../lib/lanShare";
 
-const props = defineProps<{ item: ClipViewItem }>();
+const props = defineProps<{ item: ShareTarget }>();
 const emit = defineEmits<{ dismiss: []; ended: [] }>();
 const dialog = ref<HTMLElement | null>(null);
 const { share, busy, error, copied, active, countdown, qrSource, start, stop, copyLink } = useLanShare(props.item);

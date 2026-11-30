@@ -263,6 +263,8 @@ export const fr = {
   "appCenter.builtin": "Application intégrée",
   "appCenter.toggle": "Afficher ou masquer le centre d’applications",
   "appCenter.back": "Retour au centre d’applications",
+  "apps.docs.name": "Documents",
+  "apps.docs.description": "Rédiger, organiser et partager des notes.",
   "apps.mfa.name": "Authentificateur",
   "apps.mfa.description": "Enregistrez vos comptes, générez des codes de vérification et collez-les rapidement.",
   "apps.mfa.capability.clipboardQr": "QR du presse-papiers",

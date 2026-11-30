@@ -263,6 +263,8 @@ export const ko = {
   "appCenter.builtin": "내장 앱",
   "appCenter.toggle": "앱 센터 전환",
   "appCenter.back": "앱 센터로 돌아가기",
+  "apps.docs.name": "문서",
+  "apps.docs.description": "메모 작성, 정리 및 공유.",
   "apps.mfa.name": "인증 앱",
   "apps.mfa.description": "계정을 저장하고 인증 코드를 생성해 빠르게 붙여넣으세요.",
   "apps.mfa.capability.clipboardQr": "클립보드 QR",

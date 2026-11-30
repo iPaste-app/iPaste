@@ -25,6 +25,7 @@ mod ocr_asset_cache;
 mod ocr_error;
 mod pinning;
 mod app_shortcuts;
+mod documents;
 mod lan_share;
 mod app_locale;
 #[cfg(test)]
@@ -118,6 +119,7 @@ const MAIN_WINDOW: &str = "main";
 const SETTINGS_WINDOW: &str = "settings";
 const CLIP_VIEWER_WINDOW_PREFIX: &str = "clip-viewer-";
 const DEFAULT_SHORTCUT: &str = "CommandOrControl+Shift+V";
+const DEFAULT_DOCUMENT_SHORTCUT: &str = "CommandOrControl+Alt+N";
 const DEFAULT_APP_CENTER_SHORTCUT: &str = "CommandOrControl+Shift+A";
 const FALLBACK_APP_CENTER_SHORTCUT: &str = "CommandOrControl+Alt+Shift+A";
 #[cfg(target_os = "windows")]
@@ -535,6 +537,7 @@ struct ClipPage {
 struct AppSettings {
     shortcut: String,
     app_center_shortcut: String,
+    document_shortcut: String,
     retention_days: i64,
     append_copy_timeout_minutes: i64,
     panel_open_behavior: String,
@@ -808,6 +811,7 @@ struct AppState {
     main_window_activation: Arc<Mutex<MainWindowActivation>>,
     active_shortcut: Arc<Mutex<String>>,
     active_app_center_shortcut: Arc<Mutex<String>>,
+    active_document_shortcut: Arc<Mutex<String>>,
     is_app_shortcut_enabled: Arc<Mutex<bool>>,
     shortcut_operation: Mutex<()>,
     #[cfg(target_os = "macos")]
@@ -923,6 +927,7 @@ impl Store {
         )
         .map_err(|error| error.to_string())?;
 
+        documents::migrate(conn)?;
         add_column_if_missing(conn, "clips", "display_name", "TEXT")?;
         self.migrate_clip_last_captured_at(conn)?;
         add_column_if_missing(conn, "clips", "is_pinned", "INTEGER NOT NULL DEFAULT 0")?;
@@ -1198,8 +1203,16 @@ impl Store {
             .and_then(|value| clean_language(value).ok())
             .unwrap_or_else(|| DEFAULT_LANGUAGE.to_string());
 
+        let document_shortcut = self.setting_value_with_conn(conn, "document_shortcut")?
+            .and_then(|value| clean_shortcut(value).ok())
+            .unwrap_or_else(|| DEFAULT_DOCUMENT_SHORTCUT.into());
+        let document_shortcut = if [&shortcut, &app_center_shortcut].iter()
+            .all(|other| ensure_shortcuts_differ(other, &document_shortcut).is_ok()) {
+            document_shortcut
+        } else { String::new() };
         Ok(AppSettings {
             shortcut,
+            document_shortcut,
             app_center_shortcut,
             retention_days,
             append_copy_timeout_minutes,
@@ -3637,6 +3650,15 @@ pub fn run() {
                     else {
                         return;
                     };
+                    if state.active_document_shortcut.lock().is_ok_and(|s| shortcut_matches(shortcut, &s)) {
+                        let app = app.clone();
+                        thread::spawn(move || {
+                            if let Err(error) = documents::windows::open(&app, false, None) {
+                                eprintln!("Open document: {error}");
+                            }
+                        });
+                        return;
+                    }
                     let opens_app_center = shortcut_matches(shortcut, &active_app_center_shortcut);
                     if !opens_app_center && !shortcut_matches(shortcut, &active_shortcut) {
                         return;
@@ -3661,6 +3683,7 @@ pub fn run() {
                 })
                 .build(),
         )
+        .manage(documents::windows::Launcher::default())
         .invoke_handler(tauri::generate_handler![
             save_main_window_size,
             get_snapshot,
@@ -3687,6 +3710,19 @@ pub fn run() {
             set_clip_pinned,
             copy_clip,
             copy_text_ephemeral,
+            documents::doc_list,
+            documents::doc_load,
+            documents::doc_save,
+            documents::doc_trash,
+            documents::doc_folder,
+            documents::doc_folders,
+            documents::doc_image,
+            documents::doc_add_image,
+            documents::doc_export,
+            documents::windows::doc_open,
+            documents::windows::doc_take_request,
+            documents::windows::doc_shortcut,
+            lan_share::start_document_share,
             lan_share::start_lan_share,
             lan_share::get_lan_share,
             lan_share::stop_lan_share,
@@ -3801,6 +3837,7 @@ pub fn run() {
                 target_app_bundle_id: Arc::new(Mutex::new(None)),
                 main_window_activation: Arc::new(Mutex::new(MainWindowActivation::Activate)),
                 active_shortcut: Arc::new(Mutex::new(settings.shortcut.clone())),
+                active_document_shortcut: Arc::new(Mutex::new(settings.document_shortcut.clone())),
                 active_app_center_shortcut: Arc::new(Mutex::new(
                     settings.app_center_shortcut.clone(),
                 )),

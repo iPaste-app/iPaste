@@ -339,6 +339,8 @@ export const pl = {
   "appCenter.toggle": "Pokaż lub ukryj Centrum aplikacji",
   "appCenter.back": "Wróć do Centrum aplikacji",
 
+  "apps.docs.name": "Dokumenty",
+  "apps.docs.description": "Pisz, organizuj i udostępniaj notatki.",
   "apps.mfa.name": "Uwierzytelniacz",
   "apps.mfa.description": "Zapisuj konta, generuj kody weryfikacyjne i szybko je wklejaj.",
   "apps.mfa.capability.clipboardQr": "Kod QR ze schowka",

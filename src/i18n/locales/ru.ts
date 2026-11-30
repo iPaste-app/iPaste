@@ -339,6 +339,8 @@ export const ru = {
   "appCenter.toggle": "Открыть или закрыть Центр приложений",
   "appCenter.back": "Вернуться в Центр приложений",
 
+  "apps.docs.name": "Документы",
+  "apps.docs.description": "Создание, организация и обмен заметками.",
   "apps.mfa.name": "Аутентификатор",
   "apps.mfa.description": "Сохраняйте аккаунты, создавайте коды подтверждения и быстро вставляйте их.",
   "apps.mfa.capability.clipboardQr": "QR-код из буфера обмена",

@@ -2,6 +2,7 @@ use super::*;
 
 fn text_content(text: &str) -> Content {
     Content {
+        document: None,
         kind: "text".into(),
         name: String::new(),
         text: Some(text.into()),
@@ -301,4 +302,79 @@ fn loading_is_by_stored_item_id_and_collection() {
     assert!(load_content(&store, "../../some-file", "history").is_err());
     assert!(load_content(&store, &saved.item.id, "unknown").is_err());
     drop(conn);
+}
+
+#[tokio::test]
+async fn document_link_reads_current_content_and_selection_exposes_only_its_nodes() {
+    use serde_json::json;
+    let dir = tempfile::tempdir().unwrap();
+    let store = crate::Store::new(dir.path().join("db")).unwrap();
+    let conn = store.connect().unwrap();
+    let photo = json!({"type":"image","attrs":{"src":"included"}});
+    let selection = json!({"type":"doc","content":[photo]});
+    let body = json!({"type":"doc","content":[photo,{"type":"paragraph","content":[{"type":"text","text":"private paragraph"}]}]});
+    conn.execute(
+        "INSERT INTO documents VALUES('id','private title',NULL,?1,'private paragraph','x','x',0)",
+        [body.to_string()],
+    )
+    .unwrap();
+    conn.execute(
+        "INSERT INTO doc_images VALUES('included','image/png',x'010203')",
+        [],
+    )
+    .unwrap();
+    let manager = ShareManager::default();
+    let mut whole = text_content("");
+    whole.document = Some(DocumentSource::Whole(store.clone(), "id".into()));
+    let info = manager
+        .start_with("doc".into(), move || Ok((whole, Ipv4Addr::LOCALHOST)))
+        .await
+        .unwrap();
+    let url = format!("{}/data", info.url);
+    let first = client()
+        .get(&url)
+        .send()
+        .await
+        .unwrap()
+        .text()
+        .await
+        .unwrap();
+    assert!(first.contains("private paragraph"));
+    conn.execute(
+        "UPDATE documents SET body=?1,title='new title'",
+        [selection.to_string()],
+    )
+    .unwrap();
+    let next = client()
+        .get(&url)
+        .send()
+        .await
+        .unwrap()
+        .text()
+        .await
+        .unwrap();
+    assert!(next.contains("new title"));
+    assert!(!next.contains("private paragraph"));
+    let mut part = text_content("");
+    part.document = Some(DocumentSource::Selection(store, selection));
+    let info = manager
+        .start_with("segment".into(), move || Ok((part, Ipv4Addr::LOCALHOST)))
+        .await
+        .unwrap();
+    let data: serde_json::Value = client()
+        .get(format!("{}/data", info.url))
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    assert_eq!(data["content"]["name"], "");
+    assert_eq!(
+        data["content"]["body"]["content"][0]["attrs"]["src"],
+        "data:image/png;base64,AQID"
+    );
+    assert!(!data.to_string().contains("private"));
+    assert!(!data.to_string().contains("new title"));
+    manager.stop(None).await;
 }

@@ -273,6 +273,8 @@ export const zhCN = {
   "appCenter.builtin": "内置应用",
   "appCenter.toggle": "切换应用中心",
   "appCenter.back": "返回应用中心",
+  "apps.docs.name": "文档",
+  "apps.docs.description": "速记、整理和分享图文。",
   "apps.mfa.name": "身份验证器",
   "apps.mfa.description": "保存验证账号，生成动态验证码并快速粘贴。",
   "apps.mfa.capability.clipboardQr": "剪贴板二维码",

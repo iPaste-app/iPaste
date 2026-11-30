@@ -339,6 +339,8 @@ export const vi = {
   "appCenter.toggle": "Mở hoặc đóng Trung tâm ứng dụng",
   "appCenter.back": "Quay lại Trung tâm ứng dụng",
 
+  "apps.docs.name": "Tài liệu",
+  "apps.docs.description": "Viết, sắp xếp và chia sẻ ghi chú.",
   "apps.mfa.name": "Trình xác thực",
   "apps.mfa.description": "Lưu tài khoản, tạo mã xác minh và dán mã nhanh chóng.",
   "apps.mfa.capability.clipboardQr": "QR từ bảng tạm",

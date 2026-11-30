@@ -263,6 +263,8 @@ export const de = {
   "appCenter.builtin": "Integrierte App",
   "appCenter.toggle": "App-Center umschalten",
   "appCenter.back": "Zurück zum App-Center",
+  "apps.docs.name": "Dokumente",
+  "apps.docs.description": "Notizen schreiben, ordnen und teilen.",
   "apps.mfa.name": "Authenticator",
   "apps.mfa.description": "Konten speichern, Bestätigungscodes generieren und schnell einfügen.",
   "apps.mfa.capability.clipboardQr": "QR aus Zwischenablage",

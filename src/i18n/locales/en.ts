@@ -272,6 +272,8 @@ export const en = {
   "appCenter.builtin": "Built-in app",
   "appCenter.toggle": "Toggle App Center",
   "appCenter.back": "Back to App Center",
+  "apps.docs.name": "Documents",
+  "apps.docs.description": "Write, organize and share notes.",
   "apps.mfa.name": "Authenticator",
   "apps.mfa.description": "Save accounts, generate verification codes, and paste them quickly.",
   "apps.mfa.capability.clipboardQr": "Clipboard QR",
