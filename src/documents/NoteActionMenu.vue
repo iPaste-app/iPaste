@@ -15,6 +15,7 @@ defineProps<{
   actions: NoteAction[];
   contextual?: boolean;
   alignStart?: boolean;
+  triggerClass?: string;
 }>();
 const opened = defineModel<boolean>({ default: false });
 const root = ref<HTMLElement>(),
@@ -101,6 +102,7 @@ onUnmounted(() => {
       v-if="!contextual"
       type="button"
       ref="trigger"
+      :class="triggerClass"
       :title="label"
       :aria-label="label"
       aria-haspopup="menu"

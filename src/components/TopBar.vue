@@ -130,7 +130,7 @@ function startMainWindowDrag() {
       <button
         type="button"
         class="icon-button append-copy-button"
-        :class="{ 'append-copy-button-active': appendCopyEnabled }"
+        :class="{ 'icon-button-selected': appendCopyEnabled }"
         tabindex="-1"
         :aria-pressed="appendCopyEnabled"
         :aria-label="appendCopyEnabled ? t('appendCopy.disable') : t('appendCopy.enable')"

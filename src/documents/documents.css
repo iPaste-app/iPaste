@@ -14,7 +14,7 @@
   --muted: #64748b;
 }
 .docs-library button,
-.note-window button,
+.note-window button:not(:where(.icon-button)),
 .note-tab {
   display: inline-flex;
   align-items: center;
@@ -29,7 +29,7 @@
   cursor: pointer;
 }
 .docs-library button:hover,
-.note-window button:hover {
+.note-window button:not(:where(.icon-button)):hover {
   background: #f1f5f9;
 }
 .docs-library button:disabled,
@@ -262,9 +262,6 @@
   container-type: inline-size;
 }
 .note-chrome {
-  display: flex;
-  align-items: center;
-  gap: 4px;
   position: relative;
   z-index: 3;
   min-height: 48px;
@@ -355,10 +352,6 @@ input.chrome-title {
 .save-problem p {
   margin: 0 0 6px;
 }
-.note-chrome button[aria-pressed="true"] {
-  color: var(--theme-accent-text);
-  background: var(--theme-accent-selected);
-}
 .note-workspace {
   isolation: isolate;
   position: relative;
@@ -367,13 +360,15 @@ input.chrome-title {
   display: flex;
 }
 .note-page {
+  position: relative;
+  isolation: isolate;
   flex: 1;
   min-width: 0;
   min-height: 0;
   display: flex;
   flex-direction: column;
   --page-inset: clamp(13px, 4cqw, 34px);
-  padding: 4px var(--page-inset) 0;
+  padding-top: 4px;
 }
 .note-toolbar {
   position: relative;
@@ -382,12 +377,10 @@ input.chrome-title {
   align-items: center;
   gap: 2px;
   margin-top: 4px;
-  padding: 2px 0 5px;
+  padding: 2px var(--page-inset) 5px;
   border-bottom: 1px solid var(--line);
   color: var(--muted);
 }
-.note-chrome > button:not(.chrome-title),
-.note-chrome > .note-menu > button,
 .note-toolbar > button,
 .note-toolbar > .note-menu > button,
 .folder-tree .row-more {
@@ -397,10 +390,6 @@ input.chrome-title {
   flex: 0 0 var(--icon-size);
   aspect-ratio: 1;
   padding: 0;
-}
-.note-chrome > button:not(.chrome-title),
-.note-chrome > .note-menu > button {
-  --icon-size: 32px;
 }
 .heading-menu > button {
   gap: 0;
@@ -453,10 +442,15 @@ input.chrome-title {
   min-width: 0;
   flex: 1;
   min-height: 0;
-  overflow: auto;
+  overflow: hidden auto;
   position: relative;
-  margin-inline-end: calc(4px - var(--page-inset));
-  padding: 12px max(0px, calc(var(--page-inset) - 12px)) 32px 0;
+  padding: 12px var(--page-inset) 32px;
+  scrollbar-width: none;
+}
+.note-writing::-webkit-scrollbar {
+  display: none;
+  width: 0;
+  height: 0;
 }
 .note-writing::before {
   content: attr(data-placeholder);
@@ -540,6 +534,7 @@ input.chrome-title {
 .note-bubble {
   display: flex;
   gap: 2px;
+  z-index: 2;
 }
 .note-menu {
   position: relative;
@@ -596,15 +591,6 @@ input.chrome-title {
 }
 .note-tab:focus-visible {
   outline-offset: -3px;
-}
-.note-chrome .library-trigger {
-  font-size: 12px;
-  gap: 4px;
-  flex: none;
-}
-.library-trigger[aria-expanded="true"] {
-  background: var(--theme-accent-selected);
-  color: var(--theme-accent-text);
 }
 .note-bubble button {
   background: white;

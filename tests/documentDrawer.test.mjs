@@ -18,6 +18,13 @@ test("opening the library overlays the editing canvas rather than resizing the n
   assert.doesNotMatch(editor, /useLibraryDrawer|setPosition\(|setSize\(/);
 });
 
+test("the selection menu follows the writing viewport without being clipped by it", () => {
+  const editor = source("DocumentEditor.vue");
+  assert.match(editor, /ref="writing"\s+class="note-writing"/);
+  assert.match(editor, /<BubbleMenu\s[^>]*:append-to="page"[^>]*scrollTarget: writing/);
+  assert.match(editor, /<section ref="page"[^>]*>[\s\S]*?<div class="note-toolbar"/);
+});
+
 test("each dock icon survives a settings round trip without a frame preference", () => {
   for (const icon of icons)
     assert.deepEqual(readAppearance(JSON.stringify({ icon, shape: "pill" })), {

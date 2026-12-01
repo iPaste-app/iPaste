@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, onMounted, ref, watch } from "vue";
+import { computed, nextTick, onMounted, onUnmounted, ref, watch } from "vue";
 import { useEditor, EditorContent } from "@tiptap/vue-3";
 import { BubbleMenu } from "@tiptap/vue-3/menus";
 import { getCurrentWindow } from "@tauri-apps/api/window";
@@ -27,6 +27,7 @@ import DockAppearancePicker from "./DockAppearancePicker.vue";
 import { readAppearance } from "./dockAppearance";
 import NoteTitle from "./NoteTitle.vue";
 import NoteSaveStatus from "./NoteSaveStatus.vue";
+import EditorScrollRail from "./EditorScrollRail.vue";
 
 import { useWindowDrag } from "./useWindowDrag";
 import { selectedBody } from "./selection";
@@ -41,6 +42,8 @@ import { useDock } from "./useDock";
 import DocumentShare from "./DocumentShare.vue";
 import "./documents.css";
 const titleControl = ref<InstanceType<typeof NoteTitle>>();
+const writing = ref<HTMLElement>();
+const page = ref<HTMLElement>();
 const moveOnOpen = ref(false);
 const win = getCurrentWindow(),
   pin = ref(true),
@@ -259,12 +262,20 @@ async function togglePin() {
   await win.setAlwaysOnTop(!pin.value);
   pin.value = !pin.value;
 }
+function closeShortcut(e: KeyboardEvent) {
+  if (!(e.ctrlKey || e.metaKey) || e.shiftKey || e.altKey || e.isComposing || e.key.toLowerCase() !== "w") return;
+  e.preventDefault();
+  e.stopPropagation();
+  if (!e.repeat) void hide();
+}
 onMounted(() => {
+  window.addEventListener("keydown", closeShortcut, true);
   void win
     .isAlwaysOnTop()
     .then((v) => (pin.value = v))
     .catch(report);
 });
+onUnmounted(() => window.removeEventListener("keydown", closeShortcut, true));
 </script>
 <template>
   <button
@@ -289,10 +300,11 @@ onMounted(() => {
     @keydown.ctrl.s.prevent="run(flush)"
     @keydown.meta.s.prevent="run(flush)"
   >
-    <header class="note-chrome">
+    <header class="note-chrome top-bar-actions">
       <button
         ref="libraryTrigger"
-        class="library-trigger"
+        class="library-trigger icon-button"
+        :class="{ 'icon-button-selected': drawerOpen }"
         :aria-label="d('library')"
         :title="d('library')"
         aria-controls="note-library-drawer"
@@ -313,19 +325,21 @@ onMounted(() => {
       />
 
       <button
+        class="icon-button"
+        :class="{ 'icon-button-selected': pin }"
         :title="d(pin ? 'unpin' : 'pin')"
         :aria-pressed="pin"
         @click="run(togglePin)"
       >
         <Pin />
       </button>
-      <button :title="d('dockTab')" @click="run(() => dock.collapse())">
+      <button class="icon-button" :title="d('dockTab')" @click="run(() => dock.collapse())">
         <ArrowRightToLine />
       </button>
-      <NoteActionMenu v-model="moreOpen" :label="d('more')" :actions="actions"
+      <NoteActionMenu v-model="moreOpen" trigger-class="icon-button" :label="d('more')" :actions="actions"
         ><MoreHorizontal
       /></NoteActionMenu>
-      <button :title="d('close')" @click="hide"><X /></button>
+      <button class="icon-button" :title="d('close')" aria-keyshortcuts="Control+W Meta+W" @click="hide"><X /></button>
     </header>
     <div class="note-workspace">
       <QuickLibraryDrawer
@@ -340,7 +354,7 @@ onMounted(() => {
         @error="report"
         @close="dismissDrawer"
       />
-      <section class="note-page" :inert="busy">
+      <section ref="page" class="note-page" :inert="busy">
         <div class="note-toolbar" role="group" :aria-label="d('format')">
           <NoteActionMenu
             v-model="formatOpen"
@@ -381,14 +395,22 @@ onMounted(() => {
         <div class="note-canvas">
           <Feather class="writing-mark" aria-hidden="true" :stroke-width="1" />
           <div
-            class="note-writing doc-scroll"
+            ref="writing"
+            class="note-writing"
             :data-placeholder="editor?.isEmpty ? d('body') : ''"
             @click.self="editor?.commands.focus('end')"
           >
             <EditorContent :editor="editor" />
           </div>
+          <EditorScrollRail v-if="writing" :viewport="writing" />
         </div>
-        <BubbleMenu v-if="editor" :editor="editor" class="note-bubble"
+        <BubbleMenu
+          v-if="editor && page && writing"
+          :editor="editor"
+          :append-to="page"
+          :resize-delay="0"
+          :options="{ scrollTarget: writing, flip: { boundary: writing }, shift: { boundary: writing, padding: 4 }, hide: { boundary: writing } }"
+          class="note-bubble"
           ><button
             v-for="tool in tools.slice(0, 2)"
             :key="tool.key"

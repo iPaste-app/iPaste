@@ -173,6 +173,7 @@ input:focus-visible {
 .top-bar-actions .icon-button {
   width: var(--top-bar-action-size);
   height: var(--top-bar-action-size);
+  flex: none;
 }
 
 @media (width < 420px) {
@@ -332,13 +333,13 @@ body.ipaste-preserve-current-app .global-tooltip,
   box-shadow: none;
 }
 
-.append-copy-button-active {
+.icon-button-selected {
   background: #eff6ff;
   color: #2563eb;
   box-shadow: 0 0 0 1px rgba(37, 99, 235, 0.16);
 }
 
-.append-copy-button-active:hover {
+.icon-button-selected:hover {
   background: #dbeafe;
   color: #1d4ed8;
 }
