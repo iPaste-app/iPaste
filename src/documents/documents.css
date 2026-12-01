@@ -284,9 +284,10 @@
 .note-window {
   display: flex;
   flex-direction: column;
-  border: 1px solid #ccd8d6;
+  overflow: hidden;
+  border: 1px solid #b9c6c6;
   border-radius: var(--window-radius);
-  clip-path: inset(0 round var(--window-radius));
+  background-clip: padding-box;
   container-type: inline-size;
 }
 .note-chrome,
