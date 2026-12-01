@@ -267,7 +267,6 @@ defineExpose({
   min-height: 0;
   overflow-y: auto;
   overscroll-behavior: contain;
-  scrollbar-width: thin;
 }
 
 .quick-search-result {

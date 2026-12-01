@@ -1,28 +1,96 @@
-:root { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; color: #17212e; background: #f7f8fa; color-scheme: light; }
-* { box-sizing: border-box; }
-body { margin: 0; }
-main { width: min(100%, 800px); margin: 0 auto; padding: 28px 24px 40px; }
-header { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 28px; }
-.brand { font-weight: 750; font-size: 18px; letter-spacing: -0.5px; }
-#expiry { color: #737d8b; font-size: 13px; font-variant-numeric: tabular-nums; }
-h1 { font-size: 18px; font-weight: 600; line-height: 1.5; overflow-wrap: anywhere; margin: 0 0 16px; }
-textarea { display: block; width: 100%; min-height: 240px; height: min(58dvh, 620px); resize: vertical; padding: 18px; border: 1px solid #e1e5eb; border-radius: 12px; background: #fff; color: inherit; font: 15px/1.7 ui-monospace, SFMono-Regular, Consolas, monospace; tab-size: 2; }
-textarea:focus-visible, button:focus-visible, a:focus-visible { outline: 2px solid #0d9488; outline-offset: 3px; }
-img { display: block; max-width: 100%; max-height: 65dvh; margin: 0 auto; object-fit: contain; border-radius: 8px; }
-#size, #message { font-size: 14px; line-height: 1.6; color: #687282; overflow-wrap: anywhere; }
-#message:empty { display: none; }
-.actions { display: flex; justify-content: flex-end; margin-top: 20px; }
-button, .actions a { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; min-width: 116px; padding: 10px 20px; border: 0; border-radius: 9px; color: #fff; background: #2563eb; font-family: inherit; font-size: 15px; font-weight: 600; line-height: 1.4; text-decoration: none; cursor: pointer; }
-button:active, .actions a:active { transform: scale(0.98); }
-button:disabled { opacity: 0.55; cursor: default; }
-[hidden] { display: none !important; }
-@media (max-width: 600px) {
-  main { padding: 20px 16px calc(100px + env(safe-area-inset-bottom)); }
-  header { margin-bottom: 20px; }
-  textarea { font-size: 16px; }
-  .actions { position: fixed; bottom: 0; left: 0; right: 0; margin: 0; padding: 12px 16px calc(12px + env(safe-area-inset-bottom)); background: #f7f8fa; border-top: 1px solid #e1e5eb; }
-  .actions:empty { display: none; }
-  .actions button, .actions a { width: 100%; }
+:root {
+  font: 16px/1.6 system-ui, -apple-system, "Segoe UI", sans-serif;
+  color: #1e293b;
+  color-scheme: light;
+  background: var(--theme-window-background);
 }
+* { box-sizing: border-box; }
+body { min-height: 100vh; margin: 0; }
+main {
+  width: min(100%, 50rem);
+  margin: auto;
+  padding: clamp(12px, 4vw, 40px) clamp(12px, 3vw, 24px) max(24px, env(safe-area-inset-bottom));
+}
+header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  margin-bottom: 12px;
+}
+.brand { display: inline-flex; align-items: center; gap: 7px; font-size: 16px; font-weight: 700; }
+.brand svg {
+  width: 26px;
+  height: 26px;
+  padding: 4px;
+  border-radius: 7px;
+  color: var(--theme-accent-text);
+  background: var(--theme-accent-selected);
+}
+#expiry { color: #64748b; font-size: 12px; font-variant-numeric: tabular-nums; }
+.actions { display: flex; flex-wrap: wrap; gap: 8px; margin-inline-start: auto; }
+.actions :is(a, button) {
+  display: inline-grid;
+  place-items: center;
+  min-height: 34px;
+  padding: 5px 14px;
+  border: 1px solid var(--theme-accent-hover);
+  border-radius: 8px;
+  background: var(--theme-accent-hover);
+  color: white;
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.4;
+  text-decoration: none;
+  cursor: pointer;
+}
+.actions :is(a, button):hover { background: var(--theme-accent-text); }
+#copy:not([hidden]) ~ #download { border-color: #cbd5e1; background: white; color: #334155; }
+#copy:not([hidden]) ~ #download:hover { background: #f1f5f9; }
+:focus-visible { outline: 2px solid var(--theme-accent); outline-offset: 2px; }
+#content {
+  padding: clamp(16px, 4vw, 36px);
+  border: 1px solid #e2e8f0;
+  border-radius: 14px;
+  background: white;
+  box-shadow: 0 2px 8px rgb(15 23 42 / 4%);
+  overflow-wrap: anywhere;
+}
+#name {
+  margin: 0 0 16px;
+  font-size: clamp(20px, 3vw, 26px);
+  font-weight: 650;
+  line-height: 1.35;
+}
+article { font-size: 15px; line-height: 1.7; }
+article > :first-child { margin-top: 0; }
+article > :last-child { margin-bottom: 0; }
+article :is(h1, h2, h3, h4, h5, h6) { margin: 1em 0 0.35em; line-height: 1.35; }
+article p { margin: 0.4em 0; white-space: pre-wrap; }
+article :is(ul, ol) { padding-inline-start: 1.5em; }
+article blockquote { margin-inline: 0; padding-inline-start: 12px; border-inline-start: 3px solid var(--theme-accent-border); color: #475569; }
+article pre { padding: 12px; white-space: pre-wrap; }
+article pre, article code { border-radius: 5px; background: #f1f5f9; }
+img { display: block; max-width: 100%; height: auto; border-radius: 8px; }
+#image { margin: auto; max-height: 65dvh; object-fit: contain; }
+textarea {
+  display: block;
+  width: 100%;
+  height: clamp(9rem, 50dvh, 32rem);
+  resize: vertical;
+  border: 0;
+  padding: 4px;
+  color: inherit;
+  background: transparent;
+  font: 15px/1.65 ui-monospace, Consolas, monospace;
+  tab-size: 2;
+}
+#size, #message { color: #64748b; font-size: 13px; overflow-wrap: anywhere; }
+#size { margin: 8px 0 0; }
+#message:empty, [hidden] { display: none !important; }
 
-article { overflow-wrap:anywhere; line-height:1.65; } article img{max-width:100%;height:auto} article pre{white-space:pre-wrap} article ul, article ol {padding-left:1.5em}
+@media (max-width: 520px) {
+  .actions :is(a, button) { min-height: 40px; }
+  textarea { font-size: 16px; }
+}

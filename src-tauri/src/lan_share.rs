@@ -24,7 +24,11 @@ use tokio_util::{io::ReaderStream, sync::CancellationToken};
 const SHARE_LIFETIME: Duration = Duration::from_secs(5 * 60);
 const PAGE: &str = include_str!("lan_share/page.html");
 const SCRIPT: &str = include_str!("lan_share/page.js");
-const STYLE: &str = include_str!("lan_share/page.css");
+const STYLE: &str = concat!(
+    include_str!("../../src/styles/theme.css"),
+    include_str!("../../src/styles/scrollbars.css"),
+    include_str!("lan_share/page.css"),
+);
 
 #[derive(Clone, Serialize)]
 #[serde(rename_all = "camelCase")]

@@ -51,14 +51,14 @@ onMounted(() => dialog.value?.showModal());
   width: min(330px, 94vw);
   max-height: 94vh;
   overflow: auto;
-  border: 1px solid #d5ddd9;
+  border: 1px solid #cbd5e1;
   border-radius: 9px;
   padding: 0;
   background: white;
-  color: #24332f;
+  color: #1e293b;
 }
 .dock-choice::backdrop {
-  background: #12251f40;
+  background: #0f172a40;
 }
 .dock-choice section {
   padding: 12px 14px;
@@ -83,13 +83,13 @@ onMounted(() => dialog.value?.showModal());
   display: flex;
   flex-direction: column;
   gap: 1px;
-  border: 1px solid #e1e6e4;
+  border: 1px solid #e2e8f0;
   padding: 3px;
-  color: #36443f;
+  color: #334155;
   font-size: 12px;
 }
 .dock-choice button[aria-pressed="true"] {
-  border-color: #277e70;
-  background: #edf6f2;
+  border-color: var(--theme-accent);
+  background: var(--theme-accent-selected);
 }
 </style>

@@ -172,7 +172,7 @@ defineExpose({ expand, revealCurrent });
 }
 .current {
   color: var(--ink);
-  background: #eaf3ef;
+  background: var(--theme-accent-selected);
 }
 .empty {
   color: var(--muted);

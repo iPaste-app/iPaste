@@ -109,13 +109,13 @@ function pasteRow() {
 
 .mfa-account-row.is-selected,
 .mfa-account-row.is-menu-open {
-  border-color: #2563eb;
+  border-color: var(--theme-accent-hover);
   background: #fff;
-  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.2), 0 10px 24px rgba(37, 99, 235, 0.12);
+  box-shadow: 0 0 0 3px rgba(var(--theme-accent-rgb), 0.2), 0 10px 24px rgba(var(--theme-accent-rgb), 0.12);
 }
 
 .mfa-account-row:focus-visible {
-  outline: 2px solid #2563eb;
+  outline: 2px solid var(--theme-accent-hover);
   outline-offset: 2px;
 }
 
@@ -166,8 +166,8 @@ function pasteRow() {
   display: block;
   border-radius: 0.375rem;
   padding: 0.375rem;
-  background: #eff6ff;
-  color: #1d4ed8;
+  background: var(--theme-accent-soft);
+  color: var(--theme-accent-text);
   font-family: "SFMono-Regular", Consolas, "Liberation Mono", monospace;
   font-size: var(--mfa-code-font-size);
   font-weight: 800;

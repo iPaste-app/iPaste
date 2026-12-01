@@ -1,0 +1,13 @@
+:root {
+  --theme-accent: #3b82f6;
+  --theme-accent-hover: #2563eb;
+  --theme-accent-text: #1d4ed8;
+  --theme-accent-rgb: 59, 130, 246;
+  --theme-accent-soft: rgba(var(--theme-accent-rgb), 0.05);
+  --theme-accent-selected: rgba(var(--theme-accent-rgb), 0.1);
+  --theme-accent-border: rgba(var(--theme-accent-rgb), 0.22);
+  --theme-window-background:
+    linear-gradient(180deg, rgba(239, 246, 255, 0.72), rgba(248, 250, 252, 0.96)),
+    #f8fafc;
+  --theme-topbar-background: rgba(255, 255, 255, 0.82);
+}

@@ -1,18 +1,9 @@
 @import "tailwindcss";
+@import "./theme.css";
+@import "./scrollbars.css";
 
 :root {
   --window-radius: 1rem;
-  --theme-accent: #3b82f6;
-  --theme-accent-hover: #2563eb;
-  --theme-accent-text: #1d4ed8;
-  --theme-accent-rgb: 59, 130, 246;
-  --theme-accent-soft: rgba(var(--theme-accent-rgb), 0.05);
-  --theme-accent-selected: rgba(var(--theme-accent-rgb), 0.1);
-  --theme-accent-border: rgba(var(--theme-accent-rgb), 0.22);
-  --theme-window-background:
-    linear-gradient(180deg, rgba(239, 246, 255, 0.72), rgba(248, 250, 252, 0.96)),
-    #f8fafc;
-  --theme-topbar-background: rgba(255, 255, 255, 0.82);
   font-family:
     "Noto Sans SC", Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI",
     sans-serif;
@@ -51,7 +42,7 @@ button {
 button:focus-visible,
 article:focus-visible,
 a:focus-visible {
-  outline: 2px solid #0d9488;
+  outline: 2px solid var(--theme-accent);
   outline-offset: 2px;
 }
 
@@ -60,8 +51,8 @@ input:focus-visible {
 }
 
 ::selection {
-  background: #99f6e4;
-  color: #134e4a;
+  background: var(--theme-accent-selected);
+  color: var(--theme-accent-text);
 }
 
 .app-shell {
@@ -517,15 +508,15 @@ body.ipaste-preserve-current-app .global-tooltip,
 }
 
 .app-center-button-active {
-  background: #0f766e;
+  background: var(--theme-accent);
   color: #ffffff;
   box-shadow:
-    0 0 0 1px rgba(15, 118, 110, 0.18),
-    0 6px 16px rgba(15, 118, 110, 0.24);
+    0 0 0 1px rgba(var(--theme-accent-rgb), 0.18),
+    0 6px 16px rgba(var(--theme-accent-rgb), 0.24);
 }
 
 .app-center-button-active:hover {
-  background: #115e59;
+  background: var(--theme-accent-hover);
   color: #ffffff;
 }
 
@@ -536,7 +527,7 @@ body.ipaste-preserve-current-app .global-tooltip,
   left: 0.5rem;
   height: 0.1875rem;
   border-radius: 999px;
-  background: #0f766e;
+  background: var(--theme-accent);
   content: "";
 }
 
@@ -562,9 +553,7 @@ body.ipaste-preserve-current-app .global-tooltip,
   flex: 1 1 auto;
   flex-direction: column;
   overflow: hidden;
-  background:
-    linear-gradient(180deg, rgba(255, 255, 255, 0.82), rgba(248, 250, 252, 0.94)),
-    #f8fafc;
+  background: var(--theme-window-background);
 }
 
 .app-center-header {
@@ -721,9 +710,9 @@ body.ipaste-preserve-current-app .global-tooltip,
 }
 
 .app-center-back-button:hover {
-  border-color: #99f6e4;
-  background: #f0fdfa;
-  color: #0f766e;
+  border-color: var(--theme-accent-border);
+  background: var(--theme-accent-soft);
+  color: var(--theme-accent-text);
 }
 
 .mfa-manager {
@@ -832,14 +821,14 @@ body.ipaste-preserve-current-app .global-tooltip,
 }
 
 .mfa-primary-button {
-  border: 1px solid #0f766e;
-  background: #0f766e;
+  border: 1px solid var(--theme-accent);
+  background: var(--theme-accent);
   color: #ffffff;
 }
 
 .mfa-primary-button:hover {
-  border-color: #115e59;
-  background: #115e59;
+  border-color: var(--theme-accent-hover);
+  background: var(--theme-accent-hover);
 }
 
 .mfa-primary-button:disabled,
@@ -857,9 +846,9 @@ body.ipaste-preserve-current-app .global-tooltip,
 
 .mfa-secondary-button:hover,
 .mfa-small-button:hover:not(:disabled) {
-  border-color: #99f6e4;
-  background: #f0fdfa;
-  color: #0f766e;
+  border-color: var(--theme-accent-border);
+  background: var(--theme-accent-soft);
+  color: var(--theme-accent-text);
 }
 
 .mfa-icon-button {
@@ -901,24 +890,24 @@ body.ipaste-preserve-current-app .global-tooltip,
   align-items: center;
   gap: 0.625rem;
   margin: 0.75rem 1rem 0;
-  border: 1px solid #99f6e4;
+  border: 1px solid var(--theme-accent-border);
   border-radius: 0.625rem;
-  background: #f0fdfa;
+  background: var(--theme-accent-soft);
   padding: 0.625rem;
-  color: #0f766e;
+  color: var(--theme-accent-text);
   font-size: 0.8125rem;
 }
 
 .mfa-detection strong {
   display: block;
-  color: #134e4a;
+  color: var(--theme-accent-text);
   font-size: 0.8125rem;
   line-height: 1.25;
 }
 
 .mfa-detection p {
   margin: 0.125rem 0 0;
-  color: #0f766e;
+  color: var(--theme-accent-text);
   line-height: 1.25;
 }
 
@@ -930,10 +919,10 @@ body.ipaste-preserve-current-app .global-tooltip,
   display: block;
   max-width: min(24rem, calc(100% - 2rem));
   margin: 0;
-  border-color: #bfdbfe;
-  background: #eff6ff;
+  border-color: var(--theme-accent-border);
+  background: var(--theme-accent-soft);
   box-shadow: 0 10px 28px rgba(15, 23, 42, 0.14);
-  color: #1d4ed8;
+  color: var(--theme-accent-text);
   animation: mfa-toast-in 180ms ease-out;
 }
 
@@ -1055,7 +1044,7 @@ body.ipaste-preserve-current-app .global-tooltip,
   min-width: 0;
   align-items: flex-start;
   gap: 0.5rem;
-  color: #0f766e;
+  color: var(--theme-accent-text);
 }
 
 .mfa-form-section-header > svg {
@@ -1138,9 +1127,9 @@ body.ipaste-preserve-current-app .global-tooltip,
 .mfa-field textarea:focus,
 .mfa-field select:focus,
 .mfa-history-controls select:focus {
-  border-color: #0d9488;
+  border-color: var(--theme-accent);
   outline: 0;
-  box-shadow: 0 0 0 3px rgba(13, 148, 136, 0.12);
+  box-shadow: 0 0 0 3px rgba(var(--theme-accent-rgb), 0.12);
 }
 
 .mfa-source-tools,
@@ -1187,13 +1176,13 @@ body.ipaste-preserve-current-app .global-tooltip,
   border-radius: 0.5rem;
   background: #ffffff;
   padding: 0.5rem 0.625rem;
-  color: #0f766e;
+  color: var(--theme-accent-text);
   text-align: left;
 }
 
 .mfa-candidate-row:hover {
-  border-color: #99f6e4;
-  background: #f0fdfa;
+  border-color: var(--theme-accent-border);
+  background: var(--theme-accent-soft);
 }
 
 .mfa-candidate-row span {
@@ -1256,11 +1245,11 @@ body.ipaste-preserve-current-app .global-tooltip,
 
 .mfa-advanced summary:hover {
   background: #f8fafc;
-  color: #0f766e;
+  color: var(--theme-accent-text);
 }
 
 .mfa-advanced summary:focus-visible {
-  outline: 2px solid #14b8a6;
+  outline: 2px solid var(--theme-accent);
   outline-offset: -2px;
 }
 
@@ -1714,10 +1703,13 @@ body.ipaste-preserve-current-app .global-tooltip,
   gap: 0.375rem;
   overflow-y: hidden;
   overscroll-behavior-inline: contain;
+}
+
+.category-scroll:not(.category-scroll-vertical) {
   scrollbar-width: none;
 }
 
-.category-scroll::-webkit-scrollbar {
+.category-scroll:not(.category-scroll-vertical)::-webkit-scrollbar {
   display: none;
 }
 
@@ -1728,11 +1720,6 @@ body.ipaste-preserve-current-app .global-tooltip,
   overflow-y: auto !important;
   overscroll-behavior: contain;
   padding: 0.125rem;
-  scrollbar-width: thin;
-}
-
-.category-scroll-vertical::-webkit-scrollbar {
-  display: block;
 }
 
 .tag-strip-vertical .category-create-wrap {
@@ -2648,62 +2635,6 @@ body.ipaste-preserve-current-app .global-tooltip,
   text-overflow: ellipsis;
   white-space: nowrap;
   pointer-events: auto;
-}
-
-.subtle-scrollbar {
-  scrollbar-width: thin;
-  scrollbar-color: transparent transparent;
-}
-
-.subtle-scrollbar::-webkit-scrollbar {
-  width: 0.375rem;
-  height: 0.375rem;
-}
-
-.subtle-scrollbar::-webkit-scrollbar-track {
-  background: transparent;
-}
-
-.subtle-scrollbar::-webkit-scrollbar-thumb {
-  border-radius: 999px;
-  background: transparent;
-}
-
-.subtle-scrollbar:focus-within,
-.subtle-scrollbar-active {
-  scrollbar-color: rgba(148, 163, 184, 0.42) transparent;
-}
-
-.subtle-scrollbar:focus-within::-webkit-scrollbar-thumb,
-.subtle-scrollbar-active::-webkit-scrollbar-thumb {
-  background: rgba(148, 163, 184, 0.42);
-}
-
-.subtle-scrollbar::-webkit-scrollbar-thumb:hover {
-  background: rgba(100, 116, 139, 0.5);
-}
-
-.clip-list-scroll::-webkit-scrollbar {
-  width: 0.3125rem;
-}
-
-.category-scroll::-webkit-scrollbar {
-  display: none;
-  height: 0.25rem;
-}
-
-.category-scroll-vertical::-webkit-scrollbar {
-  display: block;
-  width: 0.25rem;
-  height: 0.25rem;
-}
-
-.category-scroll.subtle-scrollbar {
-  scrollbar-width: none;
-}
-
-.category-scroll-vertical.subtle-scrollbar {
-  scrollbar-width: thin;
 }
 
 .clip-context-menu {
