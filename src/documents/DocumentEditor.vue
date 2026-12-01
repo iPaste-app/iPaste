@@ -320,7 +320,6 @@ onMounted(() => {
         v-if="drawerOpen"
         :current-id="current.id"
         :folders="folders"
-        :current-title="title || fallbackTitle"
         :current-folder="folder"
         :move-on-open="moveOnOpen"
         :move-note="moveNote"

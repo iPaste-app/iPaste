@@ -5,8 +5,8 @@ use tauri::{Emitter, Manager, State, WebviewUrl, WebviewWindowBuilder};
 const EDITOR: &str = "doc-editor";
 const LIBRARY: &str = "doc-library";
 const GEOMETRY: WindowGeometry = WindowGeometry {
-    width: 490.,
-    height: 430.,
+    width: 430.,
+    height: 490.,
     min_width: 350.,
     min_height: 245.,
     max_width: None,
@@ -37,7 +37,7 @@ pub(crate) fn open(
     let launcher = app.state::<Launcher>();
     let mut pending = launcher.0.lock().map_err(super::err)?;
     let label = if library { LIBRARY } else { EDITOR };
-    let wide = request.as_ref().is_some_and(|r| r.id.is_some());
+    let opening_existing = request.as_ref().is_some_and(|r| r.id.is_some());
     if request.is_some() {
         *pending = request;
     }
@@ -83,11 +83,13 @@ pub(crate) fn open(
                 Some(w.current_monitor().ok()??.position() != target.position())
             })
             .unwrap_or(false);
-    if !library && (wide || cursor_on_other_screen || !w.is_visible().map_err(super::err)?) {
-        let size = if wide {
+    if !library
+        && (opening_existing || cursor_on_other_screen || !w.is_visible().map_err(super::err)?)
+    {
+        let size = if opening_existing {
             WindowGeometry {
-                width: 810.,
-                height: 600.,
+                width: 600.,
+                height: 810.,
                 ..GEOMETRY
             }
         } else {

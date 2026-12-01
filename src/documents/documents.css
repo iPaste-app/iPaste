@@ -298,44 +298,19 @@
 .note-chrome {
   display: flex;
   align-items: center;
-  gap: 2px;
-}
-.note-chrome {
+  gap: 4px;
   position: relative;
   z-index: 3;
-  min-height: 39px;
-  padding: 3px 10px;
+  min-height: 48px;
+  padding: 6px 10px;
   border-bottom: 1px solid var(--line);
   background: #f9fbfa;
   user-select: none;
 }
-.folder-menu {
-  min-width: 0;
-}
-.folder-menu > button {
-  max-width: 100%;
-  gap: 5px;
-  font-size: 12px;
-  color: var(--muted);
-}
-.folder-menu > button span,
 .note-menu-panel button span {
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
-}
-.folder-menu .folder-caret {
-  width: 12px;
-}
-.folder-menu .note-menu-panel {
-  width: min(210px, 52vw);
-}
-.folder-menu .note-menu-panel button[aria-checked="true"] {
-  color: var(--ink);
-  background: var(--field-focus);
-}
-.folder-menu .note-menu-panel button span {
-  flex: 1;
 }
 /* The title is the drag surface until the user starts renaming it. */
 .note-chrome .chrome-title {

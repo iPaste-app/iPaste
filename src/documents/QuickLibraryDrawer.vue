@@ -1,31 +1,20 @@
 <script setup lang="ts">
-import {
-  computed,
-  nextTick,
-  onMounted,
-  onUnmounted,
-  ref,
-  shallowRef,
-  watch,
-} from "vue";
+import { nextTick, onMounted, onUnmounted, ref, shallowRef, watch } from "vue";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import {
   Search,
   Check,
   FilePlus2,
-  MoreHorizontal,
   FolderPlus,
-  FolderInput,
   X,
-  ArrowUpRight,
+  PanelsTopLeft,
 } from "lucide-vue-next";
 import { docApi, type Folder, type Entry, type OpenRequest } from "./api";
 import DrawerRowPopup, { type DrawerTarget } from "./DrawerRowPopup.vue";
-import FolderMenu from "./FolderMenu.vue";
+import DrawerFolderTree from "./DrawerFolderTree.vue";
 import { d } from "./labels";
 const props = defineProps<{
   currentId: string;
-  currentTitle: string;
   currentFolder: string | null;
   moveOnOpen: boolean;
   moveNote: (id: string, folder: string | null) => Promise<void>;
@@ -38,9 +27,9 @@ const emit = defineEmits<{
   error: [unknown];
 }>();
 const query = ref(""),
-  scope = ref<string | null>("*"),
+  selectedFolder = ref<string | null>(props.currentFolder),
   entries = ref<Entry[]>([]),
-  moveButton = ref<HTMLButtonElement>(),
+  tree = ref<InstanceType<typeof DrawerFolderTree>>(),
   menu = shallowRef<{
     target: DrawerTarget;
     anchor: HTMLElement;
@@ -52,11 +41,6 @@ const query = ref(""),
   name = ref(""),
   folderName = ref<HTMLInputElement>(),
   searchInput = ref<HTMLInputElement>();
-const rows = computed(() =>
-  entries.value.filter(
-    (e) => scope.value === "*" || (e.folder ?? null) === scope.value,
-  ),
-);
 let token = 0,
   timer: ReturnType<typeof setTimeout>,
   off: UnlistenFn | undefined,
@@ -77,7 +61,7 @@ function later() {
 }
 watch(query, later);
 watch(
-  rows,
+  entries,
   () => {
     if (menu.value && !menu.value.anchor.isConnected) menu.value = undefined;
   },
@@ -86,17 +70,12 @@ watch(
 watch(
   () => props.folders,
   (fs) => {
-    if (
-      scope.value &&
-      scope.value !== "*" &&
-      !fs.some((f) => f.id === scope.value)
-    )
-      scope.value = "*";
+    if (selectedFolder.value && !fs.some((f) => f.id === selectedFolder.value))
+      selectedFolder.value = null;
   },
 );
 onMounted(async () => {
-  if (props.moveOnOpen) moveCurrent();
-  else searchInput.value?.focus();
+  searchInput.value?.focus();
   try {
     const stop = await listen("documents-changed", later);
     if (disposed) {
@@ -105,6 +84,12 @@ onMounted(async () => {
     }
     off = stop;
     await reload();
+    if (props.moveOnOpen && !disposed) {
+      await nextTick();
+      const anchor = await tree.value?.revealCurrent();
+      const row = entries.value.find((e) => e.id === props.currentId);
+      if (anchor?.isConnected && row) toggleMenu(row, anchor, true);
+    }
   } catch (e) {
     emit("error", e);
   }
@@ -130,7 +115,10 @@ async function addFolder() {
   try {
     await docApi.folder(null, n);
     const f = (await docApi.folders()).find((f) => f.name === n);
-    scope.value = f?.id ?? "*";
+    query.value = "";
+    selectedFolder.value = f?.id ?? null;
+    await nextTick();
+    tree.value?.expand(selectedFolder.value);
     name.value = "";
     cancelFolder();
   } catch (err) {
@@ -152,18 +140,6 @@ function toggleMenu(target: DrawerTarget, anchor: HTMLElement, moving = false) {
   menu.value =
     menu.value?.anchor === anchor ? undefined : { target, anchor, moving };
 }
-function moveCurrent() {
-  if (moveButton.value)
-    toggleMenu(
-      {
-        id: props.currentId,
-        title: props.currentTitle,
-        folder: props.currentFolder,
-      },
-      moveButton.value,
-      true,
-    );
-}
 </script>
 <template>
   <aside
@@ -173,6 +149,13 @@ function moveCurrent() {
     @keydown.esc.stop="emit('close')"
   >
     <header>
+      <button
+        :title="d('fullLibrary')"
+        :aria-label="d('fullLibrary')"
+        @click="docApi.openLibrary().catch((e) => emit('error', e))"
+      >
+        <PanelsTopLeft />
+      </button>
       <label class="drawer-search">
         <Search /><input
           ref="searchInput"
@@ -181,15 +164,6 @@ function moveCurrent() {
           :placeholder="d('search')"
         />
       </label>
-      <button ref="moveButton" :title="d('moveCurrent')" @click="moveCurrent">
-        <FolderInput />
-      </button>
-      <button
-        :title="d('fullLibrary')"
-        @click="docApi.openLibrary().catch((e) => emit('error', e))"
-      >
-        <ArrowUpRight />
-      </button>
     </header>
     <form
       v-if="creating"
@@ -213,12 +187,10 @@ function moveCurrent() {
       </button>
     </form>
     <div v-else class="drawer-filter">
-      <FolderMenu v-model="scope" :folders="folders" include-all />
+      <span class="tree-label">{{ d("folder") }}</span>
       <button
         :title="d('new')"
-        @click="
-          emit('open', { fresh: true, folder: scope === '*' ? null : scope })
-        "
+        @click="emit('open', { fresh: true, folder: selectedFolder })"
       >
         <FilePlus2 />
       </button>
@@ -226,31 +198,18 @@ function moveCurrent() {
         <FolderPlus />
       </button>
     </div>
-    <ul class="doc-scroll" @scroll="menu = undefined">
-      <li
-        v-for="row in rows"
-        :key="row.id"
-        :class="{ selected: row.id === currentId }"
-      >
-        <div>
-          <button
-            class="row-title"
-            :aria-current="row.id === currentId ? 'page' : undefined"
-            :title="row.title || d('untitled')"
-            @click="open(row)"
-          >
-            {{ row.title || d("untitled") }}</button><button
-            :aria-label="d('more') + ' · ' + (row.title || d('untitled'))"
-            :aria-expanded="menu?.target.id === row.id && !menu.moving"
-            aria-haspopup="menu"
-            @click="toggleMenu(row, $event.currentTarget as HTMLElement)"
-          >
-            <MoreHorizontal />
-          </button>
-        </div>
-      </li>
-      <li v-if="!rows.length" class="drawer-empty">{{ d("empty") }}</li>
-    </ul>
+    <DrawerFolderTree
+      ref="tree"
+      v-model="selectedFolder"
+      :folders="folders"
+      :entries="entries"
+      :current-id="currentId"
+      :query="query"
+      :menu-id="menu?.target.id"
+      @open="open"
+      @menu="toggleMenu"
+      @scroll="menu = undefined"
+    />
     <DrawerRowPopup
       v-if="menu"
       :key="menu.target.id + ':' + menu.moving"
@@ -286,8 +245,7 @@ function moveCurrent() {
 .quick-library header,
 .drawer-filter,
 .folder-create,
-.drawer-search,
-li > div {
+.drawer-search {
   display: flex;
   align-items: center;
   gap: 3px;
@@ -330,9 +288,11 @@ li > div {
   min-height: 30px;
   justify-content: space-between;
 }
-.drawer-filter .folder-menu {
-  min-width: 0;
+.tree-label {
   flex: 1;
+  padding-left: 8px;
+  color: var(--muted);
+  font-size: 12px;
 }
 .folder-create button {
   flex: none;
@@ -340,34 +300,5 @@ li > div {
 }
 .folder-create button[type="submit"] {
   color: var(--ink);
-}
-.quick-library ul {
-  list-style: none;
-  overflow: auto;
-  flex: 1;
-  min-height: 0;
-  margin: 0;
-  padding: 0;
-}
-.quick-library li {
-  border-radius: 6px;
-}
-.quick-library li.selected {
-  background: #eaf3ef;
-  color: var(--ink);
-}
-.quick-library .row-title {
-  display: block;
-  flex: 1;
-  text-align: left;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.drawer-empty {
-  text-align: center;
-  padding: 8px 4px;
-  color: var(--muted);
 }
 </style>
