@@ -11,6 +11,7 @@
     "core:window:allow-set-min-size",
     "core:window:allow-toggle-maximize",
     "core:window:allow-set-always-on-top",
-    "core:window:allow-start-dragging"
+    "core:window:allow-unmaximize",
+    "core:window:allow-set-resizable"
   ]
 }

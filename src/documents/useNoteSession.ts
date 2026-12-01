@@ -15,6 +15,7 @@ export function useNoteSession(
   getEditor: () => Editor | undefined,
   onReveal: (focus?: OpenRequest["focus"]) => Promise<void>,
   waitForImages: () => Promise<void>,
+  beforeHide: () => void,
 ) {
   const current = shallowRef(freshNote()),
     title = ref(""),
@@ -75,8 +76,10 @@ export function useNoteSession(
     try {
       await flush();
       let note: Note | undefined;
-      if (request?.id) note = await docApi.load(request.id);
-      else if (first && !request?.fresh) {
+      if (request?.id) {
+        if (first || request.id !== current.value.id)
+          note = await docApi.load(request.id);
+      } else if (first && !request?.fresh) {
         const last = localStorage.getItem("ipaste.lastDocument");
         if (last) {
           try {
@@ -119,6 +122,7 @@ export function useNoteSession(
   const reveal = () => enqueue(async () => activate(await docApi.request()));
   async function hide() {
     await flush();
+    beforeHide();
     await win.hide();
   }
   onMounted(async () => {
@@ -172,6 +176,7 @@ export function useNoteSession(
       await flush();
     },
     hide: () => enqueue(hide),
+    open: (request: OpenRequest) => enqueue(() => activate(request)),
     fresh: () => enqueue(() => activate({ fresh: true, folder: folder.value })),
     hasContent: computed(() => !!title.value.trim() || !getEditor()?.isEmpty),
   };

@@ -1,71 +1,105 @@
-import { onUnmounted, ref } from "vue";
+import { ref } from "vue";
 import {
   getCurrentWindow,
   currentMonitor,
+  LogicalSize,
   PhysicalPosition,
   PhysicalSize,
-  LogicalSize,
 } from "@tauri-apps/api/window";
-export function useDock(report: (e: unknown) => void) {
+import {
+  edgeAt,
+  tabBounds,
+  remember,
+  resume,
+  TAB,
+  type Bounds,
+  type Edge,
+} from "./dockGeometry";
+export function useDock(closeDrawer: () => void) {
   const win = getCurrentWindow(),
-    collapsed = ref(false);
-  let size: PhysicalSize | undefined,
-    busy = false,
-    timer: ReturnType<typeof setTimeout>,
-    off: (() => void) | undefined,
-    disposed = false;
-  async function snap(force = false) {
-    if (busy && !force) return;
-    const m = await currentMonitor();
-    if (!m) return;
-    const pos = await win.outerPosition(),
-      s = await win.outerSize(),
-      a = m.workArea;
-    const left = a.position.x,
-      right = Math.max(left, left + a.size.width - s.width),
-      x = Math.abs(pos.x - left) <= Math.abs(pos.x - right) ? left : right;
-    if (!force && Math.abs(x - pos.x) > 14 * m.scaleFactor) return;
-    const y = Math.max(
-      a.position.y,
-      Math.min(pos.y, a.position.y + a.size.height - s.height),
+    collapsed = ref(false),
+    edge = ref<Edge>("right"),
+    busy = ref(false);
+  let saved: ReturnType<typeof remember> | undefined;
+  let wasPinned = true;
+  const bounds = async (): Promise<Bounds> => {
+    const [p, s] = await Promise.all([win.outerPosition(), win.innerSize()]);
+    return { x: p.x, y: p.y, width: s.width, height: s.height };
+  };
+  const min = (tab: boolean) =>
+    win.setMinSize(
+      new LogicalSize(tab ? TAB.width : 350, tab ? TAB.height : 245),
     );
-    if (pos.x !== x || pos.y !== y)
-      await win.setPosition(new PhysicalPosition(x, y));
-  }
-  async function toggle() {
-    if (busy) return;
-    busy = true;
+  const apply = async (r: Bounds) => {
+    await win.setSize(new PhysicalSize(r.width, r.height));
+    await win.setPosition(new PhysicalPosition(r.x, r.y));
+  };
+  async function collapse(force = true) {
+    if (busy.value || collapsed.value) return;
+    busy.value = true;
     try {
-      if (!collapsed.value) {
-        await snap(true);
-        size = await win.innerSize();
-        await win.setMinSize(new LogicalSize(56, 48));
-        await win.setSize(new LogicalSize(56, 48));
-        collapsed.value = true;
-      } else {
-        await win.setMinSize(new LogicalSize(350, 245));
-        if (size) await win.setSize(size);
-        collapsed.value = false;
+      if (await win.isMaximized()) {
+        if (!force) return;
+        await win.unmaximize();
       }
-      await snap(true);
+      const m = await currentMonitor();
+      if (!m) return;
+      const side = edgeAt(await bounds(), m.workArea, m.scaleFactor, force);
+      if (!side) return;
+      closeDrawer();
+      const rect = await bounds();
+      const tab = tabBounds(
+        side,
+        rect.y + rect.height / 2,
+        m.workArea,
+        m.scaleFactor,
+      );
+      saved = remember(rect, tab, side, m.workArea, m.scaleFactor);
+      wasPinned = await win.isAlwaysOnTop();
+      edge.value = side;
+      try {
+        await min(true);
+        await apply(tab);
+        await win.setResizable(false);
+        if (!wasPinned) await win.setAlwaysOnTop(true);
+        collapsed.value = true;
+      } catch (e) {
+        await win.setResizable(true);
+        await min(false);
+        await apply(rect);
+        throw e;
+      }
     } finally {
-      busy = false;
+      busy.value = false;
     }
   }
-  void win
-    .onMoved(() => {
-      clearTimeout(timer);
-      timer = setTimeout(() => void snap().catch(report), 180);
-    })
-    .then((stop) => {
-      if (disposed) stop();
-      else off = stop;
-    })
-    .catch(report);
-  onUnmounted(() => {
-    disposed = true;
-    clearTimeout(timer);
-    off?.();
-  });
-  return { collapsed, toggle, snap };
+  async function expand() {
+    if (busy.value || !collapsed.value || !saved) return;
+    busy.value = true;
+    try {
+      const m = await currentMonitor();
+      if (!m) return;
+      const tab = await bounds();
+      try {
+        await win.setResizable(true);
+        await min(false);
+        // A cross-monitor shortcut or library request may already have placed the full native window.
+        if (tab.width <= Math.ceil(TAB.width * m.scaleFactor) + 2) {
+          await apply(
+            resume(saved, tab.y, edge.value, m.workArea, m.scaleFactor),
+          );
+        }
+        if (!wasPinned) await win.setAlwaysOnTop(false);
+        collapsed.value = false;
+      } catch (e) {
+        await min(true);
+        await apply(tab);
+        await win.setResizable(false);
+        throw e;
+      }
+    } finally {
+      busy.value = false;
+    }
+  }
+  return { collapsed, edge, busy, collapse, expand };
 }

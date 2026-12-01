@@ -3,7 +3,7 @@ import { computed, onMounted, onUnmounted, ref, watch } from "vue";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import {
   Folder as FolderIcon,
-  Inbox,
+  FolderOpen,
   Files,
   Trash2,
   FolderPlus,
@@ -38,7 +38,7 @@ const selectedFolder = computed(() =>
       (e) =>
         scope.value === "all" ||
         scope.value === "trash" ||
-        (e.folder ?? "inbox") === scope.value,
+        (e.folder ?? "unfiled") === scope.value,
     ),
   );
 const formatDate = (s: string) =>
@@ -155,7 +155,7 @@ async function act(
         <button
           v-for="item in [
             { id: 'all', label: d('all'), icon: Files },
-            { id: 'inbox', label: d('inbox'), icon: Inbox },
+            { id: 'unfiled', label: d('unfiled'), icon: FolderOpen },
           ]"
           :key="item.id"
           :class="{ active: scope === item.id }"
@@ -172,7 +172,7 @@ async function act(
           <FolderPlus />
         </button>
       </div>
-      <nav class="folder-list">
+      <nav class="folder-list doc-scroll">
         <button
           v-for="f in folders"
           :key="f.id"
@@ -220,7 +220,7 @@ async function act(
           <Plus />{{ d("new") }}
         </button>
       </header>
-      <div class="docs-scroll">
+      <div class="docs-scroll doc-scroll">
         <table>
           <thead>
             <tr>

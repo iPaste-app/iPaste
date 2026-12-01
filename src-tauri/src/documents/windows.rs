@@ -65,6 +65,8 @@ pub(crate) fn open(
             if library { 320. } else { GEOMETRY.min_height },
         )
         .decorations(library)
+        .transparent(!library)
+        .shadow(library)
         .always_on_top(!library)
         .visible(false)
         .disable_drag_drop_handler()

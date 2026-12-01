@@ -1,42 +1,89 @@
 <script setup lang="ts">
-import { nextTick, onMounted, ref } from "vue";
+import { computed, nextTick, onMounted, ref, watch } from "vue";
 import { useEditor, EditorContent } from "@tiptap/vue-3";
 import { BubbleMenu } from "@tiptap/vue-3/menus";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import {
-  BookOpen,
+  LibraryBig,
+  Palette,
   Pin,
-  PinOff,
-  PanelLeftClose,
-  Minimize2,
-  Maximize2,
+  ArrowRightToLine,
   Plus,
   X,
   Share2,
-  Download,
   ImagePlus,
-  NotebookPen,
+  MoreHorizontal,
+  FileCode2,
+  FileText,
+  Maximize2,
 } from "lucide-vue-next";
+import NoteActionMenu, { type NoteAction } from "./NoteActionMenu.vue";
+import QuickLibraryDrawer from "./QuickLibraryDrawer.vue";
+import DockBadge from "./DockBadge.vue";
+import DockAppearancePicker from "./DockAppearancePicker.vue";
+import { readAppearance } from "./dockAppearance";
+import FolderMenu from "./FolderMenu.vue";
+
+import { useWindowDrag } from "./useWindowDrag";
 import { selectedBody } from "./selection";
 import { editorTools } from "./editorTools";
 import { importImages } from "./images";
 import { extensions } from "./schema";
-import { docApi } from "./api";
+import type { OpenRequest } from "./api";
 import { d } from "./labels";
 import { useNoteSession } from "./useNoteSession";
 import { useDock } from "./useDock";
 import DocumentShare from "./DocumentShare.vue";
 import "./documents.css";
 const titleInput = ref<HTMLInputElement>(),
-  folderInput = ref<HTMLSelectElement>();
+  folderInput = ref<InstanceType<typeof FolderMenu>>();
 const win = getCurrentWindow(),
   pin = ref(true),
   picker = ref<HTMLInputElement>(),
   sharing = ref<InstanceType<typeof DocumentShare>>(),
-  slash = ref(false),
-  exporting = ref(false);
+  formatOpen = ref(false),
+  moreOpen = ref(false);
 let imageWrites = Promise.resolve();
-const dock = useDock((e) => report(e));
+const drawerOpen = ref(false);
+const libraryTrigger = ref<HTMLButtonElement>();
+const closeDrawer = () => {
+  drawerOpen.value = false;
+};
+function dismissDrawer() {
+  closeDrawer();
+  libraryTrigger.value?.focus();
+}
+function outsideDrawer(event: PointerEvent) {
+  if (
+    drawerOpen.value &&
+    !(event.target as Element).closest("#note-library-drawer, .library-trigger")
+  )
+    closeDrawer();
+}
+const pickerOpen = ref(false),
+  appearance = ref(
+    readAppearance(localStorage.getItem("ipaste.dockAppearance")),
+  );
+watch(appearance, (v) =>
+  localStorage.setItem("ipaste.dockAppearance", JSON.stringify(v)),
+);
+const dock = useDock(closeDrawer);
+async function maximize() {
+  closeDrawer();
+  await win.toggleMaximize();
+}
+
+const drag = useWindowDrag({
+  edge: () => (dock.collapsed.value ? dock.edge.value : null),
+  release: () => dock.collapse(false),
+  report: (e) => report(e),
+});
+async function reopen() {
+  await dock.expand();
+  await nextTick();
+  editor.value?.commands.focus();
+}
+
 const editor = useEditor({
   extensions,
   editorProps: {
@@ -57,8 +104,8 @@ const editor = useEditor({
       return true;
     },
     handleKeyDown(_view, e) {
-      if (e.key === "Escape" && slash.value) {
-        slash.value = false;
+      if (e.key === "Escape" && formatOpen.value) {
+        formatOpen.value = false;
         return true;
       }
       if (
@@ -66,7 +113,7 @@ const editor = useEditor({
         !e.isComposing &&
         editor.value?.state.selection.$from.parent.content.size === 0
       ) {
-        slash.value = true;
+        formatOpen.value = true;
         e.preventDefault();
         return true;
       }
@@ -90,10 +137,13 @@ const {
   fresh,
   restore,
   hasContent,
+  current,
+  open,
 } = useNoteSession(
   () => editor.value,
   async (focus) => {
-    if (dock.collapsed.value) await dock.toggle();
+    closeDrawer();
+    if (dock.collapsed.value) await dock.expand();
     if (focus) {
       await nextTick();
       requestAnimationFrame(() => {
@@ -105,6 +155,7 @@ const {
     }
   },
   () => imageWrites,
+  closeDrawer,
 );
 async function run(job: () => Promise<unknown>) {
   try {
@@ -138,9 +189,49 @@ async function share(part = false) {
   await sharing.value?.open({ documentId: id, selection });
 }
 async function download(format: "html" | "md") {
-  exporting.value = false;
+  await imageWrites;
   const { exportNote } = await import("./export");
   await exportNote(content(), format);
+}
+async function openDrawerNote(request: OpenRequest) {
+  closeDrawer();
+  await open(request);
+}
+const actions = computed<NoteAction[]>(() => [
+  { label: d("new"), icon: Plus, run: fresh },
+  {
+    label: d("appearance"),
+    icon: Palette,
+    run: () => {
+      pickerOpen.value = true;
+    },
+  },
+  {
+    label: d("share"),
+    icon: Share2,
+    divider: true,
+    disabled: !hasContent.value,
+    run: () => run(() => share()),
+  },
+  ...(["html", "md"] as const).map((f) => ({
+    label: d("download") + " " + (f === "html" ? "HTML" : "Markdown"),
+    icon: f === "html" ? FileCode2 : FileText,
+    disabled: !hasContent.value,
+    run: () => run(() => download(f)),
+  })),
+  {
+    label: d("resize"),
+    icon: Maximize2,
+    divider: true,
+    run: () => run(maximize),
+  },
+]);
+const formats = computed<NoteAction[]>(() =>
+  tools.map((t) => ({ label: d(t.key), icon: t.icon, run: t.apply })),
+);
+async function togglePin() {
+  await win.setAlwaysOnTop(!pin.value);
+  pin.value = !pin.value;
 }
 onMounted(() => {
   void win
@@ -153,159 +244,168 @@ onMounted(() => {
   <button
     v-if="dock.collapsed.value"
     class="note-tab"
-    :title="d('expand')"
-    @click="run(dock.toggle)"
+    :class="dock.edge.value"
+    :title="d('tabHint')"
+    :aria-label="d('expand')"
+    @pointerdown="drag.start"
+    @click="
+      (e) => {
+        if (!e.detail || !drag.wasDrag()) run(reopen);
+      }
+    "
   >
-    <NotebookPen />
+    <DockBadge v-bind="appearance" />
   </button>
   <main
-    v-else
+    v-show="!dock.collapsed.value"
     class="note-window"
+    @pointerdown.capture="outsideDrawer"
     @keydown.ctrl.s.prevent="run(flush)"
     @keydown.meta.s.prevent="run(flush)"
   >
-    <header class="note-chrome" data-tauri-drag-region>
-      <span data-tauri-drag-region class="note-grip">⠿</span
-      ><button :title="d('library')" @click="run(docApi.openLibrary)">
-        <BookOpen /></button
-      ><button :title="d('new')" @click="fresh"><Plus /></button
-      ><span class="grow" data-tauri-drag-region></span
-      ><button
+    <header class="note-chrome">
+      <button
+        ref="libraryTrigger"
+        class="library-trigger"
+        :aria-label="d('library')"
+        :title="d('library')"
+        aria-controls="note-library-drawer"
+        :aria-expanded="drawerOpen"
+        @click="drawerOpen = !drawerOpen"
+      >
+        <LibraryBig /><span>{{ d("library") }}</span>
+      </button>
+      <FolderMenu
+        ref="folderInput"
+        class="note-location"
+        v-model="folder"
+        :folders="folders"
+        @update:model-value="touch"
+      />
+      <div
+        class="note-drag-area"
+        @pointerdown="drag.start"
+        @dblclick="run(maximize)"
+      ></div>
+      <button
         :title="d(pin ? 'unpin' : 'pin')"
         :aria-pressed="pin"
-        @click="
-          run(async () => {
-            await win.setAlwaysOnTop(!pin);
-            pin = !pin;
-          })
-        "
+        @click="run(togglePin)"
       >
-        <Pin v-if="pin" /><PinOff v-else /></button
-      ><button :title="d('dock')" @click="run(() => dock.snap(true))">
-        <PanelLeftClose /></button
-      ><button :title="d('collapse')" @click="run(dock.toggle)">
-        <Minimize2 /></button
-      ><button :title="d('expand')" @click="run(() => win.toggleMaximize())">
-        <Maximize2 /></button
-      ><button :title="d('close')" @click="hide"><X /></button>
+        <Pin />
+      </button>
+      <button :title="d('dockTab')" @click="run(() => dock.collapse())">
+        <ArrowRightToLine />
+      </button>
+      <NoteActionMenu v-model="moreOpen" :label="d('more')" :actions="actions"
+        ><MoreHorizontal
+      /></NoteActionMenu>
+      <button :title="d('close')" @click="hide"><X /></button>
     </header>
-    <section class="note-page" :inert="busy">
-      <div class="note-meta">
-        <select
-          ref="folderInput"
-          :aria-label="d('folder')"
-          v-model="folder"
-          @change="touch"
-        >
-          <option :value="null">{{ d("inbox") }}</option>
-          <option v-for="f in folders" :key="f.id" :value="f.id">
-            {{ f.name }}
-          </option></select
-        ><span class="grow"></span
-        ><button
-          :title="d('share')"
-          :disabled="!hasContent"
-          @click="run(() => share())"
-        >
-          <Share2 /></button
-        ><button
-          :title="d('download')"
-          :disabled="!hasContent"
-          @click="exporting = !exporting"
-        >
-          <Download />
-        </button>
-      </div>
-      <div v-if="exporting" class="note-formats">
-        <button @click="run(() => download('html'))">HTML</button
-        ><button @click="run(() => download('md'))">Markdown</button>
-      </div>
-      <input
-        ref="titleInput"
-        class="note-title"
-        v-model="title"
-        maxlength="240"
-        :aria-label="d('title')"
-        :placeholder="
-          editor?.getText().trim().split('\n')[0]?.slice(0, 72) || d('untitled')
-        "
-        @input="touch"
-        @keydown.enter="editor?.commands.focus()"
+    <div class="note-workspace">
+      <QuickLibraryDrawer
+        v-if="drawerOpen"
+        :current-id="current.id"
+        :folders="folders"
+        :flush="flush"
+        @open="(r) => run(() => openDrawerNote(r))"
+        @error="report"
+        @close="dismissDrawer"
       />
-      <div class="note-tools">
-        <button
-          v-for="tool in tools"
-          :key="tool.key"
-          :title="d(tool.key)"
-          @mousedown.prevent
-          @click="tool.apply"
-        >
-          <component :is="tool.icon" /></button
-        ><button :title="d('image')" @click="picker?.click()">
-          <ImagePlus /></button
-        ><input
-          ref="picker"
-          type="file"
-          accept="image/png,image/jpeg,image/webp,image/gif"
-          multiple
-          hidden
-          @change="insert(Array.from(picker?.files || []))"
+      <section class="note-page" :inert="busy">
+        <input
+          ref="titleInput"
+          class="note-title"
+          v-model="title"
+          maxlength="240"
+          :aria-label="d('title')"
+          :placeholder="
+            editor?.getText().trim().split('\n')[0]?.slice(0, 72) ||
+            d('untitled')
+          "
+          @input="touch"
+          @keydown.enter="editor?.commands.focus()"
         />
+        <div class="note-toolbar" role="group" :aria-label="d('format')">
+          <NoteActionMenu
+            v-model="formatOpen"
+            contextual
+            align-start
+            :label="d('format')"
+            :actions="formats"
+            @escape="editor?.commands.focus()"
+          />
+          <button
+            v-for="tool in tools"
+            :key="tool.key"
+            :title="d(tool.key)"
+            :aria-pressed="editor?.isActive(tool.mark)"
+            @mousedown.prevent
+            @click="tool.apply"
+          >
+            <component :is="tool.icon" />
+          </button>
+          <button
+            :title="d('image')"
+            @mousedown.prevent
+            @click="picker?.click()"
+          >
+            <ImagePlus />
+          </button>
+        </div>
+        <div
+          class="note-writing doc-scroll"
+          :data-placeholder="editor?.isEmpty ? d('body') : ''"
+          @click.self="editor?.commands.focus('end')"
+        >
+          <EditorContent :editor="editor" />
+        </div>
+        <BubbleMenu v-if="editor" :editor="editor" class="note-bubble"
+          ><button
+            v-for="tool in tools.slice(0, 2)"
+            :key="tool.key"
+            :title="d(tool.key)"
+            @mousedown.prevent
+            @click="tool.apply"
+          >
+            <component :is="tool.icon" /></button
+          ><button @mousedown.prevent @click="run(() => share(true))">
+            <Share2 />{{ d("selection") }}
+          </button></BubbleMenu
+        >
+      </section>
+    </div>
+    <footer class="note-status">
+      <input
+        ref="picker"
+        type="file"
+        accept="image/png,image/jpeg,image/webp,image/gif"
+        multiple
+        hidden
+        @change="insert(Array.from(picker?.files || []))"
+      />
+      <span class="grow"></span>
+      <div class="note-feedback doc-scroll" aria-live="polite">
+        <template v-if="error"
+          ><span role="alert">{{ error }}</span
+          ><button
+            v-if="error.includes('Document is in trash')"
+            @click="run(restore)"
+          >
+            {{ d("restore") }}
+          </button>
+          <button v-else-if="dirty" @click="run(flush)">
+            {{ d("retry") }}</button><button v-else @click="error = ''">
+            ×
+          </button></template
+        ><span v-else-if="hasContent">{{ d(dirty ? "saving" : "saved") }}</span>
       </div>
-      <div v-if="slash" class="note-slash">
-        <button
-          v-for="tool in tools.slice(2)"
-          :key="tool.key"
-          @click="
-            slash = false;
-            tool.apply();
-          "
-        >
-          {{ d(tool.key) }}</button><button
-          @click="
-            slash = false;
-            editor?.commands.focus();
-          "
-        >
-          {{ d("cancel") }}
-        </button>
-      </div>
-      <div
-        class="note-writing"
-        :data-placeholder="editor?.isEmpty ? d('body') : ''"
-        @click.self="editor?.commands.focus('end')"
-      >
-        <EditorContent :editor="editor" />
-      </div>
-      <BubbleMenu v-if="editor" :editor="editor" class="note-bubble"
-        ><button
-          v-for="tool in tools.slice(0, 2)"
-          :key="tool.key"
-          :title="d(tool.key)"
-          @mousedown.prevent
-          @click="tool.apply"
-        >
-          <component :is="tool.icon" /></button
-        ><button @mousedown.prevent @click="run(() => share(true))">
-          <Share2 />{{ d("selection") }}
-        </button></BubbleMenu
-      >
-    </section>
-    <footer class="note-status" aria-live="polite">
-      <template v-if="error"
-        ><span role="alert">{{ error }}</span
-        ><button
-          v-if="error.includes('Document is in trash')"
-          @click="run(restore)"
-        >
-          {{ d("restore") }}
-        </button>
-        <button v-else-if="dirty" @click="run(flush)">
-          {{ d("retry") }}</button><button v-else @click="error = ''">
-          ×
-        </button></template
-      ><span v-else-if="hasContent">{{ d(dirty ? "saving" : "saved") }}</span>
     </footer>
+    <DockAppearancePicker
+      v-if="pickerOpen"
+      v-model="appearance"
+      @close="pickerOpen = false"
+    />
     <DocumentShare ref="sharing" />
   </main>
 </template>
