@@ -54,8 +54,8 @@
   box-shadow: none;
 }
 .doc-scroll::-webkit-scrollbar {
-  width: 6px;
-  height: 6px;
+  width: 8px;
+  height: 8px;
 }
 .doc-scroll::-webkit-scrollbar-track,
 .doc-scroll::-webkit-scrollbar-corner {
@@ -66,23 +66,28 @@
   width: 0;
   height: 0;
 }
+.doc-scroll {
+  scrollbar-gutter: stable;
+}
 .doc-scroll::-webkit-scrollbar-thumb {
-  background: transparent;
+  background: #adbbb7;
+  background-clip: padding-box;
+  border: 1px solid transparent;
   border-radius: 99px;
 }
 .doc-scroll:hover::-webkit-scrollbar-thumb {
-  background: #b9c5c1;
+  background-color: #80968f;
 }
 .doc-scroll:hover::-webkit-scrollbar-thumb:hover {
-  background: #8f9f99;
+  background-color: #657c74;
 }
 @supports not selector(::-webkit-scrollbar) {
   .doc-scroll {
     scrollbar-width: thin;
-    scrollbar-color: transparent transparent;
+    scrollbar-color: #adbbb7 transparent;
   }
   .doc-scroll:hover {
-    scrollbar-color: #b9c5c1 transparent;
+    scrollbar-color: #80968f transparent;
   }
 }
 .grow {
@@ -274,7 +279,7 @@
   margin-top: 16px;
 }
 .docs-error,
-.note-status [role="alert"] {
+.save-problem [role="alert"] {
   color: #ab4338;
   overflow-wrap: anywhere;
 }
@@ -290,8 +295,7 @@
   background-clip: padding-box;
   container-type: inline-size;
 }
-.note-chrome,
-.note-status {
+.note-chrome {
   display: flex;
   align-items: center;
   gap: 2px;
@@ -333,15 +337,66 @@
 .folder-menu .note-menu-panel button span {
   flex: 1;
 }
-.note-drag-area {
+/* The title is the drag surface until the user starts renaming it. */
+.note-chrome .chrome-title {
   flex: 1;
-  align-self: stretch;
-  min-width: 25px;
-  touch-action: none;
-  cursor: grab;
+  min-width: 0;
+  justify-content: flex-start;
+  padding: 4px 6px;
+  text-align: left;
+  font: inherit;
+  font-weight: 600;
 }
-.note-drag-area:active {
+.chrome-title span {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+button.chrome-title {
+  cursor: grab;
+  touch-action: none;
+}
+button.chrome-title:active {
   cursor: grabbing;
+}
+input.chrome-title {
+  color: inherit;
+  border: 0;
+  background: var(--field-focus);
+  border-radius: 5px;
+}
+.save-state {
+  display: inline-flex;
+  align-items: center;
+  color: #668279;
+  margin-inline: 2px 4px;
+}
+.save-state.failed {
+  color: #9f473c;
+}
+.save-state summary {
+  list-style: none;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  padding: 4px;
+}
+.save-state summary::-webkit-details-marker {
+  display: none;
+}
+.save-problem {
+  position: absolute;
+  top: calc(100% + 3px);
+  right: 8px;
+  width: min(290px, calc(100% - 16px));
+  padding: 10px;
+  border-radius: 8px;
+  background: white;
+  border: 1px solid var(--line);
+  box-shadow: 0 4px 16px #142f301c;
+}
+.save-problem p {
+  margin: 0 0 6px;
 }
 .note-chrome button[aria-pressed="true"] {
   color: #0c7667;
@@ -360,20 +415,8 @@
   min-height: 0;
   display: flex;
   flex-direction: column;
-  padding: 12px clamp(13px, 4cqw, 34px) 0;
-}
-.note-title {
-  min-width: 0;
-  width: 100%;
-  font-size: 22px;
-  font-weight: 650;
-  border: 0;
-  padding: 5px 3px;
-  border-radius: 5px;
-  color: inherit;
-}
-.note-title:focus-visible {
-  background: #f7f9f8;
+  --page-inset: clamp(13px, 4cqw, 34px);
+  padding: 4px var(--page-inset) 0;
 }
 .note-toolbar {
   position: relative;
@@ -402,7 +445,8 @@
   min-height: 0;
   overflow: auto;
   position: relative;
-  padding: 12px 0;
+  margin-inline-end: calc(4px - var(--page-inset));
+  padding: 12px max(0px, calc(var(--page-inset) - 12px)) 12px 0;
 }
 .note-writing::before {
   content: attr(data-placeholder);
@@ -479,24 +523,6 @@
 .note-prose li[data-type="taskItem"] > div {
   flex: 1;
 }
-.note-status {
-  position: relative;
-  z-index: 2;
-  min-height: 24px;
-  padding: 2px 12px;
-  flex: none;
-  border-top: 1px solid var(--line);
-  color: var(--muted);
-  background: white;
-}
-.note-feedback {
-  display: flex;
-  align-items: center;
-  min-width: 0;
-  max-height: 55px;
-  overflow: auto;
-  font-size: 11px;
-}
 .note-bubble {
   display: flex;
   gap: 2px;
@@ -565,10 +591,6 @@
 .library-trigger[aria-expanded="true"] {
   background: #deece6;
   color: #165e4d;
-}
-.note-location {
-  max-width: 32%;
-  margin-left: 3px;
 }
 .note-bubble button {
   background: white;

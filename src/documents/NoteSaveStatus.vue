@@ -1,0 +1,51 @@
+<script setup lang="ts">
+import { ref, watch } from "vue";
+import { Check, Ellipsis, CircleAlert } from "lucide-vue-next";
+import { d } from "./labels";
+const props = defineProps<{
+  error: string;
+  dirty: boolean;
+  hasContent: boolean;
+}>();
+defineEmits<{ restore: []; retry: []; dismiss: [] }>();
+const details = ref<HTMLDetailsElement>();
+watch(
+  () => props.error,
+  (value) => {
+    if (value && details.value) details.value.open = true;
+  },
+  { flush: "post" },
+);
+</script>
+<template>
+  <details
+    v-if="error"
+    ref="details"
+    class="save-state failed"
+    @keydown.esc.stop="details && (details.open = false)"
+  >
+    <summary :title="error" :aria-label="error"><CircleAlert /></summary>
+    <div class="save-problem">
+      <p role="alert">{{ error }}</p>
+      <button
+        v-if="error.includes('Document is in trash')"
+        @click="$emit('restore')"
+      >
+        {{ d("restore") }}
+      </button>
+      <button v-else-if="dirty" @click="$emit('retry')">
+        {{ d("retry") }}
+      </button>
+      <button @click="$emit('dismiss')">{{ d("dismiss") }}</button>
+    </div>
+  </details>
+  <span
+    v-else-if="hasContent"
+    class="save-state"
+    role="status"
+    :title="d(dirty ? 'saving' : 'saved')"
+  >
+    <component :is="dirty ? Ellipsis : Check" aria-hidden="true" />
+    <span class="sr-only">{{ d(dirty ? "saving" : "saved") }}</span>
+  </span>
+</template>

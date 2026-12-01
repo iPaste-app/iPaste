@@ -22,7 +22,8 @@ import QuickLibraryDrawer from "./QuickLibraryDrawer.vue";
 import DockBadge from "./DockBadge.vue";
 import DockAppearancePicker from "./DockAppearancePicker.vue";
 import { readAppearance } from "./dockAppearance";
-import FolderMenu from "./FolderMenu.vue";
+import NoteTitle from "./NoteTitle.vue";
+import NoteSaveStatus from "./NoteSaveStatus.vue";
 
 import { useWindowDrag } from "./useWindowDrag";
 import { selectedBody } from "./selection";
@@ -35,8 +36,8 @@ import { useNoteSession } from "./useNoteSession";
 import { useDock } from "./useDock";
 import DocumentShare from "./DocumentShare.vue";
 import "./documents.css";
-const titleInput = ref<HTMLInputElement>(),
-  folderInput = ref<InstanceType<typeof FolderMenu>>();
+const titleControl = ref<InstanceType<typeof NoteTitle>>();
+const moveOnOpen = ref(false);
 const win = getCurrentWindow(),
   pin = ref(true),
   picker = ref<HTMLInputElement>(),
@@ -48,6 +49,7 @@ const drawerOpen = ref(false);
 const libraryTrigger = ref<HTMLButtonElement>();
 const closeDrawer = () => {
   drawerOpen.value = false;
+  moveOnOpen.value = false;
 };
 function dismissDrawer() {
   closeDrawer();
@@ -125,6 +127,7 @@ const editor = useEditor({
 const {
   title,
   folder,
+  moveNote,
   folders,
   dirty,
   busy,
@@ -144,14 +147,13 @@ const {
   async (focus) => {
     closeDrawer();
     if (dock.collapsed.value) await dock.expand();
-    if (focus) {
+    if (focus === "folder") {
       await nextTick();
-      requestAnimationFrame(() => {
-        if (focus === "title") {
-          titleInput.value?.focus();
-          titleInput.value?.select();
-        } else folderInput.value?.focus();
-      });
+      moveOnOpen.value = true;
+      drawerOpen.value = true;
+    } else if (focus === "title") {
+      await nextTick();
+      await titleControl.value?.rename();
     }
   },
   () => imageWrites,
@@ -178,6 +180,11 @@ function insert(files: File[]) {
     });
   return imageWrites;
 }
+const fallbackTitle = computed(
+  () =>
+    editor.value?.getText().trim().split("\n")[0]?.slice(0, 72) ||
+    d("untitled"),
+);
 const tools = editorTools(() => editor.value);
 async function share(part = false) {
   const ed = editor.value;
@@ -273,20 +280,26 @@ onMounted(() => {
         :aria-expanded="drawerOpen"
         @click="drawerOpen = !drawerOpen"
       >
-        <LibraryBig /><span>{{ d("library") }}</span>
+        <LibraryBig />
       </button>
-      <FolderMenu
-        ref="folderInput"
-        class="note-location"
-        v-model="folder"
-        :folders="folders"
+      <NoteTitle
+        ref="titleControl"
+        :key="current.id"
+        v-model="title"
+        :fallback="fallbackTitle"
+        :busy="busy"
         @update:model-value="touch"
+        @drag="drag.start"
+        @finish="editor?.commands.focus()"
       />
-      <div
-        class="note-drag-area"
-        @pointerdown="drag.start"
-        @dblclick="run(maximize)"
-      ></div>
+      <NoteSaveStatus
+        :error="error"
+        :dirty="dirty"
+        :has-content="hasContent"
+        @restore="run(restore)"
+        @retry="run(flush)"
+        @dismiss="error = ''"
+      />
       <button
         :title="d(pin ? 'unpin' : 'pin')"
         :aria-pressed="pin"
@@ -307,25 +320,16 @@ onMounted(() => {
         v-if="drawerOpen"
         :current-id="current.id"
         :folders="folders"
+        :current-title="title || fallbackTitle"
+        :current-folder="folder"
+        :move-on-open="moveOnOpen"
+        :move-note="moveNote"
         :flush="flush"
         @open="(r) => run(() => openDrawerNote(r))"
         @error="report"
         @close="dismissDrawer"
       />
       <section class="note-page" :inert="busy">
-        <input
-          ref="titleInput"
-          class="note-title"
-          v-model="title"
-          maxlength="240"
-          :aria-label="d('title')"
-          :placeholder="
-            editor?.getText().trim().split('\n')[0]?.slice(0, 72) ||
-            d('untitled')
-          "
-          @input="touch"
-          @keydown.enter="editor?.commands.focus()"
-        />
         <div class="note-toolbar" role="group" :aria-label="d('format')">
           <NoteActionMenu
             v-model="formatOpen"
@@ -375,32 +379,15 @@ onMounted(() => {
         >
       </section>
     </div>
-    <footer class="note-status">
-      <input
-        ref="picker"
-        type="file"
-        accept="image/png,image/jpeg,image/webp,image/gif"
-        multiple
-        hidden
-        @change="insert(Array.from(picker?.files || []))"
-      />
-      <span class="grow"></span>
-      <div class="note-feedback doc-scroll" aria-live="polite">
-        <template v-if="error"
-          ><span role="alert">{{ error }}</span
-          ><button
-            v-if="error.includes('Document is in trash')"
-            @click="run(restore)"
-          >
-            {{ d("restore") }}
-          </button>
-          <button v-else-if="dirty" @click="run(flush)">
-            {{ d("retry") }}</button><button v-else @click="error = ''">
-            ×
-          </button></template
-        ><span v-else-if="hasContent">{{ d(dirty ? "saving" : "saved") }}</span>
-      </div>
-    </footer>
+    <input
+      ref="picker"
+      type="file"
+      accept="image/png,image/jpeg,image/webp,image/gif"
+      multiple
+      hidden
+      @change="insert(Array.from(picker?.files || []))"
+    />
+
     <DockAppearancePicker
       v-if="pickerOpen"
       v-model="appearance"

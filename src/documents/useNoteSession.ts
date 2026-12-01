@@ -119,6 +119,21 @@ export function useNoteSession(
     chain = chain.then(job).catch(report);
     return chain;
   }
+  function moveNote(id: string, destination: string | null) {
+    // Keep moves ordered with opens, and use the live editor for the active note.
+    const job = chain.then(async () => {
+      if (id === current.value.id) {
+        folder.value = destination;
+        touch();
+        await flush();
+      } else {
+        const note = await docApi.load(id);
+        await docApi.save({ ...note, folder: destination });
+      }
+    });
+    chain = job.catch(() => {});
+    return job;
+  }
   const reveal = () => enqueue(async () => activate(await docApi.request()));
   async function hide() {
     await flush();
@@ -171,6 +186,7 @@ export function useNoteSession(
     content,
     touch,
     flush,
+    moveNote,
     restore: async () => {
       await docApi.trash(current.value.id, false);
       await flush();

@@ -1,5 +1,13 @@
 <script setup lang="ts">
-import { computed, nextTick, onMounted, onUnmounted, ref, watch } from "vue";
+import {
+  computed,
+  nextTick,
+  onMounted,
+  onUnmounted,
+  ref,
+  shallowRef,
+  watch,
+} from "vue";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import {
   Search,
@@ -8,16 +16,19 @@ import {
   MoreHorizontal,
   FolderPlus,
   FolderInput,
-  Pencil,
-  Trash2,
   X,
   ArrowUpRight,
 } from "lucide-vue-next";
 import { docApi, type Folder, type Entry, type OpenRequest } from "./api";
+import DrawerRowPopup, { type DrawerTarget } from "./DrawerRowPopup.vue";
 import FolderMenu from "./FolderMenu.vue";
 import { d } from "./labels";
 const props = defineProps<{
   currentId: string;
+  currentTitle: string;
+  currentFolder: string | null;
+  moveOnOpen: boolean;
+  moveNote: (id: string, folder: string | null) => Promise<void>;
   folders: Folder[];
   flush: () => Promise<void>;
 }>();
@@ -29,8 +40,12 @@ const emit = defineEmits<{
 const query = ref(""),
   scope = ref<string | null>("*"),
   entries = ref<Entry[]>([]),
-  active = ref(""),
-  deleting = ref(""),
+  moveButton = ref<HTMLButtonElement>(),
+  menu = shallowRef<{
+    target: DrawerTarget;
+    anchor: HTMLElement;
+    moving: boolean;
+  }>(),
   creating = ref(false),
   saving = ref(false),
   addButton = ref<HTMLButtonElement>(),
@@ -62,6 +77,13 @@ function later() {
 }
 watch(query, later);
 watch(
+  rows,
+  () => {
+    if (menu.value && !menu.value.anchor.isConnected) menu.value = undefined;
+  },
+  { flush: "post" },
+);
+watch(
   () => props.folders,
   (fs) => {
     if (
@@ -73,7 +95,8 @@ watch(
   },
 );
 onMounted(async () => {
-  searchInput.value?.focus();
+  if (props.moveOnOpen) moveCurrent();
+  else searchInput.value?.focus();
   try {
     const stop = await listen("documents-changed", later);
     if (disposed) {
@@ -117,24 +140,29 @@ async function addFolder() {
   }
 }
 async function trash(id: string) {
-  try {
-    await props.flush();
-    await docApi.trash(id, true);
-    deleting.value = "";
-    active.value = "";
-    await reload();
-  } catch (err) {
-    emit("error", err);
-  }
+  await props.flush();
+  await docApi.trash(id, true);
+  await reload();
 }
-function open(row: Entry, focus?: OpenRequest["focus"]) {
-  active.value = "";
-  deleting.value = "";
+function open(row: DrawerTarget, focus?: OpenRequest["focus"]) {
+  menu.value = undefined;
   emit("open", { fresh: false, id: row.id, focus });
 }
-function toggleRow(id: string) {
-  active.value = active.value === id ? "" : id;
-  deleting.value = "";
+function toggleMenu(target: DrawerTarget, anchor: HTMLElement, moving = false) {
+  menu.value =
+    menu.value?.anchor === anchor ? undefined : { target, anchor, moving };
+}
+function moveCurrent() {
+  if (moveButton.value)
+    toggleMenu(
+      {
+        id: props.currentId,
+        title: props.currentTitle,
+        folder: props.currentFolder,
+      },
+      moveButton.value,
+      true,
+    );
 }
 </script>
 <template>
@@ -153,15 +181,15 @@ function toggleRow(id: string) {
           :placeholder="d('search')"
         />
       </label>
-      <button
-        :title="d('new')"
-        @click="
-          emit('open', { fresh: true, folder: scope === '*' ? null : scope })
-        "
-      >
-        <FilePlus2 />
+      <button ref="moveButton" :title="d('moveCurrent')" @click="moveCurrent">
+        <FolderInput />
       </button>
-      <button :title="d('dismiss')" @click="emit('close')"><X /></button>
+      <button
+        :title="d('fullLibrary')"
+        @click="docApi.openLibrary().catch((e) => emit('error', e))"
+      >
+        <ArrowUpRight />
+      </button>
     </header>
     <form
       v-if="creating"
@@ -186,11 +214,19 @@ function toggleRow(id: string) {
     </form>
     <div v-else class="drawer-filter">
       <FolderMenu v-model="scope" :folders="folders" include-all />
+      <button
+        :title="d('new')"
+        @click="
+          emit('open', { fresh: true, folder: scope === '*' ? null : scope })
+        "
+      >
+        <FilePlus2 />
+      </button>
       <button ref="addButton" :title="d('addFolder')" @click="startFolder">
         <FolderPlus />
       </button>
     </div>
-    <ul class="doc-scroll">
+    <ul class="doc-scroll" @scroll="menu = undefined">
       <li
         v-for="row in rows"
         :key="row.id"
@@ -205,33 +241,29 @@ function toggleRow(id: string) {
           >
             {{ row.title || d("untitled") }}</button><button
             :aria-label="d('more') + ' · ' + (row.title || d('untitled'))"
-            :aria-expanded="active === row.id"
-            @click="toggleRow(row.id)"
+            :aria-expanded="menu?.target.id === row.id && !menu.moving"
+            aria-haspopup="menu"
+            @click="toggleMenu(row, $event.currentTarget as HTMLElement)"
           >
             <MoreHorizontal />
           </button>
         </div>
-        <div v-if="active === row.id" class="row-tools">
-          <template v-if="deleting === row.id"
-            ><button @click="trash(row.id)">{{ d("toTrash") }}</button
-            ><button @click="deleting = ''">{{ d("cancel") }}</button></template
-          ><template v-else
-            ><button :title="d('rename')" @click="open(row, 'title')">
-              <Pencil /></button
-            ><button :title="d('move')" @click="open(row, 'folder')">
-              <FolderInput /></button
-            ><button :title="d('remove')" @click="deleting = row.id">
-              <Trash2 /></button
-          ></template>
-        </div>
       </li>
       <li v-if="!rows.length" class="drawer-empty">{{ d("empty") }}</li>
     </ul>
-    <footer>
-      <button @click="docApi.openLibrary().catch((e) => emit('error', e))">
-        {{ d("fullLibrary") }}<ArrowUpRight />
-      </button>
-    </footer>
+    <DrawerRowPopup
+      v-if="menu"
+      :key="menu.target.id + ':' + menu.moving"
+      :target="menu.target"
+      :anchor="menu.anchor"
+      :start-moving="menu.moving"
+      :folders="folders"
+      :move-note="moveNote"
+      :trash="trash"
+      @rename="open(menu.target, 'title')"
+      @error="emit('error', $event)"
+      @close="menu = undefined"
+    />
   </aside>
 </template>
 <style scoped>
@@ -333,20 +365,9 @@ li > div {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.row-tools {
-  justify-content: flex-end;
-}
 .drawer-empty {
   text-align: center;
   padding: 8px 4px;
-  color: var(--muted);
-}
-.quick-library footer {
-  border-top: 1px solid var(--line);
-  margin-top: 4px;
-}
-.quick-library footer button {
-  font-size: 12px;
   color: var(--muted);
 }
 </style>
