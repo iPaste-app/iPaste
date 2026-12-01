@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from "vue";
-import { Check, FolderInput, Pencil, Trash2, Undo2 } from "lucide-vue-next";
+import { Check, FolderInput, Pencil } from "lucide-vue-next";
+import DocumentDeleteItem from "./DocumentDeleteItem.vue";
 import type { Entry, Folder } from "./api";
 import { leftPopupPosition } from "./popupPosition";
 import { d } from "./labels";
@@ -15,7 +16,7 @@ const props = defineProps<{
   trash: (id: string) => Promise<void>;
 }>();
 const emit = defineEmits<{ close: []; rename: []; error: [unknown] }>();
-const stage = ref<"actions" | "folders" | "delete">(
+const stage = ref<"actions" | "folders">(
   props.startMoving ? "folders" : "actions",
 );
 const root = ref<HTMLElement>();
@@ -139,9 +140,8 @@ onUnmounted(() => {
       <button role="menuitem" @click="stage = 'folders'">
         <FolderInput />{{ d("move") }}
       </button>
-      <button role="menuitem" @click="stage = 'delete'">
-        <Trash2 />{{ d("remove") }}
-      </button>
+      <div class="context-menu-separator"></div>
+      <DocumentDeleteItem :key="target.id" :disabled="pending" @confirm="apply(() => trash(target.id))" />
     </template>
     <template v-else-if="stage === 'folders'">
       <button
@@ -156,18 +156,7 @@ onUnmounted(() => {
         <span>{{ f.name }}</span><Check v-if="f.id === target.folder" />
       </button>
     </template>
-    <template v-else>
-      <button
-        role="menuitem"
-        :disabled="pending"
-        @click="apply(() => trash(target.id))"
-      >
-        <Trash2 />{{ d("toTrash") }}
-      </button>
-      <button role="menuitem" @click="dismiss()">
-        <Undo2 />{{ d("cancel") }}
-      </button>
-    </template>
+
   </div>
 </template>
 <style scoped>

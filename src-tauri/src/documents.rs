@@ -11,7 +11,22 @@ pub(super) fn migrate(c: &Connection) -> Result<(), String> {
     c.execute_batch("CREATE TABLE IF NOT EXISTS doc_folders(id TEXT PRIMARY KEY,name TEXT NOT NULL UNIQUE COLLATE NOCASE);
  CREATE TABLE IF NOT EXISTS documents(id TEXT PRIMARY KEY,title TEXT NOT NULL, folder TEXT REFERENCES doc_folders(id) ON DELETE SET NULL,body TEXT NOT NULL,plain TEXT NOT NULL,created TEXT NOT NULL,updated TEXT NOT NULL,deleted INTEGER NOT NULL DEFAULT 0);
  CREATE INDEX IF NOT EXISTS documents_list ON documents(deleted,folder,updated);
- CREATE TABLE IF NOT EXISTS doc_images(id TEXT PRIMARY KEY,mime TEXT NOT NULL,bytes BLOB NOT NULL);").map_err(err)
+ CREATE INDEX IF NOT EXISTS documents_recent ON documents(deleted,updated DESC);
+ CREATE TABLE IF NOT EXISTS doc_images(id TEXT PRIMARY KEY,mime TEXT NOT NULL,bytes BLOB NOT NULL);
+ CREATE TABLE IF NOT EXISTS doc_image_gc(id TEXT PRIMARY KEY);").map_err(err)?;
+    // No editor can have an unsaved image reference during startup.
+    if c.query_row("SELECT EXISTS(SELECT 1 FROM doc_image_gc)", [], |r| {
+        r.get::<_, bool>(0)
+    })
+    .map_err(err)?
+    {
+        let tx = c.unchecked_transaction().map_err(err)?;
+        tx.execute("DELETE FROM doc_images WHERE id IN (SELECT id FROM doc_image_gc)
+            AND id NOT IN (SELECT j.atom FROM documents d, json_tree(d.body) j WHERE j.key='src' AND j.type='text')", []).map_err(err)?;
+        tx.execute("DELETE FROM doc_image_gc", []).map_err(err)?;
+        tx.commit().map_err(err)?;
+    }
+    Ok(())
 }
 fn err(e: impl std::fmt::Display) -> String {
     e.to_string()
@@ -93,7 +108,7 @@ pub(crate) async fn doc_list(
     deleted: bool,
 ) -> Result<Vec<Entry>, String> {
     let c = state.store.connect()?;
-    let mut s=c.prepare("SELECT id,COALESCE(NULLIF(title,''),substr(plain,1,72)),folder,created,updated FROM documents WHERE deleted=?1 AND (instr(lower(title),lower(?2)) OR instr(lower(plain),lower(?2)) OR ?2='') ORDER BY updated DESC").map_err(err)?;
+    let mut s=c.prepare("SELECT id,COALESCE(NULLIF(title,''),substr(plain,1,72)),folder,created,updated FROM documents WHERE deleted=?1 AND (?2='' OR instr(lower(title),lower(?2)) OR instr(lower(plain),lower(?2))) ORDER BY updated DESC").map_err(err)?;
     let rows = s
         .query_map(params![deleted, query], |r| {
             Ok(Entry {
@@ -138,23 +153,47 @@ pub(crate) async fn doc_save(
     app: tauri::AppHandle,
     state: State<'_, AppState>,
     note: Note,
+    create: bool,
 ) -> Result<(), String> {
-    save(&state.store, &note)?;
+    save(&state.store, &note, create)?;
     changed(&app);
     Ok(())
 }
-pub(super) fn save(store: &Store, note: &Note) -> Result<(), String> {
+pub(super) fn save(store: &Store, note: &Note, create: bool) -> Result<(), String> {
     let conn = store.connect()?;
-    let written=conn.execute(
-        "INSERT INTO documents(id,title,folder,body,plain,created,updated) VALUES(?1,?2,?3,?4,?5,?6,?6)
-         ON CONFLICT(id) DO UPDATE SET title=excluded.title,folder=excluded.folder,
-           body=excluded.body,plain=excluded.plain,updated=excluded.updated WHERE documents.deleted=0",
-        params![note.id,note.title,note.folder,note.body.to_string(),note.plain,super::now()],
-    ).map_err(err)?;
+    let sql = if create {
+        "INSERT INTO documents(id,title,folder,body,plain,created,updated) VALUES(?1,?2,?3,?4,?5,?6,?6)"
+    } else {
+        "UPDATE documents SET title=?2,folder=?3,body=?4,plain=?5,updated=?6 WHERE id=?1 AND deleted=0"
+    };
+    let written = conn
+        .execute(
+            sql,
+            params![
+                note.id,
+                note.title,
+                note.folder,
+                note.body.to_string(),
+                note.plain,
+                super::now()
+            ],
+        )
+        .map_err(err)?;
     if written == 0 {
-        return Err("Document is in trash".into());
+        let trashed = conn
+            .query_row(
+                "SELECT EXISTS(SELECT 1 FROM documents WHERE id=?1 AND deleted=1)",
+                [&note.id],
+                |r| r.get::<_, bool>(0),
+            )
+            .map_err(err)?;
+        return Err(if trashed {
+            "Document is in trash"
+        } else {
+            "Document permanently deleted"
+        }
+        .into());
     }
-
     Ok(())
 }
 #[tauri::command]
@@ -175,6 +214,36 @@ pub(crate) async fn doc_trash(
     if deleted {
         let _ = app.emit("document-trashed", id);
     }
+    changed(&app);
+    Ok(())
+}
+fn purge(c: &mut Connection, id: &str) -> Result<(), String> {
+    let tx = c.transaction().map_err(err)?;
+    tx.execute(
+        "INSERT OR IGNORE INTO doc_image_gc(id)
+        SELECT j.atom FROM documents d, json_tree(d.body) j
+        WHERE d.id=?1 AND d.deleted=1 AND j.key='src' AND j.type='text'",
+        [id],
+    )
+    .map_err(err)?;
+    if tx
+        .execute("DELETE FROM documents WHERE id=?1 AND deleted=1", [id])
+        .map_err(err)?
+        != 1
+    {
+        return Err("Document not in trash".into());
+    }
+    tx.commit().map_err(err)
+}
+
+#[tauri::command]
+pub(crate) async fn doc_purge(
+    app: tauri::AppHandle,
+    state: State<'_, AppState>,
+    id: String,
+) -> Result<(), String> {
+    purge(&mut state.store.connect()?, &id)?;
+    let _ = app.emit("document-purged", id);
     changed(&app);
     Ok(())
 }
@@ -260,6 +329,33 @@ pub(crate) async fn doc_export(
 mod tests {
     use super::*;
     #[test]
+    fn purge_cleanup_preserves_images_referenced_by_other_notes_including_trash() {
+        let mut c = Connection::open_in_memory().unwrap();
+        migrate(&c).unwrap();
+        let body = |id: &str| serde_json::json!({"type":"image","attrs":{"src":id}});
+        for (id, images) in [
+            ("gone", vec![body("shared"), body("unused")]),
+            ("kept", vec![body("shared")]),
+        ] {
+            c.execute(
+                "INSERT INTO documents VALUES(?1,'',NULL,?2,'','','',1)",
+                params![
+                    id,
+                    serde_json::json!({"type":"doc","content":images}).to_string()
+                ],
+            )
+            .unwrap();
+        }
+        for id in ["shared", "unused"] {
+            c.execute("INSERT INTO doc_images VALUES(?1,'image/png',x'01')", [id])
+                .unwrap();
+        }
+        purge(&mut c, "gone").unwrap();
+        migrate(&c).unwrap();
+        assert!(image_url(&c, "shared").is_ok());
+        assert!(image_url(&c, "unused").is_err());
+    }
+    #[test]
     fn saves_keep_creation_date_and_deleted_notes_cannot_be_resurrected_by_autosave() {
         let dir = tempfile::tempdir().unwrap();
         let store = Store::new(dir.path().join("db")).unwrap();
@@ -273,11 +369,11 @@ mod tests {
             plain: "abc".into(),
             body: serde_json::json!({"type":"doc"}),
         };
-        save(&store, &note).unwrap();
+        save(&store, &note, true).unwrap();
         c.execute("UPDATE documents SET created='original'", [])
             .unwrap();
         note.title = "renamed".into();
-        save(&store, &note).unwrap();
+        save(&store, &note, false).unwrap();
         let created: String = c
             .query_row("SELECT created FROM documents", [], |r| r.get(0))
             .unwrap();
@@ -287,8 +383,14 @@ mod tests {
         note.folder = None;
         c.execute("UPDATE documents SET deleted=1", []).unwrap();
         assert!(load(&store, "one").is_err());
-        assert!(save(&store, &note).is_err());
+        assert!(save(&store, &note, false).is_err());
         c.execute("UPDATE documents SET deleted=0", []).unwrap();
         assert_eq!(load(&store, "one").unwrap().title, "renamed");
+        let mut c = store.connect().unwrap();
+        assert!(purge(&mut c, "one").is_err());
+        c.execute("UPDATE documents SET deleted=1", []).unwrap();
+        purge(&mut c, "one").unwrap();
+        assert!(save(&store, &note, false).is_err());
+        assert!(purge(&mut c, "one").is_err());
     }
 }

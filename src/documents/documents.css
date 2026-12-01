@@ -13,8 +13,8 @@
   --ink: var(--theme-accent-text);
   --muted: #64748b;
 }
-.docs-library button,
-.note-window button:not(:where(.icon-button)),
+.docs-library button:not(:where(.context-menu-item)),
+.note-window button:not(:where(.icon-button, .context-menu-item)),
 .note-tab {
   display: inline-flex;
   align-items: center;
@@ -28,8 +28,8 @@
   font: inherit;
   cursor: pointer;
 }
-.docs-library button:hover,
-.note-window button:not(:where(.icon-button)):hover {
+.docs-library button:not(:where(.context-menu-item)):hover,
+.note-window button:not(:where(.icon-button, .context-menu-item)):hover {
   background: #f1f5f9;
 }
 .docs-library button:disabled,

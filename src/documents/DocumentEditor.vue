@@ -148,6 +148,7 @@ const {
   hide,
   fresh,
   restore,
+  saveCopy,
   hasContent,
   current,
   open,
@@ -430,6 +431,7 @@ onUnmounted(() => window.removeEventListener("keydown", closeShortcut, true));
         :error="error"
         :dirty="dirty"
         @restore="run(restore)"
+        @save-copy="saveCopy"
         @retry="run(flush)"
         @dismiss="error = ''"
       />

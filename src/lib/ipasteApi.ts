@@ -528,6 +528,9 @@ export const ipasteApi = {
       cloud: mockSnapshot.settings.cloud,
     });
   },
+  updateDocumentShortcut(binding: string) {
+    return call<string>("doc_shortcut", { binding }, binding);
+  },
   setAppShortcutEnabled(enabled: boolean) {
     return call<AppSettings>("set_app_shortcut_enabled", { enabled }, mockSnapshot.settings);
   },

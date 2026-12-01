@@ -1,8 +1,8 @@
 <script setup lang="ts">
-import { ref } from "vue";
+import { defineAsyncComponent, ref } from "vue";
 import type { ShareTarget } from "../lib/lanShare";
 import { lanShareApi } from "../lib/lanShare";
-import LanShareDialog from "../components/LanShareDialog.vue";
+const LanShareDialog = defineAsyncComponent(() => import("../components/LanShareDialog.vue"));
 import { d } from "./labels";
 const target = ref<ShareTarget | null>(null),
   pending = ref<ShareTarget | null>(null);

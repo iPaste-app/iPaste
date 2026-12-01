@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref } from "vue";
+import { computed, onMounted, ref } from "vue";
 import { docApi } from "../documents/api";
 import { builtinApps, type AppDefinition, type BuiltinAppId } from "../lib/appCenter";
 import { t } from "../i18n";
@@ -15,13 +15,21 @@ const visibleApps = computed(() => builtinApps.filter((app) =>
 ));
 
 const openError = ref("");
+const openingLibrary = ref(false);
+onMounted(() => {
+  if ("__TAURI_INTERNALS__" in window) void docApi.prepareLibrary().catch(() => {});
+});
 async function openApp(app: AppDefinition) {
   openError.value = "";
   if (app.id === "documents") {
+    if (openingLibrary.value) return;
+    openingLibrary.value = true;
     try {
       await docApi.openLibrary();
     } catch (error) {
       openError.value = String(error);
+    } finally {
+      openingLibrary.value = false;
     }
     return;
   }
@@ -55,6 +63,8 @@ defineExpose({
           :key="app.id"
           type="button"
           class="app-card"
+          :disabled="app.id === 'documents' && openingLibrary"
+          :aria-busy="app.id === 'documents' && openingLibrary"
           @click="openApp(app)"
         >
           <span class="app-card-icon" aria-hidden="true">

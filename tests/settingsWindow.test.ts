@@ -108,6 +108,23 @@ test("application center shortcut records and saves independently, restoring nat
   } finally { f.preferences.resolve(); f.app.unmount(); }
 });
 
+test("document shortcut uses the shared recorder and never overwrites the other two bindings", async () => {
+  const f = fixture({ initialTab: "shortcuts" });
+  try {
+    f.preferences.resolve();
+    await flush();
+    const section = all(f.root, el => hasClass(el, "settings-shortcuts-item") && text(el).includes("Quick note shortcut"))[0];
+    const capture = all(section, el => hasClass(el, "shortcut-capture-button"))[0];
+    await capture.props.onClick();
+    state.keyListeners.get("keydown")({key: "n", code: "KeyN", ctrlKey: true, shiftKey: true,
+      preventDefault() {}, stopPropagation() {}, stopImmediatePropagation() {}});
+    await flush();
+    await button(section, "common.save").props.onClick();
+    assert.deepEqual(state.shortcutWrites, [["document", "Control+Shift+N"]]);
+    assert.deepEqual(state.shortcutToggles, [false, true]);
+  } finally { f.app.unmount(); }
+});
+
 for (const navigation of [{ initialTab: "shortcuts" }, { queuedTarget: "shortcuts" }] as const) {
   test(`shortcut conflict opens the shortcuts page via ${Object.keys(navigation)[0]} with unset bindings`, async () => {
     const f = fixture(navigation);
@@ -118,7 +135,7 @@ for (const navigation of [{ initialTab: "shortcuts" }, { queuedTarget: "shortcut
       await flush();
       assert.equal(text(all(f.root, el => hasClass(el, "settings-tab-active"))[0]), "settings.tabs.shortcuts");
       const recorders = all(f.root, el => hasClass(el, "shortcut-capture-button"));
-      assert.deepEqual(recorders.map(text), ["settings.shortcuts.unset", "settings.shortcuts.unset"]);
+      assert.deepEqual(recorders.map(text), ["settings.shortcuts.unset", "settings.shortcuts.unset", "CommandOrControl+Alt+N"]);
       assert.equal(state.ocrMounts, 0);
       assert.deepEqual(state.shortcutWrites, [], "loading an unset binding must not save defaults");
     } finally { f.preferences.resolve(); f.autostart.resolve(false); f.app.unmount(); }
@@ -136,7 +153,7 @@ test("shortcut recovery navigates an existing settings window and clears only th
     state.settingsListener();
     await flush();
     const recorders = all(f.root, el => hasClass(el, "shortcut-capture-button"));
-    assert.deepEqual(recorders.map(text), ["CommandOrControl+Shift+V", "settings.shortcuts.unset"]);
+    assert.deepEqual(recorders.map(text), ["CommandOrControl+Shift+V", "settings.shortcuts.unset", "CommandOrControl+Alt+N"]);
     assert.equal(state.settingsTarget, null);
   } finally { f.preferences.resolve(); f.autostart.resolve(false); f.app.unmount(); }
 });
@@ -295,6 +312,8 @@ function fixture(options: { initialTab?: "ocr" | "shortcuts"; queuedTarget?: "oc
     panelOpenBehavior: "history", panelLayout: "top", ocrMode: "fast",
     shortcut: "CommandOrControl+Shift+V", cloud: { enabled: false, apiAddress: "", apiKey: "" },
     appCenterShortcut: "CommandOrControl+Shift+A",
+    documentShortcut: "CommandOrControl+Alt+N",
+    async updateDocumentShortcut(value) { state.shortcutWrites.push(["document", value]); this.documentShortcut = value; },
     async updateShortcut(value) { state.shortcutWrites.push(["panel", value]); this.shortcut = value; },
     async updateAppCenterShortcut(value) { state.shortcutWrites.push(["appCenter", value]); this.appCenterShortcut = value; },
     async setAppShortcutEnabled(enabled) { await state.api.setAppShortcutEnabled(enabled); },

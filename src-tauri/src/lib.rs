@@ -3387,7 +3387,7 @@ fn show_panel(app: tauri::AppHandle) -> Result<(), String> {
 
 #[tauri::command]
 async fn show_settings(app: tauri::AppHandle, tab: Option<String>) -> Result<(), String> {
-    if tab.as_deref().is_some_and(|tab| !matches!(tab, "ocr" | "shortcuts")) {
+    if tab.as_deref().is_some_and(|tab| !matches!(tab, "ocr" | "shortcuts" | "document-shortcut")) {
         return Err("不支持的设置页面".to_string());
     }
     show_settings_window(&app, tab.as_deref())
@@ -3714,6 +3714,8 @@ pub fn run() {
             documents::doc_load,
             documents::doc_save,
             documents::doc_trash,
+            documents::doc_purge,
+            documents::windows::doc_prepare_library,
             documents::doc_folder,
             documents::doc_folders,
             documents::doc_image,
@@ -4973,7 +4975,7 @@ fn show_settings_window(app: &tauri::AppHandle, tab: Option<&str>) -> Result<(),
             SETTINGS_WINDOW,
             WebviewUrl::App(match tab {
                 Some("ocr") => "index.html?window=settings&tab=ocr".into(),
-                Some("shortcuts") => "index.html?window=settings&tab=shortcuts".into(),
+                Some("shortcuts" | "document-shortcut") => "index.html?window=settings&tab=shortcuts".into(),
                 _ => "index.html?window=settings".into(),
             }),
         )

@@ -40,6 +40,7 @@ export const useIpasteStore = defineStore("ipaste", () => {
   const selectedIndex = ref(0);
   const search = ref("");
   const shortcut = ref("CommandOrControl+Shift+V");
+  const documentShortcut = ref("CommandOrControl+Alt+N");
   const appCenterShortcut = ref("CommandOrControl+Shift+A");
   const isListening = ref(true);
   const isAppendCopyEnabled = ref(false);
@@ -108,6 +109,7 @@ export const useIpasteStore = defineStore("ipaste", () => {
       categoryItems.value = snapshot.categoryItems;
       shortcut.value = snapshot.shortcut;
       appCenterShortcut.value = snapshot.settings.appCenterShortcut;
+      documentShortcut.value = snapshot.settings.documentShortcut ?? "CommandOrControl+Alt+N";
       isListening.value = snapshot.isListening;
       isAppendCopyEnabled.value = snapshot.isAppendCopyEnabled;
       retentionDays.value = snapshot.settings.retentionDays;
@@ -659,6 +661,7 @@ export const useIpasteStore = defineStore("ipaste", () => {
     categoryItems.value = snapshot.categoryItems;
     shortcut.value = snapshot.shortcut;
     appCenterShortcut.value = snapshot.settings.appCenterShortcut;
+    documentShortcut.value = snapshot.settings.documentShortcut ?? "CommandOrControl+Alt+N";
     isListening.value = snapshot.isListening;
     isAppendCopyEnabled.value = snapshot.isAppendCopyEnabled;
     retentionDays.value = snapshot.settings.retentionDays;
@@ -681,6 +684,7 @@ export const useIpasteStore = defineStore("ipaste", () => {
   function applySettings(settings: {
     shortcut: string;
     appCenterShortcut: string;
+    documentShortcut?: string;
     retentionDays: number;
     appendCopyTimeoutMinutes?: number;
     panelOpenBehavior: PanelOpenBehavior;
@@ -691,6 +695,7 @@ export const useIpasteStore = defineStore("ipaste", () => {
   }) {
     shortcut.value = settings.shortcut;
     appCenterShortcut.value = settings.appCenterShortcut;
+    if (settings.documentShortcut !== undefined) documentShortcut.value = settings.documentShortcut;
     retentionDays.value = settings.retentionDays;
     appendCopyTimeoutMinutes.value = cleanAppendCopyTimeoutMinutes(settings.appendCopyTimeoutMinutes);
     panelOpenBehavior.value = settings.panelOpenBehavior;
@@ -866,6 +871,10 @@ export const useIpasteStore = defineStore("ipaste", () => {
     search,
     shortcut,
     appCenterShortcut,
+    documentShortcut,
+    async updateDocumentShortcut(binding: string) {
+      documentShortcut.value = await ipasteApi.updateDocumentShortcut(binding);
+    },
     isListening,
     isAppendCopyEnabled,
     isLoading,

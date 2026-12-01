@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref, watch } from "vue";
+import { getCurrentWindow } from "@tauri-apps/api/window";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import {
   Folder as FolderIcon,
@@ -17,6 +18,7 @@ import {
 import { docApi, type Entry, type Folder } from "./api";
 import { d } from "./labels";
 import { currentLocale } from "../i18n";
+import DocumentDeleteItem from "./DocumentDeleteItem.vue";
 import DocumentShare from "./DocumentShare.vue";
 import "./documents.css";
 const scope = ref("all"),
@@ -24,10 +26,8 @@ const scope = ref("all"),
   folders = ref<Folder[]>([]),
   entries = ref<Entry[]>([]),
   error = ref(""),
-  shortcut = ref(""),
-  binding = ref(""),
   name = ref(""),
-  dialog = ref<"add" | "rename" | "delete" | "shortcut" | null>(null),
+  dialog = ref<"add" | "rename" | "delete" | null>(null),
   menu = ref<{ row: Entry; x: number; y: number } | null>(null),
   sharing = ref<InstanceType<typeof DocumentShare>>();
 const selectedFolder = computed(() =>
@@ -41,17 +41,22 @@ const selectedFolder = computed(() =>
         (e.folder ?? "unfiled") === scope.value,
     ),
   );
-const formatDate = (s: string) =>
-  new Date(s).toLocaleString(currentLocale.value, {
+const dateFormatter = computed(() =>
+  new Intl.DateTimeFormat(currentLocale.value, {
     month: "short",
     day: "numeric",
     year: "numeric",
     hour: "2-digit",
     minute: "2-digit",
-  });
+  }),
+);
+const formatDate = (s: string) => dateFormatter.value.format(new Date(s));
 let ticket = 0,
   timer: ReturnType<typeof setTimeout>,
-  off: UnlistenFn | undefined;
+  off: UnlistenFn | undefined,
+  offClose: UnlistenFn | undefined;
+const shareKey = ref(0);
+let refreshOnShow = false;
 async function run(fn: () => Promise<unknown>) {
   try {
     error.value = "";
@@ -72,34 +77,52 @@ async function reload() {
 }
 function later() {
   clearTimeout(timer);
+  if (document.hidden) {
+    refreshOnShow = true;
+    return;
+  }
   timer = setTimeout(() => void run(reload), 120);
 }
-watch([scope, query], () => {
+function onVisibility() {
+  if (!document.hidden && refreshOnShow) {
+    refreshOnShow = false;
+    void run(reload);
+  }
+}
+watch([scope, query], ([next], [previous]) => {
+  if ((next === "trash") !== (previous === "trash")) entries.value = [];
   ticket++;
   later();
   menu.value = null;
 });
 onMounted(async () => {
+  document.addEventListener("visibilitychange", onVisibility);
   await run(async () => {
+    const win = getCurrentWindow();
+    offClose = await win.onCloseRequested(async event => {
+      event.preventDefault();
+      menu.value = null;
+      dialog.value = null;
+      shareKey.value++;
+      await win.hide();
+    });
     off = await listen("documents-changed", later);
     await reload();
-    shortcut.value = await docApi.shortcut();
   });
 });
 onUnmounted(() => {
+  document.removeEventListener("visibilitychange", onVisibility);
   clearTimeout(timer);
   off?.();
+  offClose?.();
 });
 function openDialog(kind: NonNullable<typeof dialog.value>) {
   error.value = "";
   name.value = kind === "rename" ? selectedFolder.value?.name || "" : "";
-  binding.value = shortcut.value;
   dialog.value = kind;
 }
 async function submit() {
-  if (dialog.value === "shortcut") {
-    shortcut.value = await docApi.shortcut(binding.value.trim());
-  } else if (dialog.value === "delete") {
+  if (dialog.value === "delete") {
     await docApi.folder(scope.value, null);
     scope.value = "all";
   } else {
@@ -119,7 +142,7 @@ function actions(e: MouseEvent, row: Entry) {
   };
 }
 async function act(
-  action: "rename" | "move" | "share" | "html" | "md" | "trash",
+  action: "rename" | "move" | "share" | "html" | "md" | "trash" | "restore" | "purge",
 ) {
   const row = menu.value?.row;
   menu.value = null;
@@ -130,8 +153,9 @@ async function act(
       fresh: false,
       focus: action === "rename" ? "title" : "folder",
     });
-  else if (action === "trash") {
-    await docApi.trash(row.id, scope.value !== "trash");
+  else if (action === "trash" || action === "restore" || action === "purge") {
+    if (action === "purge") await docApi.purge(row.id);
+    else await docApi.trash(row.id, action === "trash");
     await reload();
   } else if (action === "share")
     await sharing.value?.open({ documentId: row.id });
@@ -185,7 +209,7 @@ async function act(
       <nav>
         <button :class="{ active: scope === 'trash' }" @click="scope = 'trash'">
           <Trash2 />{{ d("trash") }}</button
-        ><button :title="shortcut" @click="openDialog('shortcut')">
+        ><button @click="run(docApi.shortcutSettings)">
           <Keyboard />{{ d("shortcut") }}
         </button>
       </nav>
@@ -272,6 +296,7 @@ async function act(
     </section>
     <div
       v-if="menu"
+      :key="menu.row.id"
       class="docs-actions"
       :style="{ left: `${menu.x}px`, top: `${menu.y}px` }"
     >
@@ -284,17 +309,15 @@ async function act(
         ><button @click="run(() => act('md'))">
           {{ d("download") }} Markdown
         </button></template
-      ><button @click="run(() => act('trash'))">
-        {{ d(scope === "trash" ? "restore" : "remove") }}
-      </button>
+      >
+      <button v-else @click="run(() => act('restore'))">{{ d("restore") }}</button>
+      <div class="context-menu-separator"></div>
+      <DocumentDeleteItem :permanent="scope === 'trash'"
+        @confirm="run(() => act(scope === 'trash' ? 'purge' : 'trash'))" />
     </div>
     <div v-if="dialog" class="note-overlay" @click.self="dialog = null">
       <form class="note-dialog" @submit.prevent="run(submit)">
-        <label v-if="dialog === 'shortcut'"
-          >{{ d("shortcut")
-          }}<input autofocus v-model="binding" :placeholder="d('shortcutHint')"
-        /></label>
-        <p v-else-if="dialog === 'delete'">{{ d("folderDelete") }}</p>
+        <p v-if="dialog === 'delete'">{{ d("folderDelete") }}</p>
         <label v-else
           >{{ d("folderName")
           }}<input autofocus v-model="name" required maxlength="120"
@@ -308,6 +331,6 @@ async function act(
         </footer>
       </form>
     </div>
-    <DocumentShare ref="sharing" />
+    <DocumentShare :key="shareKey" ref="sharing" />
   </main>
 </template>

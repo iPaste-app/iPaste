@@ -25,6 +25,7 @@ export interface OpenRequest {
   fresh: boolean;
 }
 export const docApi = {
+  prepareLibrary: () => invoke<void>("doc_prepare_library"),
   openLibrary: () => invoke<void>("doc_open", { library: true }),
   open: (request?: OpenRequest) =>
     invoke<void>("doc_open", { library: false, request }),
@@ -32,13 +33,14 @@ export const docApi = {
   list: (query: string, deleted: boolean) =>
     invoke<Entry[]>("doc_list", { query, deleted }),
   load: (id: string) => invoke<Note>("doc_load", { id }),
-  save: (note: Note) => invoke<void>("doc_save", { note }),
+  save: (note: Note, create = false) => invoke<void>("doc_save", { note, create }),
   folders: () => invoke<Folder[]>("doc_folders"),
   folder: (id: string | null, name: string | null) =>
     invoke<void>("doc_folder", { id, name }),
   trash: (id: string, deleted: boolean) =>
     invoke<void>("doc_trash", { id, deleted }),
-  shortcut: (binding?: string) => invoke<string>("doc_shortcut", { binding }),
+  purge: (id: string) => invoke<void>("doc_purge", { id }),
+  shortcutSettings: () => invoke<void>("show_settings", { tab: "document-shortcut" }),
   image: (id: string) => invoke<string>("doc_image", { id }),
   addImage: (data: string) => invoke<string>("doc_add_image", { data }),
   export: (name: string, extension: string, data: string) =>

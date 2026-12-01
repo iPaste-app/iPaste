@@ -7,7 +7,7 @@ const props = defineProps<{
   dirty: boolean;
   savedRevision: number;
 }>();
-defineEmits<{ restore: []; retry: []; dismiss: [] }>();
+defineEmits<{ restore: []; saveCopy: []; retry: []; dismiss: [] }>();
 const justSaved = ref(false);
 watch(
   () => props.savedRevision,
@@ -37,13 +37,14 @@ watch(
   >
     <summary :title="error" :aria-label="error"><CircleAlert /></summary>
     <div class="save-problem">
-      <p role="alert">{{ error }}</p>
+      <p role="alert">{{ error === "Document permanently deleted" ? d("purgedDraft") : error }}</p>
       <button
         v-if="error.includes('Document is in trash')"
         @click="$emit('restore')"
       >
         {{ d("restore") }}
       </button>
+      <button v-else-if="error === 'Document permanently deleted' && dirty" @click="$emit('saveCopy')">{{ d("saveCopy") }}</button>
       <button v-else-if="dirty" @click="$emit('retry')">
         {{ d("retry") }}
       </button>

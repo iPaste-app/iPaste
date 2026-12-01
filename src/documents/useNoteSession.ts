@@ -50,7 +50,7 @@ export function useNoteSession(
       const ed = getEditor();
       if (!ed || (!persisted && ed.isEmpty && !title.value.trim())) return;
       const note = content();
-      await docApi.save(note);
+      await docApi.save(note, !persisted);
       savedRevision.value++;
       persisted = true;
       localStorage.setItem("ipaste.lastDocument", note.id);
@@ -157,6 +157,14 @@ export function useNoteSession(
             await activate({ fresh: true, folder: folder.value });
           }),
         ),
+        await listen<string>("document-purged", ({ payload: id }) =>
+          enqueue(async () => {
+            if (current.value.id !== id) return;
+            await waitForImages();
+            if (dirty.value) { report("Document permanently deleted"); return; }
+            await activate({ fresh: true, folder: folder.value });
+          }),
+        ),
         await win.onCloseRequested((e) => {
           e.preventDefault();
           void enqueue(hide);
@@ -190,6 +198,14 @@ export function useNoteSession(
     touch,
     flush,
     moveNote,
+    saveCopy: () => enqueue(async () => {
+      // A purged ID must never be inserted again by a late autosave.
+      if (error.value !== "Document permanently deleted") return;
+      current.value = { ...current.value, id: crypto.randomUUID() };
+      persisted = false;
+      touch();
+      await flush();
+    }),
     restore: async () => {
       await docApi.trash(current.value.id, false);
       await flush();
