@@ -5,6 +5,9 @@ import { BubbleMenu } from "@tiptap/vue-3/menus";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import {
   LibraryBig,
+  Feather,
+  Heading,
+  ChevronDown,
   Palette,
   Pin,
   ArrowRightToLine,
@@ -27,6 +30,7 @@ import NoteSaveStatus from "./NoteSaveStatus.vue";
 
 import { useWindowDrag } from "./useWindowDrag";
 import { selectedBody } from "./selection";
+import { headingLevels } from "./headingLevels";
 import { editorTools } from "./editorTools";
 import { importImages } from "./images";
 import { extensions } from "./schema";
@@ -43,6 +47,7 @@ const win = getCurrentWindow(),
   picker = ref<HTMLInputElement>(),
   sharing = ref<InstanceType<typeof DocumentShare>>(),
   formatOpen = ref(false),
+  headingOpen = ref(false),
   moreOpen = ref(false);
 let imageWrites = Promise.resolve();
 const drawerOpen = ref(false);
@@ -130,6 +135,7 @@ const {
   moveNote,
   folders,
   dirty,
+  savedRevision,
   busy,
   error,
   report,
@@ -233,9 +239,22 @@ const actions = computed<NoteAction[]>(() => [
     run: () => run(maximize),
   },
 ]);
-const formats = computed<NoteAction[]>(() =>
-  tools.map((t) => ({ label: d(t.key), icon: t.icon, run: t.apply })),
-);
+const headingActions = computed<NoteAction[]>(() => [
+  {
+    label: d("text"),
+    checked: editor.value?.isActive("paragraph") ?? false,
+    run: () => editor.value?.chain().focus().setParagraph().run(),
+  },
+  ...headingLevels.map((level) => ({
+    label: "H" + level,
+    checked: editor.value?.isActive("heading", { level }) ?? false,
+    run: () => editor.value?.chain().focus().setHeading({ level }).run(),
+  })),
+]);
+const formats = computed<NoteAction[]>(() => [
+  ...tools.map((t) => ({ label: d(t.key), icon: t.icon, run: t.apply })),
+  ...headingActions.value.map(({ label, run }) => ({ label, run })),
+]);
 async function togglePin() {
   await win.setAlwaysOnTop(!pin.value);
   pin.value = !pin.value;
@@ -292,14 +311,7 @@ onMounted(() => {
         @drag="drag.start"
         @finish="editor?.commands.focus()"
       />
-      <NoteSaveStatus
-        :error="error"
-        :dirty="dirty"
-        :has-content="hasContent"
-        @restore="run(restore)"
-        @retry="run(flush)"
-        @dismiss="error = ''"
-      />
+
       <button
         :title="d(pin ? 'unpin' : 'pin')"
         :aria-pressed="pin"
@@ -338,6 +350,16 @@ onMounted(() => {
             :actions="formats"
             @escape="editor?.commands.focus()"
           />
+          <NoteActionMenu
+            v-model="headingOpen"
+            class="heading-menu"
+            align-start
+            :label="d('heading')"
+            :actions="headingActions"
+            @escape="editor?.commands.focus()"
+          >
+            <Heading /><ChevronDown class="heading-caret" />
+          </NoteActionMenu>
           <button
             v-for="tool in tools"
             :key="tool.key"
@@ -356,12 +378,15 @@ onMounted(() => {
             <ImagePlus />
           </button>
         </div>
-        <div
-          class="note-writing doc-scroll"
-          :data-placeholder="editor?.isEmpty ? d('body') : ''"
-          @click.self="editor?.commands.focus('end')"
-        >
-          <EditorContent :editor="editor" />
+        <div class="note-canvas">
+          <Feather class="writing-mark" aria-hidden="true" :stroke-width="1" />
+          <div
+            class="note-writing doc-scroll"
+            :data-placeholder="editor?.isEmpty ? d('body') : ''"
+            @click.self="editor?.commands.focus('end')"
+          >
+            <EditorContent :editor="editor" />
+          </div>
         </div>
         <BubbleMenu v-if="editor" :editor="editor" class="note-bubble"
           ><button
@@ -377,6 +402,15 @@ onMounted(() => {
           </button></BubbleMenu
         >
       </section>
+      <NoteSaveStatus
+        :key="current.id"
+        :saved-revision="savedRevision"
+        :error="error"
+        :dirty="dirty"
+        @restore="run(restore)"
+        @retry="run(flush)"
+        @dismiss="error = ''"
+      />
     </div>
     <input
       ref="picker"

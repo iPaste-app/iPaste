@@ -1,13 +1,5 @@
 import type { Editor } from "@tiptap/core";
-import {
-  Bold,
-  Italic,
-  Heading2,
-  List,
-  ListChecks,
-  Code2,
-  Quote,
-} from "lucide-vue-next";
+import { Bold, Italic, List, ListChecks, Code2, Quote } from "lucide-vue-next";
 export function editorTools(editor: () => Editor | undefined) {
   return [
     {
@@ -21,12 +13,6 @@ export function editorTools(editor: () => Editor | undefined) {
       mark: "italic",
       icon: Italic,
       apply: () => editor()?.chain().focus().toggleItalic().run(),
-    },
-    {
-      key: "heading",
-      mark: "heading",
-      icon: Heading2,
-      apply: () => editor()?.chain().focus().toggleHeading({ level: 2 }).run(),
     },
     {
       key: "list",

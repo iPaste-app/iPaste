@@ -22,6 +22,7 @@ export function useNoteSession(
     folder = ref<string | null>(null),
     folders = ref<Folder[]>([]),
     dirty = ref(false),
+    savedRevision = ref(0),
     busy = ref(true),
     error = ref("");
   let persisted = false,
@@ -50,6 +51,7 @@ export function useNoteSession(
       if (!ed || (!persisted && ed.isEmpty && !title.value.trim())) return;
       const note = content();
       await docApi.save(note);
+      savedRevision.value++;
       persisted = true;
       localStorage.setItem("ipaste.lastDocument", note.id);
       error.value = "";
@@ -180,6 +182,7 @@ export function useNoteSession(
     folder,
     folders,
     dirty,
+    savedRevision,
     busy,
     error,
     report,

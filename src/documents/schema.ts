@@ -1,4 +1,5 @@
 import { Image } from "@tiptap/extension-image";
+import { headingLevels } from "./headingLevels";
 import StarterKit from "@tiptap/starter-kit";
 import { TaskItem, TaskList } from "@tiptap/extension-list";
 import { docApi } from "./api";
@@ -37,7 +38,10 @@ const NoteImage = Image.extend({
   },
 });
 export const extensions = [
-  StarterKit.configure({ link: false, heading: { levels: [1, 2, 3] } }),
+  StarterKit.configure({
+    link: false,
+    heading: { levels: [...headingLevels] },
+  }),
   NoteImage,
   TaskList,
   TaskItem,

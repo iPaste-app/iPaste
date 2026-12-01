@@ -103,6 +103,7 @@ defineExpose({ expand, revealCurrent });
                   currentAction = el as HTMLButtonElement | undefined;
               }
             "
+            class="row-more"
             :title="d('more')"
             :aria-label="d('more') + ' · ' + (row.title || d('untitled'))"
             :aria-expanded="menuId === row.id"

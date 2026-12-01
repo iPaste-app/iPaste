@@ -5,9 +5,20 @@ import { d } from "./labels";
 const props = defineProps<{
   error: string;
   dirty: boolean;
-  hasContent: boolean;
+  savedRevision: number;
 }>();
 defineEmits<{ restore: []; retry: []; dismiss: [] }>();
+const justSaved = ref(false);
+watch(
+  () => props.savedRevision,
+  (_, __, onCleanup) => {
+    justSaved.value = true;
+    const timer = setTimeout(() => {
+      justSaved.value = false;
+    }, 2200);
+    onCleanup(() => clearTimeout(timer));
+  },
+);
 const details = ref<HTMLDetailsElement>();
 watch(
   () => props.error,
@@ -40,12 +51,12 @@ watch(
     </div>
   </details>
   <span
-    v-else-if="hasContent"
+    v-else-if="dirty || justSaved"
     class="save-state"
     role="status"
     :title="d(dirty ? 'saving' : 'saved')"
   >
     <component :is="dirty ? Ellipsis : Check" aria-hidden="true" />
-    <span class="sr-only">{{ d(dirty ? "saving" : "saved") }}</span>
+    <span>{{ d(dirty ? "saving" : "saved") }}</span>
   </span>
 </template>

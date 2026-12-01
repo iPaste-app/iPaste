@@ -84,3 +84,24 @@ test("an image selection includes only that image", () => {
   assert.equal(result.content.length, 1);
   assert.equal(result.content[0].attrs.src, "chosen");
 });
+
+test("editor heading levels H1–H5 survive document and Markdown round trips", async () => {
+  const { headingLevels } = await import("../src/documents/headingLevels.ts");
+  const { MarkdownManager } = await import("@tiptap/markdown");
+  assert.deepEqual(headingLevels, [1, 2, 3, 4, 5]);
+  const extensions = [
+    StarterKit.configure({ heading: { levels: [...headingLevels] } }),
+  ];
+  const manager = new MarkdownManager({ extensions });
+  const schema = getSchema(extensions);
+  for (const level of headingLevels) {
+    const markdown = "#".repeat(level) + " Title";
+    const body = schema.nodeFromJSON(manager.parse(markdown));
+    assert.equal(body.firstChild.attrs.level, level);
+    assert.equal(
+      schema.nodes.heading.spec.toDOM(body.firstChild)[0],
+      "h" + level,
+    );
+    assert.equal(manager.serialize(body.toJSON()).trim(), markdown);
+  }
+});

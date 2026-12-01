@@ -341,13 +341,27 @@ input.chrome-title {
   border-radius: 5px;
 }
 .save-state {
+  position: absolute;
+  z-index: 1;
+  right: 16px;
+  bottom: 8px;
   display: inline-flex;
   align-items: center;
-  color: #668279;
-  margin-inline: 2px 4px;
+  gap: 4px;
+  padding: 3px 7px;
+  border-radius: 6px;
+  background: #f3f7f5f2;
+  color: #51675e;
+  font-size: 11px;
+  pointer-events: none;
+}
+.save-state svg {
+  width: 13px;
+  height: 13px;
 }
 .save-state.failed {
   color: #9f473c;
+  pointer-events: auto;
 }
 .save-state summary {
   list-style: none;
@@ -361,9 +375,11 @@ input.chrome-title {
 }
 .save-problem {
   position: absolute;
-  top: calc(100% + 3px);
-  right: 8px;
-  width: min(290px, calc(100% - 16px));
+  bottom: calc(100% + 5px);
+  right: 0;
+  width: min(290px, calc(100vw - 32px));
+  max-height: calc(100dvh - 96px);
+  overflow: auto;
   padding: 10px;
   border-radius: 8px;
   background: white;
@@ -395,6 +411,7 @@ input.chrome-title {
 }
 .note-toolbar {
   position: relative;
+  z-index: 1;
   display: flex;
   align-items: center;
   gap: 2px;
@@ -403,8 +420,60 @@ input.chrome-title {
   border-bottom: 1px solid var(--line);
   color: var(--muted);
 }
-.note-toolbar button {
-  padding: 5px 6px;
+.note-chrome > button:not(.chrome-title),
+.note-chrome > .note-menu > button,
+.note-toolbar > button,
+.note-toolbar > .note-menu > button,
+.folder-tree .row-more {
+  --icon-size: 30px;
+  inline-size: var(--icon-size);
+  block-size: var(--icon-size);
+  flex: 0 0 var(--icon-size);
+  aspect-ratio: 1;
+  padding: 0;
+}
+.note-chrome > button:not(.chrome-title),
+.note-chrome > .note-menu > button {
+  --icon-size: 32px;
+}
+.heading-menu > button {
+  gap: 0;
+}
+.heading-menu .heading-caret {
+  width: 10px;
+}
+.heading-menu .note-menu-panel {
+  min-width: 6rem;
+}
+.heading-menu [aria-checked="true"] {
+  color: var(--ink);
+  background: var(--field-focus);
+}
+.heading-menu [aria-checked="true"] span {
+  flex: 1;
+}
+.heading-menu [aria-checked="true"] svg {
+  width: 13px;
+}
+.note-canvas {
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+}
+.note-canvas .writing-mark {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  width: clamp(48px, 18cqw, 88px);
+  height: auto;
+  color: var(--ink);
+  opacity: 0.045;
+  pointer-events: none;
+  user-select: none;
 }
 .note-toolbar button[aria-pressed="true"] {
   color: var(--ink);
@@ -421,7 +490,7 @@ input.chrome-title {
   overflow: auto;
   position: relative;
   margin-inline-end: calc(4px - var(--page-inset));
-  padding: 12px max(0px, calc(var(--page-inset) - 12px)) 12px 0;
+  padding: 12px max(0px, calc(var(--page-inset) - 12px)) 32px 0;
 }
 .note-writing::before {
   content: attr(data-placeholder);
@@ -461,9 +530,7 @@ input.chrome-title {
 .note-prose ol {
   list-style: decimal;
 }
-.note-prose h1,
-.note-prose h2,
-.note-prose h3 {
+.note-prose :is(h1, h2, h3, h4, h5) {
   font-weight: 650;
   margin: 0.45em 0 0.2em;
   line-height: 1.25;
@@ -476,6 +543,12 @@ input.chrome-title {
 }
 .note-prose h3 {
   font-size: 1.15em;
+}
+.note-prose h4 {
+  font-size: 1.06em;
+}
+.note-prose h5 {
+  font-size: 1em;
 }
 .note-prose blockquote {
   border-left: 3px solid #afc5bf;
