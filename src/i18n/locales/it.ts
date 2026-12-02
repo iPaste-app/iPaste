@@ -339,8 +339,8 @@ export const it = {
   "appCenter.toggle": "Mostra o nascondi Centro app",
   "appCenter.back": "Torna al Centro app",
 
-  "apps.docs.name": "Documenti",
-  "apps.docs.description": "Scrivi, organizza e condividi note.",
+  "apps.docs.name": "Light Docs",
+  "apps.docs.description": "Annota testi e immagini accanto al cursore, organizza i documenti in cartelle e condividi un documento o un estratto sulla rete locale.",
   "apps.mfa.name": "Autenticatore",
   "apps.mfa.description": "Salva gli account, genera i codici di verifica e incollali rapidamente.",
   "apps.mfa.capability.clipboardQr": "QR dagli appunti",

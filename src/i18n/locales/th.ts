@@ -339,8 +339,8 @@ export const th = {
   "appCenter.toggle": "เปิดหรือปิดศูนย์แอป",
   "appCenter.back": "กลับไปที่ศูนย์แอป",
 
-  "apps.docs.name": "เอกสาร",
-  "apps.docs.description": "เขียน จัดระเบียบ และแชร์บันทึก",
+  "apps.docs.name": "Light Docs",
+  "apps.docs.description": "จดข้อความและรูปภาพข้างเคอร์เซอร์ จัดเอกสารเป็นโฟลเดอร์ แล้วแชร์ทั้งเอกสารหรือเฉพาะส่วนที่เลือกผ่านเครือข่ายภายใน",
   "apps.mfa.name": "แอปยืนยันตัวตน",
   "apps.mfa.description": "บันทึกบัญชี สร้างรหัสยืนยัน และวางรหัสได้อย่างรวดเร็ว",
   "apps.mfa.capability.clipboardQr": "คิวอาร์โค้ดจากคลิปบอร์ด",

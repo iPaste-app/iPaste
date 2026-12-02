@@ -339,8 +339,8 @@ export const tr = {
   "appCenter.toggle": "Uygulama Merkezi’ni aç veya kapat",
   "appCenter.back": "Uygulama Merkezi’ne dön",
 
-  "apps.docs.name": "Belgeler",
-  "apps.docs.description": "Not yazın, düzenleyin ve paylaşın.",
+  "apps.docs.name": "Light Docs",
+  "apps.docs.description": "Metin ve görselleri imlecin yanında kaydedin, belgeleri klasörlerde düzenleyin ve yerel ağda belgenin tamamını veya seçili bölümü paylaşın.",
   "apps.mfa.name": "Kimlik doğrulayıcı",
   "apps.mfa.description": "Hesapları kaydedin, doğrulama kodları oluşturun ve hızla yapıştırın.",
   "apps.mfa.capability.clipboardQr": "Panodaki QR kodu",

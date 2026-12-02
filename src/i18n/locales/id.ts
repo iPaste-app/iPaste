@@ -339,8 +339,8 @@ export const id = {
   "appCenter.toggle": "Buka atau tutup Pusat Aplikasi",
   "appCenter.back": "Kembali ke Pusat Aplikasi",
 
-  "apps.docs.name": "Dokumen",
-  "apps.docs.description": "Tulis, atur, dan bagikan catatan.",
+  "apps.docs.name": "Light Docs",
+  "apps.docs.description": "Catat teks dan gambar di dekat kursor, susun dokumen dalam folder, lalu bagikan dokumen atau bagian yang dipilih melalui jaringan lokal.",
   "apps.mfa.name": "Autentikator",
   "apps.mfa.description": "Simpan akun, buat kode verifikasi, dan tempel kode dengan cepat.",
   "apps.mfa.capability.clipboardQr": "QR dari papan klip",

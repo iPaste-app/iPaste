@@ -339,8 +339,8 @@ export const zhTW = {
   "appCenter.toggle": "切換應用程式中心",
   "appCenter.back": "返回應用程式中心",
 
-  "apps.docs.name": "文件",
-  "apps.docs.description": "速記、整理和分享圖文。",
+  "apps.docs.name": "輕文件",
+  "apps.docs.description": "在游標旁隨手記下圖文，依資料夾整理，也能在區域網路分享整篇或選取的段落。",
   "apps.mfa.name": "驗證器",
   "apps.mfa.description": "儲存帳號、產生驗證碼並快速貼上。",
   "apps.mfa.capability.clipboardQr": "剪貼簿 QR 碼",

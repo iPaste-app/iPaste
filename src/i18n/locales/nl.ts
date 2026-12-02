@@ -339,8 +339,8 @@ export const nl = {
   "appCenter.toggle": "Appcentrum openen of sluiten",
   "appCenter.back": "Terug naar het appcentrum",
 
-  "apps.docs.name": "Documenten",
-  "apps.docs.description": "Notities schrijven, ordenen en delen.",
+  "apps.docs.name": "Light Docs",
+  "apps.docs.description": "Leg tekst en afbeeldingen vast bij je cursor, orden documenten in mappen en deel een document of fragment via je lokale netwerk.",
   "apps.mfa.name": "Authenticator",
   "apps.mfa.description": "Bewaar accounts, genereer verificatiecodes en plak ze snel.",
   "apps.mfa.capability.clipboardQr": "QR-code op klembord",
