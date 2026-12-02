@@ -290,7 +290,7 @@ async function act(
             </tr>
           </tbody>
         </table>
-        <p v-if="!visible.length" class="docs-empty">{{ d("empty") }}</p>
+        <p v-if="!visible.length" class="docs-empty">{{ d(query.trim() ? "noMatches" : scope === "trash" ? "emptyTrash" : "empty") }}</p>
       </div>
       <p v-if="error && !dialog" class="docs-error" role="alert">{{ error }}</p>
     </section>

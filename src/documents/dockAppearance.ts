@@ -1,4 +1,7 @@
-export const icons = ["quill", "nib", "journal", "memo"] as const;
+export const icons = [
+  "quill", "swan", "raven", "kingfisher", "dove", "falcon", "magpie",
+  "willow", "copper", "indigo", "rose", "amber", "frost",
+] as const;
 export type DockIcon = (typeof icons)[number];
 export type Appearance = { icon: DockIcon };
 

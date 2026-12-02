@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readFileSync, readdirSync } from "node:fs";
 import { icons, readAppearance } from "../src/documents/dockAppearance.ts";
 
 import { leftPopupPosition } from "../src/documents/popupPosition.ts";
@@ -26,6 +26,9 @@ test("the selection menu follows the writing viewport without being clipped by i
 });
 
 test("each dock icon survives a settings round trip without a frame preference", () => {
+  const assets = readdirSync(new URL("../src/documents/assets/", import.meta.url))
+    .filter(name => name.startsWith("dock-")).sort();
+  assert.deepEqual(assets, icons.map(id => `dock-${id}.png`).sort());
   for (const icon of icons)
     assert.deepEqual(readAppearance(JSON.stringify({ icon, shape: "pill" })), {
       icon,
@@ -40,6 +43,9 @@ test("new installs, retired icon choices and malformed data default to the quill
     "3",
     "{}",
     '{"icon":"fold"}',
+    '{"icon":"nib"}',
+    '{"icon":"journal"}',
+    '{"icon":"memo"}',
     '{"icon":"clip","shape":"seam"}',
   ])
     assert.deepEqual(readAppearance(raw), { icon: "quill" });
