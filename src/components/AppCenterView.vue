@@ -68,7 +68,7 @@ defineExpose({
           @click="openApp(app)"
         >
           <span class="app-card-icon" aria-hidden="true">
-            <component :is="app.icon" class="size-5" />
+            <img :src="app.iconSrc" class="size-6" alt="" draggable="false" />
           </span>
           <span class="app-card-body">
             <span class="app-card-title">{{ t(app.nameKey) }}</span>

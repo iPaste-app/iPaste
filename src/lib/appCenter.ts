@@ -1,5 +1,6 @@
 import type { I18nKey } from "../i18n";
-import { FileText, ShieldCheck, type LucideIcon } from "lucide-vue-next";
+import authenticatorIcon from "../assets/app-center/authenticator.webp";
+import lightDocsIcon from "../assets/app-center/light-docs.webp";
 
 export type BuiltinAppId = "mfa-manager" | "documents";
 export type AppKind = "builtin" | "user" | "marketplace";
@@ -10,7 +11,7 @@ export type AppDefinition = {
   nameKey: I18nKey;
   descriptionKey: I18nKey;
   statusKey: I18nKey;
-  icon: LucideIcon;
+  iconSrc: string;
 };
 
 export const builtinApps: AppDefinition[] = [
@@ -20,7 +21,7 @@ export const builtinApps: AppDefinition[] = [
     nameKey: "apps.docs.name",
     descriptionKey: "apps.docs.description",
     statusKey: "appCenter.builtin",
-    icon: FileText,
+    iconSrc: lightDocsIcon,
   },
   {
     id: "mfa-manager",
@@ -28,6 +29,6 @@ export const builtinApps: AppDefinition[] = [
     nameKey: "apps.mfa.name",
     descriptionKey: "apps.mfa.description",
     statusKey: "appCenter.builtin",
-    icon: ShieldCheck,
+    iconSrc: authenticatorIcon,
   },
 ];
