@@ -2,20 +2,38 @@
 
 > Ein local-first, tastaturfreundlicher Desktop-Clipboard-Manager, der temporäre Kopien in durchsuchbare, organisierte und wiederverwendbare Workflow-Bausteine verwandelt.
 
-**Sprachen:** [English](README.md) | [简体中文](README.zh-CN.md) | [日本語](README.ja.md) | [한국어](README.ko.md) | [Español](README.es.md) | [Français](README.fr.md) | Deutsch
+[English](README.md) · [简体中文](README.zh-CN.md) · [繁體中文](README.zh-TW.md) · [日本語](README.ja.md) · [한국어](README.ko.md) · [Español](README.es.md) · [Français](README.fr.md) · **Deutsch** · [Português (Brasil)](README.pt-BR.md) · [Italiano](README.it.md) · [Русский](README.ru.md) · [Polski](README.pl.md) · [Türkçe](README.tr.md) · [Nederlands](README.nl.md) · [Bahasa Indonesia](README.id.md) · [Tiếng Việt](README.vi.md) · [ไทย](README.th.md)
 
 [![Release](https://img.shields.io/github/v/release/iPaste-app/iPaste?label=release)](https://github.com/iPaste-app/iPaste/releases/latest)
-[![Platform](https://img.shields.io/badge/platform-macOS%20%7C%20Windows-blue)](#platform-support)
+[![Plattform](https://img.shields.io/badge/platform-macOS%20%7C%20Windows-blue)](#unterstützte-plattformen)
 [![Built with Tauri](https://img.shields.io/badge/built%20with-Tauri%202-24c8db)](https://tauri.app/)
-[![License](https://img.shields.io/badge/license-Apache--2.0-green)](LICENSE)
+[![Lizenz](https://img.shields.io/badge/license-Apache--2.0-green)](LICENSE)
 
 iPaste lebt in der Systemablage und speichert den Clipboard-Verlauf lokal. Öffne das Panel mit einem globalen Shortcut, suche frühere Inhalte, drücke Enter zum Einfügen oder speichere häufig genutzte Snippets in Kategorien, um sie langfristig wiederzuverwenden.
 
+## Bildschirmfotos
+
+![Sechs Einträge im Zwischenablageverlauf in zwei Spalten, darunter ein angehefteter Link, ein Bild, ein Farbmuster und eine PDF-Datei](docs/assets/screenshots/de/clipboard.webp)
+
+<details>
+<summary>Im LAN teilen</summary>
+
+![LAN-Freigabe mit QR-Code, Link und verbleibender Gültigkeitsdauer](docs/assets/screenshots/de/lan-share.webp)
+
+</details>
+
+<details>
+<summary>Authenticator</summary>
+
+![Sechs Konten im Authenticator mit sechsstelligen Codes und Ringen, die die verbleibende Zeit anzeigen](docs/assets/screenshots/de/authenticator.webp)
+
+</details>
+
+[Die Bedienung auf der iPaste-Website ausprobieren](https://ipaste.app/de/#features)
+
+## Funktionen
+
 Es ist für Menschen gebaut, die den ganzen Tag zwischen Chat, Browsern, Terminals, Design-Tools, Notizen und Code-Editoren wechseln. Links, Befehle, Farbwerte, Prompts, Antwortvorlagen und Screenshot-Text müssen nicht in temporären Dateien oder alten Chat-Verläufen verschwinden.
-
-![iPaste desktop preview](docs/assets/ipaste-app-preview.jpg)
-
-## Features
 
 - Local-first: Der Clipboard-Verlauf wird in einer lokalen SQLite-Datenbank auf dem aktuellen Gerät gespeichert.
 - Schneller Zugriff: Öffne das Panel mit <kbd>Command</kbd> + <kbd>Shift</kbd> + <kbd>V</kbd> / <kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>V</kbd> oder passe den Shortcut in den Einstellungen an.
@@ -24,6 +42,8 @@ Es ist für Menschen gebaut, die den ganzen Tag zwischen Chat, Browsern, Termina
 - Gespeicherte Kategorien: Bewahre wiederverwendbare Snippets für Code, Befehle, Adressen, Antwortvorlagen, Prompts und mehr auf.
 - Bildbetrachter: Vorschau, Zoom, Drehen, Zurückkopieren in das Clipboard und Textextraktion mit OCR.
 - Anhängendes Kopieren: Führe mehrere Textkopien vorübergehend zu einem Snippet zusammen, während du Material sammelst.
+- Teile einen Text, ein Bild oder eine Datei per Rechtsklick. Geräte im selben lokalen Netz können den QR-Code scannen oder den Link ohne iPaste öffnen. Der Link gilt auch bei geschlossenem Fenster fünf Minuten. Mit „Freigabe beenden“ schaltest du ihn früher ab.
+- Der integrierte Authenticator erzeugt sechsstellige Codes offline. Wähle ein Konto aus und drücke die Eingabetaste, um den Code einzufügen.
 - Konfigurierbare Einstellungen: Aufbewahrungsdauer, Panel-Layout, Standard-Öffnungsverhalten, globaler Shortcut, Sprache und OCR-Modus.
 - Optionale selbst gehostete Synchronisierung: Synchronisiert nur gespeicherte Kategorien und gespeicherte textähnliche Inhalte; der rohe Clipboard-Verlauf bleibt lokal.
 - Signierte Updates: Eingebaute Unterstützung für den Tauri updater für Releases, die über GitHub Releases oder Cloudflare R2 verteilt werden.
@@ -34,7 +54,7 @@ Lade den neuesten Build über [Releases](https://github.com/iPaste-app/iPaste/re
 
 Aktuelle Release-Ziele:
 
-| Platform | Architecture | Notes |
+| Plattform | Architektur | Hinweise |
 | --- | --- | --- |
 | Windows | x64 | Verwendet die WebView2 Runtime des Systems; installiere sie zuerst, falls sie fehlt. |
 | macOS | Apple Silicon | Automatisches Einfügen erfordert die Bedienungshilfen-Berechtigung. |
@@ -42,7 +62,7 @@ Aktuelle Release-Ziele:
 
 Linux ist noch kein offizielles Ziel. Tauri ist plattformübergreifend, aber dieses Repository konzentriert sich derzeit auf die Validierung von macOS und Windows.
 
-## Quick Start
+## Erste Schritte
 
 1. Starte iPaste. Es bleibt in der Ablage und beginnt, das Clipboard zu überwachen.
 2. Kopiere Text, Links, Farben oder Bilder wie gewohnt.
@@ -52,7 +72,9 @@ Linux ist noch kein offizielles Ziel. Tauri ist plattformübergreifend, aber die
 
 Automatisches Einfügen unter macOS erfordert die Bedienungshilfen-Berechtigung. Bild-OCR unter Windows erfordert ein PP-OCRv6-Tiny- oder Small-Modell aus Settings.
 
-## Privacy And Data
+In den Einstellungen kannst du unter **Allgemein → Sprache** aus 17 Anzeigesprachen wählen.
+
+## Datenschutz und Daten
 
 iPaste ist standardmäßig local-first.
 
@@ -65,15 +87,15 @@ iPaste ist standardmäßig local-first.
 
 Wenn dein Clipboard häufig Passwörter, Schlüssel, Kundendaten oder interne Unternehmensinhalte enthält, bestätige die Sicherheitsregeln deines Teams, bevor du einen Clipboard-Manager verwendest.
 
-## Platform Support
+## Unterstützte Plattformen
 
-| Platform | Status | Notes |
+| Plattform | Status | Hinweise |
 | --- | --- | --- |
-| macOS | Supported | OCR nutzt das systemeigene Vision framework; automatisches Einfügen erfordert die Bedienungshilfen-Berechtigung. |
-| Windows | Supported | OCR nutzt die integrierte ONNX Runtime und herunterladbare PP-OCRv6-Modelle. |
-| Linux | Not supported yet | Derzeit gibt es kein offizielles Release und keine vollständige Validierung. |
+| macOS | Unterstützt | OCR nutzt das systemeigene Vision framework; automatisches Einfügen erfordert die Bedienungshilfen-Berechtigung. |
+| Windows | Unterstützt | OCR nutzt die integrierte ONNX Runtime und herunterladbare PP-OCRv6-Modelle. |
+| Linux | Noch nicht unterstützt | Derzeit gibt es kein offizielles Release und keine vollständige Validierung. |
 
-## Tech Stack
+## Technologien
 
 - Tauri 2: Desktop-Shell, Ablage, Fenster, updater und Systemintegration.
 - Rust: Clipboard-Erfassung, SQLite-Speicher, globale Shortcuts, Einfügeautomatisierung, OCR-Pipeline und Synchronisierungs-Orchestrierung.
@@ -81,24 +103,24 @@ Wenn dein Clipboard häufig Passwörter, Schlüssel, Kundendaten oder interne Un
 - `rusqlite`: lokale SQLite-Persistenz.
 - Cloudflare Pages/Workers-kompatible API: optionaler Synchronisierungsdienst.
 
-## Development
+## Entwicklung
 
-### Requirements
+### Voraussetzungen
 
 - Node.js 22 oder neuer.
 - npm 10 oder neuer.
-- Rust stable toolchain.
+- Stabile Rust-Toolchain.
 - Tauri 2 Plattformabhängigkeiten für dein Betriebssystem.
 
 macOS-Entwicklung erfordert Xcode Command Line Tools. Windows-Entwicklung erfordert Microsoft C++ Build Tools; installiere auch WebView2 Runtime, falls sie fehlt.
 
-### Install Dependencies
+### Abhängigkeiten installieren
 
 ```bash
 npm install
 ```
 
-### Web Preview
+### Vorschau im Browser
 
 ```bash
 npm run dev
@@ -106,7 +128,7 @@ npm run dev
 
 Die Browser-Vorschau verwendet mock data, wenn native Tauri-APIs nicht verfügbar sind. Sie ist nützlich für UI-Arbeit, erfasst aber nicht das echte System-Clipboard.
 
-### Desktop Development
+### Desktop-App entwickeln
 
 ```bash
 npm run tauri dev
@@ -125,41 +147,41 @@ Schneller nativer Compile-Check:
 cargo check --manifest-path src-tauri/Cargo.toml
 ```
 
-## Project Structure
+## Projektstruktur
 
 ```text
 .
-├── src/                  # Vue app, store, components, and frontend API wrappers
-├── src-tauri/            # Tauri config and Rust desktop backend
-├── scripts/              # Release, versioning, and updater distribution tools
-├── docs/                 # Operational docs and project notes
-├── key/                  # Public updater key; private keys must not be committed
-└── .github/workflows/    # Signed desktop build release workflows
+├── src/                  # Vue-App, Store, Komponenten und API-Anbindung
+├── src-tauri/            # Tauri-Konfiguration und nativer Rust-Code
+├── scripts/              # Werkzeuge für Versionierung, Veröffentlichung und Updates
+├── docs/                 # Betriebsdokumentation und Projektnotizen
+├── key/                  # Öffentlicher Update-Schlüssel. Der private Schlüssel bleibt außerhalb von Git
+└── .github/workflows/    # Desktop-Versionen bauen und signieren
 ```
 
-## How It Works
+## Funktionsweise
 
-### Clipboard Capture
+### Zwischenablage erfassen
 
 Das Rust-Backend überwacht das System-Clipboard, normalisiert unterstützte Inhalte, schreibt sie in SQLite und sendet Updates an das Vue-Panel. Textähnliche Snippets werden per Content-Hash dedupliziert. Bild-Snippets werden als lokale App-Datenressourcen gespeichert und über das Tauri resource protocol gerendert.
 
-### Applying Snippets
+### Textbausteine einfügen
 
 Beim Einfügen aus iPaste schreibt die App das ausgewählte Snippet zurück in das System-Clipboard und löst anschließend den Einfüge-Shortcut der Plattform aus. Direktes Einfügen unter macOS erfordert die Bedienungshilfen-Berechtigung.
 
-### Saved Categories
+### Gespeicherte Kategorien
 
 Verlaufseinträge und gespeicherte Kategorieeinträge sind unterschiedliche Konzepte. Verlaufseinträge laufen gemäß der Aufbewahrungsrichtlinie ab. Gespeicherte Kategorieeinträge sind explizite Snapshots, die erhalten bleiben, bis du sie löschst.
 
-### Cloud Sync
+### Cloud-Synchronisierung
 
 Die Desktop-App kann sich über eine API-Adresse und einen API-Schlüssel in Preferences mit einer selbst gehosteten iPaste sync API verbinden. Der Synchronisierungsumfang umfasst Kategorien und gespeicherte textähnliche Kategorieeinträge. Der Quellcode des Synchronisierungsdienstes wird open source veröffentlicht, sobald er bereit ist.
 
-### Image OCR
+### Texterkennung in Bildern
 
 macOS nutzt das systemeigene Vision framework. Windows führt PaddleOCR PP-OCRv6 mit ONNX Runtime im Prozess aus; Tiny- und Small-Modelle können in den App-Einstellungen installiert werden.
 
-## Contributing
+## Mitwirken
 
 Issues, Ideen und Pull Requests sind willkommen.
 
@@ -172,7 +194,7 @@ cargo check --manifest-path src-tauri/Cargo.toml
 
 Bitte halte das Projekt local-first, datenschutzbewusst und vorsichtig bei jeder Änderung, die Nutzerdaten synchronisiert. Öffne für größere Funktionen zuerst ein Issue, um Grenzen und Interaktionsdesign zu besprechen.
 
-## License
+## Lizenz
 
 Dieses Projekt ist unter der Apache License 2.0 lizenziert. Siehe [LICENSE](LICENSE) und [NOTICE](NOTICE).
 

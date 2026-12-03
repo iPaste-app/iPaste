@@ -2,7 +2,7 @@
 
 > A local-first, keyboard-friendly desktop clipboard manager that turns temporary copies into searchable, organized, reusable workflow pieces.
 
-**Languages:** English | [简体中文](README.zh-CN.md) | [日本語](README.ja.md) | [한국어](README.ko.md) | [Español](README.es.md) | [Français](README.fr.md) | [Deutsch](README.de.md)
+**English** · [简体中文](README.zh-CN.md) · [繁體中文](README.zh-TW.md) · [日本語](README.ja.md) · [한국어](README.ko.md) · [Español](README.es.md) · [Français](README.fr.md) · [Deutsch](README.de.md) · [Português (Brasil)](README.pt-BR.md) · [Italiano](README.it.md) · [Русский](README.ru.md) · [Polski](README.pl.md) · [Türkçe](README.tr.md) · [Nederlands](README.nl.md) · [Bahasa Indonesia](README.id.md) · [Tiếng Việt](README.vi.md) · [ไทย](README.th.md)
 
 [![Release](https://img.shields.io/github/v/release/iPaste-app/iPaste?label=release)](https://github.com/iPaste-app/iPaste/releases/latest)
 [![Platform](https://img.shields.io/badge/platform-macOS%20%7C%20Windows-blue)](#platform-support)
@@ -11,11 +11,31 @@
 
 iPaste lives in your system tray and records clipboard history locally. Open the panel with a global shortcut, search previous content, press Enter to paste, or save frequently used snippets into categories for long-term reuse.
 
-It is built for people who move between chat, browsers, terminals, design tools, notes, and code editors all day. Links, commands, color values, prompts, reply templates, and screenshot text do not need to disappear into temporary files or old chat threads.
+## Screenshots
 
-![iPaste desktop preview](docs/assets/ipaste-app-preview.jpg)
+<!-- Regenerate the localized images from iPaste_website with scripts/render-readme-previews.py. -->
+
+![Six clipboard entries in two columns, including a pinned link, an image, a color swatch and a PDF](docs/assets/screenshots/en/clipboard.webp)
+
+<details>
+<summary>Share over LAN</summary>
+
+![The LAN sharing window with a QR code, a share link and its expiry time](docs/assets/screenshots/en/lan-share.webp)
+
+</details>
+
+<details>
+<summary>Authenticator</summary>
+
+![Six authenticator accounts, each showing a six-digit code and a countdown ring](docs/assets/screenshots/en/authenticator.webp)
+
+</details>
+
+[Try the panels on the iPaste website](https://ipaste.app/#features)
 
 ## Features
+
+It is built for people who move between chat, browsers, terminals, design tools, notes, and code editors all day. Links, commands, color values, prompts, reply templates, and screenshot text do not need to disappear into temporary files or old chat threads.
 
 - Local first: clipboard history is stored in a local SQLite database on the current device.
 - Fast access: open the panel with <kbd>Command</kbd> + <kbd>Shift</kbd> + <kbd>V</kbd> / <kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>V</kbd>, or customize the shortcut in settings.
@@ -25,6 +45,7 @@ It is built for people who move between chat, browsers, terminals, design tools,
 - Image viewer: preview, zoom, rotate, copy back to the clipboard, and extract text with OCR.
 - Append copy: temporarily merge several text copies into one snippet while gathering material.
 - LAN sharing: right-click text, an image, or a file to share it by QR code or link. Recipients can copy or download in their browser. One item at a time; sharing continues after closing the dialog and ends automatically after five minutes.
+- The built-in authenticator generates six-digit codes offline. Select an account and press Enter to paste its code.
 - Configurable preferences: retention period, panel layout, default open behavior, global shortcut, language, and OCR mode.
 - Optional self-hosted sync: sync only saved categories and saved text-like content; raw clipboard history stays local.
 - Signed updates: built-in Tauri updater support for releases distributed through GitHub Releases or Cloudflare R2.
@@ -52,6 +73,8 @@ Linux is not an official target yet. Tauri is cross-platform, but this repositor
 5. Save long-term reusable content into categories and organize it around your workflow.
 
 Auto paste on macOS requires Accessibility permission. Image OCR on Windows requires downloading a PP-OCRv6 Tiny or Small model from Settings.
+
+Choose from 17 interface languages in settings under **General → Language**.
 
 ## Privacy And Data
 

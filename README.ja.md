@@ -2,20 +2,38 @@
 
 > ローカルファーストでキーボード操作に強いデスクトップ向けクリップボードマネージャー。一時的なコピーを、検索でき、整理でき、再利用できるワークフローの部品に変えます。
 
-**言語:** [English](README.md) | [简体中文](README.zh-CN.md) | 日本語 | [한국어](README.ko.md) | [Español](README.es.md) | [Français](README.fr.md) | [Deutsch](README.de.md)
+[English](README.md) · [简体中文](README.zh-CN.md) · [繁體中文](README.zh-TW.md) · **日本語** · [한국어](README.ko.md) · [Español](README.es.md) · [Français](README.fr.md) · [Deutsch](README.de.md) · [Português (Brasil)](README.pt-BR.md) · [Italiano](README.it.md) · [Русский](README.ru.md) · [Polski](README.pl.md) · [Türkçe](README.tr.md) · [Nederlands](README.nl.md) · [Bahasa Indonesia](README.id.md) · [Tiếng Việt](README.vi.md) · [ไทย](README.th.md)
 
 [![Release](https://img.shields.io/github/v/release/iPaste-app/iPaste?label=release)](https://github.com/iPaste-app/iPaste/releases/latest)
-[![Platform](https://img.shields.io/badge/platform-macOS%20%7C%20Windows-blue)](#platform-support)
+[![プラットフォーム](https://img.shields.io/badge/platform-macOS%20%7C%20Windows-blue)](#対応プラットフォーム)
 [![Built with Tauri](https://img.shields.io/badge/built%20with-Tauri%202-24c8db)](https://tauri.app/)
-[![License](https://img.shields.io/badge/license-Apache--2.0-green)](LICENSE)
+[![ライセンス](https://img.shields.io/badge/license-Apache--2.0-green)](LICENSE)
 
 iPaste はシステムトレイに常駐し、クリップボード履歴をローカルに記録します。グローバルショートカットでパネルを開き、過去の内容を検索し、Enter で貼り付けたり、よく使うスニペットをカテゴリに保存して長期的に再利用できます。
 
+## スクリーンショット
+
+![ピン留めしたリンク、画像、色見本、PDF など、6 件のクリップボード履歴が 2 列に並ぶ](docs/assets/screenshots/ja/clipboard.webp)
+
+<details>
+<summary>LAN で共有</summary>
+
+![QR コード、共有リンク、有効期限までの時間を表示した LAN 共有画面](docs/assets/screenshots/ja/lan-share.webp)
+
+</details>
+
+<details>
+<summary>認証アプリ</summary>
+
+![認証アプリに並ぶ 6 つのアカウントと、それぞれの 6 桁のコード、残り時間を示すリング](docs/assets/screenshots/ja/authenticator.webp)
+
+</details>
+
+[公式サイトで操作を試す](https://ipaste.app/ja/#features)
+
+## 主な機能
+
 チャット、ブラウザ、ターミナル、デザインツール、ノート、コードエディタを一日中行き来する人のために作られています。リンク、コマンド、カラー値、プロンプト、返信テンプレート、スクリーンショット内のテキストを、一時ファイルや古いチャットスレッドに埋もれさせる必要はありません。
-
-![iPaste desktop preview](docs/assets/ipaste-app-preview.jpg)
-
-## Features
 
 - ローカルファースト: クリップボード履歴は現在のデバイス上のローカル SQLite データベースに保存されます。
 - すばやいアクセス: <kbd>Command</kbd> + <kbd>Shift</kbd> + <kbd>V</kbd> / <kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>V</kbd> でパネルを開けます。ショートカットは設定で変更できます。
@@ -24,17 +42,19 @@ iPaste はシステムトレイに常駐し、クリップボード履歴をロ�
 - 保存カテゴリ: コード、コマンド、住所、返信テンプレート、プロンプトなど、再利用するスニペットを保存できます。
 - 画像ビューア: プレビュー、ズーム、回転、クリップボードへのコピー、OCR によるテキスト抽出に対応します。
 - 追記コピー: 資料を集める間、複数回コピーしたテキストを一つのスニペットに一時的に結合できます。
+- テキスト、画像、ファイルを右クリックして共有できます。同じ LAN 上の端末なら、iPaste を入れなくても QR コードやリンクから開けます。画面を閉じても共有開始から 5 分間は有効です。早めに止めるには「共有を終了」を選びます。
+- 内蔵の認証アプリで 6 桁のコードをオフラインで生成できます。アカウントを選んで Enter を押すとコードを貼り付けられます。
 - 設定可能な環境設定: 保持期間、パネルレイアウト、既定の起動動作、グローバルショートカット、言語、OCR モードを設定できます。
 - 任意のセルフホスト同期: 保存カテゴリと保存済みのテキスト系コンテンツのみを同期し、生のクリップボード履歴はローカルに残します。
 - 署名付きアップデート: GitHub Releases または Cloudflare R2 で配布されるリリース向けに、組み込みの Tauri updater をサポートします。
 
-## Download
+## ダウンロード
 
 最新ビルドは [Releases](https://github.com/iPaste-app/iPaste/releases/latest) からダウンロードできます。
 
 現在のリリース対象:
 
-| Platform | Architecture | Notes |
+| プラットフォーム | アーキテクチャ | 備考 |
 | --- | --- | --- |
 | Windows | x64 | システムの WebView2 Runtime を使用します。ない場合は先にインストールしてください。 |
 | macOS | Apple Silicon | 自動貼り付けにはアクセシビリティ権限が必要です。 |
@@ -42,7 +62,7 @@ iPaste はシステムトレイに常駐し、クリップボード履歴をロ�
 
 Linux はまだ公式ターゲットではありません。Tauri はクロスプラットフォームですが、このリポジトリでは現在 macOS と Windows の検証に重点を置いています。
 
-## Quick Start
+## はじめに
 
 1. iPaste を起動します。トレイに常駐し、クリップボードの監視を開始します。
 2. いつもどおりテキスト、リンク、カラー、画像をコピーします。
@@ -52,7 +72,9 @@ Linux はまだ公式ターゲットではありません。Tauri はクロス�
 
 macOS での自動貼り付けにはアクセシビリティ権限が必要です。Windows で画像 OCR を使うには、Settings から PP-OCRv6 Tiny または Small モデルをダウンロードする必要があります。
 
-## Privacy And Data
+設定の **一般 → 言語** で、17 種類の表示言語から選べます。
+
+## プライバシーとデータ
 
 iPaste は既定でローカルファーストです。
 
@@ -65,15 +87,15 @@ iPaste は既定でローカルファーストです。
 
 クリップボードにパスワード、キー、顧客データ、社内コンテンツが頻繁に含まれる場合は、クリップボードマネージャーを使用する前にチームのセキュリティルールを確認してください。
 
-## Platform Support
+## 対応プラットフォーム
 
-| Platform | Status | Notes |
+| プラットフォーム | 対応状況 | 備考 |
 | --- | --- | --- |
-| macOS | Supported | OCR はシステムの Vision framework を使用します。自動貼り付けにはアクセシビリティ権限が必要です。 |
-| Windows | Supported | OCR は内蔵 ONNX Runtime とダウンロード可能な PP-OCRv6 モデルを使用します。 |
-| Linux | Not supported yet | 現時点では公式リリースも完全な検証もありません。 |
+| macOS | 対応 | OCR はシステムの Vision framework を使用します。自動貼り付けにはアクセシビリティ権限が必要です。 |
+| Windows | 対応 | OCR は内蔵 ONNX Runtime とダウンロード可能な PP-OCRv6 モデルを使用します。 |
+| Linux | 未対応 | 現時点では公式リリースも完全な検証もありません。 |
 
-## Tech Stack
+## 技術構成
 
 - Tauri 2: デスクトップシェル、トレイ、ウィンドウ、updater、システム連携。
 - Rust: クリップボード取得、SQLite ストレージ、グローバルショートカット、貼り付け自動化、OCR パイプライン、同期オーケストレーション。
@@ -81,9 +103,9 @@ iPaste は既定でローカルファーストです。
 - `rusqlite`: ローカル SQLite 永続化。
 - Cloudflare Pages/Workers 互換 API: 任意の同期サービス。
 
-## Development
+## 開発
 
-### Requirements
+### 必要な環境
 
 - Node.js 22 以降。
 - npm 10 以降。
@@ -92,13 +114,13 @@ iPaste は既定でローカルファーストです。
 
 macOS での開発には Xcode Command Line Tools が必要です。Windows での開発には Microsoft C++ Build Tools が必要です。WebView2 Runtime がない場合は、あわせてインストールしてください。
 
-### Install Dependencies
+### 依存関係のインストール
 
 ```bash
 npm install
 ```
 
-### Web Preview
+### ブラウザーでのプレビュー
 
 ```bash
 npm run dev
@@ -106,13 +128,13 @@ npm run dev
 
 ネイティブ Tauri API が利用できない場合、ブラウザプレビューはモックデータを使用します。UI 作業には便利ですが、実際のシステムクリップボードは取得しません。
 
-### Desktop Development
+### デスクトップ版の開発
 
 ```bash
 npm run tauri dev
 ```
 
-### Build
+### ビルド
 
 ```bash
 npm run build
@@ -125,41 +147,41 @@ npm run tauri build
 cargo check --manifest-path src-tauri/Cargo.toml
 ```
 
-## Project Structure
+## プロジェクト構成
 
 ```text
 .
-├── src/                  # Vue app, store, components, and frontend API wrappers
-├── src-tauri/            # Tauri config and Rust desktop backend
-├── scripts/              # Release, versioning, and updater distribution tools
-├── docs/                 # Operational docs and project notes
-├── key/                  # Public updater key; private keys must not be committed
-└── .github/workflows/    # Signed desktop build release workflows
+├── src/                  # Vue アプリ、ストア、コンポーネント、API ラッパー
+├── src-tauri/            # Tauri の設定と Rust のデスクトップバックエンド
+├── scripts/              # リリース、バージョン管理、更新配布のツール
+├── docs/                 # 運用ドキュメントと開発ノート
+├── key/                  # 更新検証用の公開鍵。秘密鍵はコミットしない
+└── .github/workflows/    # デスクトップ版のビルドと署名のワークフロー
 ```
 
-## How It Works
+## 仕組み
 
-### Clipboard Capture
+### クリップボードの記録
 
 Rust バックエンドはシステムクリップボードを監視し、対応しているコンテンツを正規化して SQLite に書き込み、Vue パネルへ更新を送信します。テキスト系スニペットはコンテンツハッシュで重複排除されます。画像スニペットはローカルのアプリデータリソースとして保存され、Tauri resource protocol 経由でレンダリングされます。
 
-### Applying Snippets
+### スニペットの貼り付け
 
 iPaste から貼り付けると、アプリは選択したスニペットをシステムクリップボードへ書き戻し、その後プラットフォームの貼り付けショートカットを実行します。macOS での直接貼り付けにはアクセシビリティ権限が必要です。
 
-### Saved Categories
+### 保存したカテゴリ
 
 履歴項目と保存カテゴリ項目は別の概念です。履歴項目は保持ポリシーに従って期限切れになります。保存カテゴリ項目は明示的に保存されたスナップショットで、削除するまで保持されます。
 
-### Cloud Sync
+### クラウド同期
 
 デスクトップアプリは、Preferences で API アドレスと API キーを設定して、セルフホストの iPaste sync API に接続できます。同期範囲にはカテゴリと保存済みのテキスト系カテゴリ項目が含まれます。同期サービスのソースは準備ができ次第オープンソース化されます。
 
-### Image OCR
+### 画像の文字認識
 
 macOS はシステムの Vision framework を使用します。Windows は ONNX Runtime で PaddleOCR PP-OCRv6 をプロセス内実行し、環境設定から Tiny または Small モデルをインストールできます。
 
-## Contributing
+## コントリビューション
 
 Issue、アイデア、Pull Request を歓迎します。
 
@@ -172,7 +194,7 @@ cargo check --manifest-path src-tauri/Cargo.toml
 
 プロジェクトをローカルファースト、プライバシー重視に保ち、ユーザーデータを同期する変更には慎重に対応してください。大きな機能については、まず Issue を開いて境界とインタラクション設計を相談してください。
 
-## License
+## ライセンス
 
 このプロジェクトは Apache License 2.0 の下でライセンスされています。詳しくは [LICENSE](LICENSE) と [NOTICE](NOTICE) を参照してください。
 
