@@ -1,0 +1,87 @@
+{
+  "en": {
+    "categories": { "bookmarks": "Links", "snippets": "Code", "assets": "Design", "docs": "Docs", "notes": "Notes" },
+    "review": "iPaste is a free, easy-to-use, open-source clipboard manager for Mac and Windows.",
+    "brief": "Design brief.pdf"
+  },
+  "zh-CN": {
+    "categories": { "bookmarks": "参考链接", "snippets": "开发片段", "assets": "设计素材", "docs": "项目文档", "notes": "笔记" },
+    "review": "iPaste 是一个免费、开源、好用的跨平台剪贴板管理应用。",
+    "brief": "设计简报.pdf"
+  },
+  "zh-TW": {
+    "categories": { "bookmarks": "參考連結", "snippets": "開發片段", "assets": "設計素材", "docs": "專案文件", "notes": "筆記" },
+    "review": "iPaste 是一款免費、開源又好用的跨平台剪貼簿管理工具。",
+    "brief": "設計簡報.pdf"
+  },
+  "ja": {
+    "categories": { "bookmarks": "リンク集", "snippets": "コード", "assets": "デザイン素材", "docs": "資料", "notes": "メモ" },
+    "review": "iPasteはMacとWindowsで使える、無料で使いやすいオープンソースのクリップボード管理アプリです。",
+    "brief": "デザイン概要.pdf"
+  },
+  "ko": {
+    "categories": { "bookmarks": "북마크", "snippets": "코드", "assets": "디자인 자료", "docs": "프로젝트 문서", "notes": "노트" },
+    "review": "iPaste는 Mac과 Windows에서 쓰기 쉬운 무료 오픈 소스 클립보드 관리 앱입니다.",
+    "brief": "디자인 개요.pdf"
+  },
+  "es": {
+    "categories": { "bookmarks": "Enlaces", "snippets": "Código", "assets": "Diseño", "docs": "Proyecto", "notes": "Notas" },
+    "review": "iPaste es un gestor de portapapeles gratuito, de código abierto y fácil de usar en Mac y Windows.",
+    "brief": "Plan de diseño.pdf"
+  },
+  "fr": {
+    "categories": { "bookmarks": "Liens", "snippets": "Code", "assets": "Visuels", "docs": "Projet", "notes": "Notes" },
+    "review": "iPaste est un gestionnaire de presse-papiers libre et gratuit, facile à utiliser sur Mac et Windows.",
+    "brief": "Cahier des charges.pdf"
+  },
+  "de": {
+    "categories": { "bookmarks": "Links", "snippets": "Code", "assets": "Grafiken", "docs": "Projekt", "notes": "Notizen" },
+    "review": "iPaste ist eine einfache, kostenlose Open-Source-Zwischenablage für Mac und Windows.",
+    "brief": "Designbriefing.pdf"
+  },
+  "pt-BR": {
+    "categories": { "bookmarks": "Links", "snippets": "Código", "assets": "Design", "docs": "Projetos", "notes": "Notas" },
+    "review": "O iPaste é um gerenciador de área de transferência gratuito, de código aberto e fácil de usar no Mac e no Windows.",
+    "brief": "Briefing de design.pdf"
+  },
+  "it": {
+    "categories": { "bookmarks": "Link", "snippets": "Codice", "assets": "Grafica", "docs": "Progetti", "notes": "Note" },
+    "review": "iPaste è un gestore di appunti gratuito, open source e facile da usare su Mac e Windows.",
+    "brief": "Brief di design.pdf"
+  },
+  "ru": {
+    "categories": { "bookmarks": "Ссылки", "snippets": "Код", "assets": "Графика", "docs": "Проект", "notes": "Заметки" },
+    "review": "iPaste — удобный бесплатный менеджер буфера обмена с открытым кодом для Mac и Windows.",
+    "brief": "Задание на дизайн.pdf"
+  },
+  "pl": {
+    "categories": { "bookmarks": "Linki", "snippets": "Kod", "assets": "Grafiki", "docs": "Projekty", "notes": "Notatki" },
+    "review": "iPaste to prosty w obsłudze, darmowy menedżer schowka z otwartym kodem na macOS i Windows.",
+    "brief": "Założenia projektu.pdf"
+  },
+  "tr": {
+    "categories": { "bookmarks": "Bağlantılar", "snippets": "Kod", "assets": "Görseller", "docs": "Belgeler", "notes": "Notlar" },
+    "review": "iPaste, Mac ve Windows için ücretsiz, açık kaynaklı ve pratik bir pano uygulaması.",
+    "brief": "Tasarım özeti.pdf"
+  },
+  "nl": {
+    "categories": { "bookmarks": "Links", "snippets": "Code", "assets": "Beeld", "docs": "Project", "notes": "Notities" },
+    "review": "iPaste is een gratis, gebruiksvriendelijke opensource-app voor je klembord op Mac en Windows.",
+    "brief": "Ontwerpbriefing.pdf"
+  },
+  "id": {
+    "categories": { "bookmarks": "Tautan", "snippets": "Kode", "assets": "Desain", "docs": "Dokumen", "notes": "Catatan" },
+    "review": "iPaste adalah aplikasi pengelola papan klip gratis dan bersumber terbuka yang mudah dipakai di Mac dan Windows.",
+    "brief": "Ringkasan desain.pdf"
+  },
+  "vi": {
+    "categories": { "bookmarks": "Dấu trang", "snippets": "Đoạn mã", "assets": "Thiết kế", "docs": "Tài liệu", "notes": "Ghi chú" },
+    "review": "iPaste là ứng dụng quản lý bộ nhớ tạm đa nền tảng, miễn phí, mã nguồn mở và dễ dùng.",
+    "brief": "Đề bài thiết kế.pdf"
+  },
+  "th": {
+    "categories": { "bookmarks": "ลิงก์", "snippets": "โค้ด", "assets": "งานออกแบบ", "docs": "เอกสาร", "notes": "บันทึก" },
+    "review": "iPaste เป็นแอปจัดการคลิปบอร์ดฟรีแบบโอเพนซอร์ส ใช้ง่ายทั้งบน Mac และ Windows",
+    "brief": "บรีฟงานออกแบบ.pdf"
+  }
+}

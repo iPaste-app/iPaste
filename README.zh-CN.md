@@ -2,7 +2,7 @@
 
 > 本地优先、键盘友好的桌面剪贴板管理器。把临时复制变成可搜索、可整理、可再次使用的工作流。
 
-**语言:** [English](README.md) | 简体中文 | [日本語](README.ja.md) | [한국어](README.ko.md) | [Español](README.es.md) | [Français](README.fr.md) | [Deutsch](README.de.md)
+[English](README.md) · **简体中文** · [繁體中文](README.zh-TW.md) · [日本語](README.ja.md) · [한국어](README.ko.md) · [Español](README.es.md) · [Français](README.fr.md) · [Deutsch](README.de.md) · [Português (Brasil)](README.pt-BR.md) · [Italiano](README.it.md) · [Русский](README.ru.md) · [Polski](README.pl.md) · [Türkçe](README.tr.md) · [Nederlands](README.nl.md) · [Bahasa Indonesia](README.id.md) · [Tiếng Việt](README.vi.md) · [ไทย](README.th.md)
 
 [![Release](https://img.shields.io/github/v/release/iPaste-app/iPaste?label=release)](https://github.com/iPaste-app/iPaste/releases/latest)
 [![Platform](https://img.shields.io/badge/platform-macOS%20%7C%20Windows-blue)](#平台支持)
@@ -11,11 +11,29 @@
 
 iPaste 常驻系统托盘，在本机记录剪贴板历史。你可以用全局快捷键快速唤出面板，搜索旧内容，回车粘贴，也可以把常用片段保存到分类里长期复用。
 
-它适合经常在聊天、浏览器、终端、设计工具、笔记和代码编辑器之间切换的人：复制过的链接、命令、色值、提示词、回复模板、截图文字，不必再靠临时文件或反复翻聊天记录找回来。
+## 界面预览
 
-![iPaste 桌面预览](docs/assets/ipaste-app-preview.jpg)
+![剪贴板历史分两列显示 6 条记录，包括置顶链接、图片、色值和 PDF 文件](docs/assets/screenshots/zh-CN/clipboard.webp)
+
+<details>
+<summary>局域网分享</summary>
+
+![局域网分享窗口中的二维码、分享链接和剩余有效时间](docs/assets/screenshots/zh-CN/lan-share.webp)
+
+</details>
+
+<details>
+<summary>身份验证器</summary>
+
+![身份验证器中的 6 个账号，各自显示六位验证码和倒计时环](docs/assets/screenshots/zh-CN/authenticator.webp)
+
+</details>
+
+[在官网体验这些功能](https://ipaste.app/zh-CN/#features)
 
 ## 特性
+
+它适合经常在聊天、浏览器、终端、设计工具、笔记和代码编辑器之间切换的人：复制过的链接、命令、色值、提示词、回复模板、截图文字，不必再靠临时文件或反复翻聊天记录找回来。
 
 - 本地优先：剪贴板历史存储在当前设备的本地 SQLite 数据库中。
 - 快速唤出：默认使用 <kbd>Command</kbd> + <kbd>Shift</kbd> + <kbd>V</kbd> / <kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>V</kbd> 打开面板，也可以在设置里修改。
@@ -26,6 +44,7 @@ iPaste 常驻系统托盘，在本机记录剪贴板历史。你可以用全局�
 - 追加复制：可把多次文本复制临时合并为一个片段，适合收集多段资料。
 - 文档速记：从应用中心管理文档，或按 `Ctrl+Alt+N`（macOS：`⌘⌥N`）打开鼠标附近的置顶编辑窗。支持图文、目录、贴边收起、HTML / Markdown 导出，以及整篇或选段的局域网分享。可在文档库左下角更改快捷键。
 - 局域网分享：右键分享文本、图片或文件，接收设备扫码或打开链接即可复制、下载。一次分享一条，关闭弹窗后继续分享，5 分钟后自动结束。
+- 内置身份验证器可以离线生成六位验证码，选中账号后按回车即可粘贴。
 - 可配置偏好：支持历史保留时长、面板布局、打开行为、全局快捷键、语言和 OCR 模式设置。
 - 可选自托管同步：只同步保存分类和已保存的类文本内容，原始剪贴板历史始终留在本机。
 - 签名更新：内置 Tauri 更新器支持，发布产物可通过 GitHub Releases 或 Cloudflare R2 分发。
@@ -53,6 +72,8 @@ Linux 暂未作为正式目标平台。Tauri 具备跨平台能力，但当前�
 5. 对长期复用的内容，保存到分类并按自己的工作流整理。
 
 macOS 上的自动粘贴需要辅助功能权限。Windows 上的图片 OCR 需要在设置中下载 PP-OCRv6 Tiny 或 Small 模型。
+
+iPaste 提供 17 种界面语言，可在设置的 **常规 → 语言** 中选择。
 
 ## 隐私与数据
 
