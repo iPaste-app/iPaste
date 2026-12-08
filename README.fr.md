@@ -5,7 +5,7 @@
 [English](README.md) · [简体中文](README.zh-CN.md) · [繁體中文](README.zh-TW.md) · [日本語](README.ja.md) · [한국어](README.ko.md) · [Español](README.es.md) · **Français** · [Deutsch](README.de.md) · [Português (Brasil)](README.pt-BR.md) · [Italiano](README.it.md) · [Русский](README.ru.md) · [Polski](README.pl.md) · [Türkçe](README.tr.md) · [Nederlands](README.nl.md) · [Bahasa Indonesia](README.id.md) · [Tiếng Việt](README.vi.md) · [ไทย](README.th.md)
 
 [![Release](https://img.shields.io/github/v/release/iPaste-app/iPaste?label=release)](https://github.com/iPaste-app/iPaste/releases/latest)
-[![Plateforme](https://img.shields.io/badge/platform-macOS%20%7C%20Windows-blue)](#plateformes-prises-en-charge)
+[![Plateforme](https://img.shields.io/badge/platform-macOS%20%7C%20Windows%20%7C%20Linux-blue)](#plateformes-prises-en-charge)
 [![Built with Tauri](https://img.shields.io/badge/built%20with-Tauri%202-24c8db)](https://tauri.app/)
 [![Licence](https://img.shields.io/badge/license-Apache--2.0-green)](LICENSE)
 
@@ -40,11 +40,11 @@ Il est conçu pour les personnes qui passent toute la journée entre messageries
 - Plusieurs types de contenu: texte, liens, couleurs, extraits HTML, images et entrées de fichiers du presse-papiers.
 - Recherche et navigation au clavier: optimisé pour retrouver rapidement, sélectionner et coller avec Enter.
 - Catégories enregistrées: conservez des extraits réutilisables pour du code, des commandes, des adresses, des modèles de réponse, des prompts et plus encore.
-- Visionneuse d'images: prévisualisez, zoomez, faites pivoter, recopiez dans le presse-papiers et extrayez du texte avec l'OCR.
+- La visionneuse permet de prévisualiser, agrandir, faire pivoter et copier les images. Sous macOS et Windows, elle permet aussi d’en extraire le texte.
 - Copie par ajout: fusionnez temporairement plusieurs copies de texte en un seul extrait pendant que vous rassemblez du contenu.
 - Faites un clic droit sur un texte, une image ou un fichier pour le partager. Sur le même réseau local, scannez le QR code ou ouvrez le lien sans installer iPaste. Le lien reste actif cinq minutes, même si vous fermez la fenêtre. Pour le couper plus tôt, choisissez « Arrêter le partage ».
 - L’authentificateur intégré génère des codes à six chiffres hors ligne. Sélectionnez un compte et appuyez sur Entrée pour coller son code.
-- Préférences configurables: durée de conservation, disposition du panneau, comportement d'ouverture par défaut, raccourci global, langue et mode OCR.
+- Préférences configurables: durée de conservation, disposition du panneau, comportement d'ouverture par défaut, raccourci global, langue et mode OCR (sous Windows).
 - Synchronisation autohébergée facultative: synchronise uniquement les catégories enregistrées et le contenu textuel enregistré; l'historique brut du presse-papiers reste local.
 - Mises à jour signées: prise en charge du Tauri updater intégré pour les versions distribuées via GitHub Releases ou Cloudflare R2.
 
@@ -59,15 +59,16 @@ Cibles de la version actuelle:
 | Windows | x64 | Utilise WebView2 Runtime du système; installez-le d'abord s'il manque. |
 | macOS | Apple Silicon | Le collage automatique nécessite l'autorisation Accessibilité. |
 | macOS | Intel | Le collage automatique nécessite l'autorisation Accessibilité. |
+| Linux | x86_64 | `.deb` / AppImage |
 
-Linux n'est pas encore une cible officielle. Tauri est multiplateforme, mais ce dépôt se concentre actuellement sur la validation de macOS et Windows.
+Sous X11, le raccourci global ouvre le panneau et la touche Entrée colle l’élément dans l’application précédente. Sous Wayland, ouvrez iPaste depuis la zone de notification ou le menu des applications, choisissez un élément et collez-le dans l’application cible. La capture en arrière-plan dépend du compositeur.
 
 ## Premiers pas
 
 1. Lancez iPaste. Il reste dans la zone de notification et commence à écouter le presse-papiers.
 2. Copiez du texte, des liens, des couleurs ou des images comme d'habitude.
-3. Appuyez sur <kbd>Command</kbd> + <kbd>Shift</kbd> + <kbd>V</kbd> ou <kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>V</kbd> pour ouvrir le panneau.
-4. Recherchez, sélectionnez un élément, puis appuyez sur Enter pour le coller dans l'application active.
+3. Ouvrez le panneau avec <kbd>⌘⇧V</kbd> sur macOS ou <kbd>Ctrl+Shift+V</kbd> sous Windows et X11. Sous Wayland, ouvrez iPaste depuis le menu des applications ou la zone de notification.
+4. Recherchez un élément, sélectionnez-le et appuyez sur Entrée. Sous Wayland, collez-le ensuite dans l’application cible.
 5. Enregistrez le contenu réutilisable à long terme dans des catégories et organisez-le autour de votre workflow.
 
 Le collage automatique sur macOS nécessite l'autorisation Accessibilité. L'OCR d'image sur Windows nécessite de télécharger un modèle PP-OCRv6 Tiny ou Small depuis Settings.
@@ -93,7 +94,7 @@ Si votre presse-papiers contient souvent des mots de passe, clés, données clie
 | --- | --- | --- |
 | macOS | Prise en charge | L'OCR utilise le framework Vision du système; le collage automatique nécessite l'autorisation Accessibilité. |
 | Windows | Prise en charge | L'OCR utilise ONNX Runtime intégré et des modèles PP-OCRv6 téléchargeables. |
-| Linux | Pas encore prise en charge | Aucune version officielle ni validation complète pour le moment. |
+| Linux | X11 et Wayland | La reconnaissance de texte dans les images est disponible sous macOS et Windows. |
 
 ## Technologies
 
@@ -113,6 +114,13 @@ Si votre presse-papiers contient souvent des mots de passe, clés, données clie
 - Dépendances de plateforme Tauri 2 pour votre système d'exploitation.
 
 Le développement sur macOS nécessite Xcode Command Line Tools. Le développement sur Windows nécessite Microsoft C++ Build Tools; installez aussi WebView2 Runtime s'il manque.
+
+Ubuntu 22.04 / Debian 12
+
+```bash
+sudo apt install build-essential pkg-config libwebkit2gtk-4.1-dev libayatana-appindicator3-dev \
+  librsvg2-dev libssl-dev libxdo-dev libxkbcommon-dev libxkbcommon-x11-dev patchelf xdg-utils file
+```
 
 ### Installation des dépendances
 
@@ -167,7 +175,7 @@ Le backend Rust écoute le presse-papiers du système, normalise le contenu pris
 
 ### Collage des extraits
 
-Lors du collage depuis iPaste, l'application réécrit l'extrait sélectionné dans le presse-papiers du système, puis déclenche le raccourci de collage de la plateforme. Le collage direct sur macOS nécessite l'autorisation Accessibilité.
+iPaste copie l’extrait sélectionné dans le presse-papiers. Sous Windows, macOS et X11, l’application envoie ensuite le raccourci de collage. Sous Wayland, collez l’extrait dans l’application cible. Sous macOS, le collage automatique nécessite l’autorisation Accessibilité.
 
 ### Catégories enregistrées
 

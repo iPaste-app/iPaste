@@ -1,0 +1,47 @@
+/* Desktop WebView and standalone LAN page share the same overflow affordance. */
+:root {
+  --scroll-thumb: #b5bfcd;
+  --scroll-thumb-hover: #8998ab;
+  --scroll-thumb-drag: #64748b;
+}
+
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+::-webkit-scrollbar-track,
+::-webkit-scrollbar-corner {
+  background: transparent;
+}
+
+::-webkit-scrollbar-button {
+  display: none;
+  width: 0;
+  height: 0;
+}
+
+::-webkit-scrollbar-thumb {
+  border: 1px solid transparent;
+  border-radius: 999px;
+  background: var(--scroll-thumb) padding-box;
+}
+
+:where(:hover, :focus-within, .subtle-scrollbar-active)::-webkit-scrollbar-thumb {
+  background-color: var(--scroll-thumb-hover);
+}
+
+::-webkit-scrollbar-thumb:hover,
+::-webkit-scrollbar-thumb:active {
+  background-color: var(--scroll-thumb-drag);
+}
+
+@supports not selector(::-webkit-scrollbar) {
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: var(--scroll-thumb) transparent;
+  }
+  :where(:hover, :focus-within, .subtle-scrollbar-active) {
+    scrollbar-color: var(--scroll-thumb-hover) transparent;
+  }
+}

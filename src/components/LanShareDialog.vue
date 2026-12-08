@@ -3,9 +3,9 @@ import { nextTick, onMounted, onUnmounted, ref } from "vue";
 import { Check, Copy, X } from "lucide-vue-next";
 import { useLanShare } from "../composables/useLanShare";
 import { t } from "../i18n";
-import type { ClipViewItem } from "../types";
+import type { ShareTarget } from "../lib/lanShare";
 
-const props = defineProps<{ item: ClipViewItem }>();
+const props = defineProps<{ item: ShareTarget }>();
 const emit = defineEmits<{ dismiss: []; ended: [] }>();
 const dialog = ref<HTMLElement | null>(null);
 const { share, busy, error, copied, active, countdown, qrSource, start, stop, copyLink } = useLanShare(props.item);
@@ -67,6 +67,7 @@ defineExpose({ handleNativeEnter: () => { if (active.value && !busy.value) void 
     >
       <header>
         <h2 id="share-title">{{ t('share.title') }}</h2>
+        <span v-if="active" class="share-countdown">{{ t('share.remaining', { time: countdown }) }}</span>
         <button class="share-close" type="button" :aria-label="t('common.close')" @click="emit('dismiss')">
           <X :size="18" aria-hidden="true" />
         </button>
@@ -92,7 +93,6 @@ defineExpose({ handleNativeEnter: () => { if (active.value && !busy.value) void 
               <span aria-live="polite">{{ t(copied ? 'share.copied' : 'share.copyLink') }}</span>
             </button>
           </div>
-          <p class="share-countdown">{{ t('share.remaining', { time: countdown }) }}</p>
         </template>
         <p v-else-if="busy" class="share-state" role="status">{{ t('share.preparing') }}</p>
         <p v-else-if="!error" class="share-state" role="status">{{ t('share.ended') }}</p>
@@ -133,26 +133,75 @@ defineExpose({ handleNativeEnter: () => { if (active.value && !busy.value) void 
   box-shadow: 0 18px 48px rgb(15 23 42 / 18%);
   outline: none;
 }
-header { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 14px 16px 0; }
-h2 { margin: 0; font-size: 15px; font-weight: 650; }
-button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; border: 0; border-radius: 7px; font-size: 12px; line-height: 1.4; }
+header, footer, .share-link-group {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+header { padding: 10px 12px 0 16px; }
+h2 { flex: 1; margin: 0; font-size: 15px; font-weight: 650; }
+.share-dialog button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  border: 0;
+  border-radius: 7px;
+  font: inherit;
+  font-size: 12px;
+  line-height: 1.4;
+}
 button:active:not(:disabled) { transform: scale(0.98); }
 button:disabled { opacity: 0.5; cursor: default; }
-.share-close { width: 30px; height: 30px; flex: 0 0 auto; color: #64748b; background: transparent; }
+.share-dialog .share-close { width: 30px; height: 30px; flex: none; padding: 0; color: #64748b; }
 .share-close:hover { background: #f1f5f9; }
-.share-body { padding: 10px 16px 16px; text-align: center; }
-.share-qr { display: block; width: min(100%, 224px); height: auto; aspect-ratio: 1; margin: 0 auto 8px; background: #fff; }
-.share-hint, .share-countdown { margin: 8px 0 0; color: #64748b; font-size: 12px; line-height: 1.5; }
-.share-link-group { display: flex; flex-direction: column; gap: 8px; margin-top: 14px; }
-.share-link { min-width: 0; padding: 8px; color: #475569; border: 1px solid #e2e8f0; border-radius: 7px; background: #f8fafc; font-size: 12px; line-height: 1.6; text-align: left; overflow-wrap: anywhere; user-select: text; }
+.share-countdown {
+  color: var(--theme-accent-text);
+  background: var(--theme-accent-soft);
+  padding: 3px 7px;
+  border-radius: 6px;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+.share-body { padding: 8px 16px 12px; text-align: center; }
+.share-qr {
+  display: block;
+  width: min(100%, clamp(144px, 35dvh, 200px));
+  height: auto;
+  aspect-ratio: 1;
+  margin: auto;
+  background: white;
+  image-rendering: pixelated;
+}
+.share-hint, footer p {
+  margin: 4px 0 0;
+  color: #64748b;
+  font-size: 12px;
+  line-height: 1.5;
+}
+.share-link-group {
+  margin-top: 10px;
+  padding: 4px 4px 4px 9px;
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  border-radius: 9px;
+}
+.share-link {
+  flex: 1;
+  min-width: 0;
+  color: #475569;
+  font: 12px/1.4 ui-monospace, Consolas, monospace;
+  text-align: left;
+  overflow-wrap: anywhere;
+  user-select: text;
+}
 .share-link:focus-visible { outline: 2px solid var(--theme-accent); outline-offset: 1px; }
-.share-copy { padding: 8px 10px; color: #fff; background: var(--theme-accent); }
-.share-copy:hover { background: var(--theme-accent-hover); }
-.share-countdown { font-variant-numeric: tabular-nums; }
-.share-state { margin: 32px 0; color: #64748b; font-size: 14px; }
-.share-error { margin: 14px 0 0; color: #b91c1c; font-size: 12px; line-height: 1.6; }
-footer { display: flex; align-items: center; justify-content: flex-end; gap: 12px; padding: 12px 16px; border-top: 1px solid #f1f5f9; }
-footer p { flex: 1; margin: 0; color: #94a3b8; font-size: 11px; line-height: 1.5; }
-.share-stop, .share-secondary { flex: 0 0 auto; padding: 7px 9px; color: #475569; background: #f1f5f9; }
-.share-stop:hover { color: #b91c1c; background: #fef2f2; }
+.share-dialog .share-copy { padding: 7px 9px; color: white; background: var(--theme-accent-hover); }
+.share-dialog .share-copy:hover { background: var(--theme-accent-text); }
+.share-state { margin: 24px 0; color: #64748b; font-size: 14px; }
+.share-error { margin: 8px 0 0; color: #b91c1c; font-size: 12px; overflow-wrap: anywhere; }
+footer { justify-content: flex-end; padding: 9px 16px; border-top: 1px solid #e2e8f0; }
+footer p { flex: 1; margin: 0; font-size: 11px; }
+.share-dialog :is(.share-stop, .share-secondary) { padding: 6px 9px; color: #475569; background: #f1f5f9; }
+.share-dialog .share-stop:hover { color: #b91c1c; background: #fef2f2; }
 </style>

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { disable as disableAutostart, enable as enableAutostart, isEnabled as isAutostartEnabledBySystem } from "@tauri-apps/plugin-autostart";
-import { computed, onMounted, onUnmounted, ref, watch } from "vue";
+import { computed, onMounted, ref, watch } from "vue";
 import {
   AlertCircle,
   AppWindow,
@@ -10,19 +10,22 @@ import {
   CheckCircle2,
   ChevronRight,
   Cloud,
+  ClipboardPaste,
   ClipboardPlus,
   Cpu,
   Database,
   Download,
   ExternalLink,
+  Eye,
   Github,
   History,
   Keyboard,
+  ListOrdered,
   LoaderCircle,
+  Move,
   Power,
   RefreshCw,
-  RotateCcw,
-  Save,
+  Search,
   ScanText,
   ShieldCheck,
   SlidersHorizontal,
@@ -30,10 +33,13 @@ import {
   SquareCode,
   Tags,
   Unplug,
+  X,
   Zap,
 } from "lucide-vue-next";
 import LanguageSelect from "./LanguageSelect.vue";
+import ShortcutBindings from "./ShortcutBindings.vue";
 import OcrSettingsPanel from "./OcrSettingsPanel.vue";
+import { desktopPlatform } from "../lib/platform";
 import UpdateDialog from "./UpdateDialog.vue";
 import DownloadProgressBorder from "./DownloadProgressBorder.vue";
 import { useUpdater } from "../composables/useUpdater";
@@ -41,8 +47,6 @@ import { useSettingsNavigation } from "../composables/useSettingsNavigation";
 import { languageOptions, t } from "../i18n";
 import { ipasteApi } from "../lib/ipasteApi";
 import { formatShortcut } from "../lib/format";
-import { shortcutsEqual } from "../lib/shortcuts";
-import { getShortcutErrorMessage } from "../lib/shortcutError";
 import {
   IPASTE_GITHUB_REPOSITORY_URL,
   openGitHubRepository,
@@ -52,22 +56,13 @@ import type { AppInfo, Language, PanelLayout, PanelOpenBehavior } from "../types
 
 const logoUrl = new URL("../../src-tauri/icons/tray-icon@2x.png", import.meta.url).href;
 const store = useIpasteStore();
-const DEFAULT_SHORTCUT = "CommandOrControl+Shift+V";
-const DEFAULT_APP_CENTER_SHORTCUT = "CommandOrControl+Shift+A";
-type ShortcutTarget = "panel" | "appCenter";
 type SettingsTab = "general" | "shortcuts" | "ocr" | "dataManagement" | "permissions" | "about";
 const activeTab = ref<SettingsTab>("general");
 const hasOpenedOcr = ref(false);
 const ocrNavigationRevision = ref(0);
 const settingsLoadError = ref<string | null>(null);
+const preferencesLoaded = ref(false);
 const showPermissionGuide = ref(false);
-const shortcutDraft = ref("");
-const appCenterShortcutDraft = ref("");
-const shortcutRecordingTarget = ref<ShortcutTarget | null>(null);
-const shortcutFeedbackTarget = ref<ShortcutTarget | null>(null);
-const shortcutMessage = ref<string | null>(null);
-const shortcutError = ref<string | null>(null);
-const savingShortcutTarget = ref<ShortcutTarget | null>(null);
 const cloudApiAddress = ref("");
 const cloudApiKey = ref("");
 const cloudMessage = ref<string | null>(null);
@@ -76,11 +71,11 @@ const isTestingCloud = ref(false);
 const isSavingCloud = ref(false);
 const appInfo = ref<AppInfo | null>(null);
 const isTauri = "__TAURI_INTERNALS__" in window;
-const isMacOs = /mac/i.test(navigator.platform) || /Mac OS/i.test(navigator.userAgent);
+const { isMacOs, hasOcrSettings, isWayland } = desktopPlatform();
 const initialTab = new URLSearchParams(window.location.search).get("tab");
 if (initialTab === "shortcuts") {
   activeTab.value = "shortcuts";
-} else if (!isMacOs && initialTab === "ocr") {
+} else if (hasOcrSettings && initialTab === "ocr") {
   activeTab.value = "ocr";
   hasOpenedOcr.value = true;
 }
@@ -88,16 +83,14 @@ const autostartEnabled = ref<boolean | null>(null);
 const isLoadingAutostart = ref(true);
 const isUpdatingAutostart = ref(false);
 const autostartError = ref<string | null>(null);
-let shouldRestoreAppShortcutAfterRecording = false;
-let shortcutRestorePromise: Promise<boolean> | null = null;
 const updater = useUpdater();
 
 useSettingsNavigation((target) => {
-  if (target === "shortcuts") {
+  if (target !== "ocr") {
     activeTab.value = "shortcuts";
     return;
   }
-  if (isMacOs) return;
+  if (!hasOcrSettings) return;
   activeTab.value = "ocr";
   hasOpenedOcr.value = true;
   ocrNavigationRevision.value++;
@@ -135,7 +128,7 @@ const tabs = computed(() => {
     { id: "about", label: t("settings.tabs.about"), icon: Sparkles },
   ];
 
-  if (!isMacOs) {
+  if (hasOcrSettings) {
     items.splice(2, 0, { id: "ocr", label: t("settings.tabs.ocr"), icon: ScanText });
   }
 
@@ -169,45 +162,15 @@ const appendCopyTimeoutText = computed(() => {
 const cloudStatusText = computed(() => {
   return store.cloud.enabled ? t("settings.cloud.enabled") : t("settings.cloud.disabled");
 });
-const formattedShortcutDraft = computed(() =>
-  shortcutDraft.value ? formatShortcut(shortcutDraft.value) : t("settings.shortcuts.unset"),
-);
-const formattedAppCenterShortcutDraft = computed(() =>
-  appCenterShortcutDraft.value ? formatShortcut(appCenterShortcutDraft.value) : t("settings.shortcuts.unset"),
-);
-
-// Recovery may clear a saved binding while the user has already recorded its replacement.
-watch(() => store.shortcut, (shortcut, previous) => {
-  if (shortcutDraft.value === previous) shortcutDraft.value = shortcut;
-});
-watch(() => store.appCenterShortcut, (shortcut, previous) => {
-  if (appCenterShortcutDraft.value === previous) appCenterShortcutDraft.value = shortcut;
-});
-const canSaveShortcut = computed(() =>
-  Boolean(
-    shortcutDraft.value
-      && !shortcutsEqual(shortcutDraft.value, store.shortcut, isMacOs)
-      && !shortcutsEqual(shortcutDraft.value, store.appCenterShortcut, isMacOs)
-      && !savingShortcutTarget.value,
-  ),
-);
-const canSaveAppCenterShortcut = computed(() =>
-  Boolean(
-    appCenterShortcutDraft.value
-      && !shortcutsEqual(appCenterShortcutDraft.value, store.appCenterShortcut, isMacOs)
-      && !shortcutsEqual(appCenterShortcutDraft.value, store.shortcut, isMacOs)
-      && !savingShortcutTarget.value,
-  ),
-);
 const fixedShortcuts = computed(() => [
-  { keys: [formatShortcut("CommandOrControl+F")], action: t("settings.shortcuts.focusSearch") },
-  { keys: ["↑", "↓", "←", "→"], action: t("settings.shortcuts.moveCards") },
-  { keys: [isMacOs ? "Cmd" : "Ctrl"], action: t("settings.shortcuts.quickPreview") },
-  { keys: ["Enter"], action: t("settings.shortcuts.pasteSelected") },
-  { keys: ["Esc"], action: t("settings.shortcuts.closePanelOrMenu") },
-  { keys: [formatShortcut("CommandOrControl+1")], action: t("settings.shortcuts.switchHistory") },
-  { keys: [formatShortcut("CommandOrControl+2")], action: t("settings.shortcuts.switchFirstCategory") },
-  { keys: [`${formatShortcut("CommandOrControl+3")} ... ${formatShortcut("CommandOrControl+9")}`], action: t("settings.shortcuts.switchMoreCategories") },
+  { icon: Search, keys: [formatShortcut("CommandOrControl+F")], action: t("settings.shortcuts.focusSearch") },
+  { icon: Move, keys: ["↑", "↓", "←", "→"], action: t("settings.shortcuts.moveCards") },
+  { icon: Eye, keys: [isMacOs ? "Cmd" : "Ctrl"], action: t("settings.shortcuts.quickPreview") },
+  { icon: ClipboardPaste, keys: ["Enter"], action: t(isWayland ? "common.copy" : "settings.shortcuts.pasteSelected") },
+  { icon: X, keys: ["Esc"], action: t("settings.shortcuts.closePanelOrMenu") },
+  { icon: History, keys: [formatShortcut("CommandOrControl+1")], action: t("settings.shortcuts.switchHistory") },
+  { icon: Tags, keys: [formatShortcut("CommandOrControl+2")], action: t("settings.shortcuts.switchFirstCategory") },
+  { icon: ListOrdered, keys: [`${formatShortcut("CommandOrControl+3")} ... ${formatShortcut("CommandOrControl+9")}`], action: t("settings.shortcuts.switchMoreCategories") },
 ]);
 
 watch(activeTab, (tab) => {
@@ -224,16 +187,12 @@ async function loadPreferences() {
   settingsLoadError.value = null;
   try {
     await store.loadSettings();
-    resetShortcutForm();
+    preferencesLoaded.value = true;
     resetCloudForm();
   } catch (error) {
     settingsLoadError.value = t("settings.loadError", { error: String(error) });
   }
 }
-
-onUnmounted(() => {
-  void stopRecordingShortcut({ restoreAppShortcut: true });
-});
 
 async function openAccessibilityGuide() {
   showPermissionGuide.value = true;
@@ -278,185 +237,6 @@ async function toggleAutostart() {
   } finally {
     isUpdatingAutostart.value = false;
   }
-}
-
-function resetShortcutForm() {
-  shortcutDraft.value = store.shortcut;
-  appCenterShortcutDraft.value = store.appCenterShortcut;
-  shortcutFeedbackTarget.value = null;
-  shortcutMessage.value = null;
-  shortcutError.value = null;
-}
-
-async function startRecordingShortcut(target: ShortcutTarget) {
-  if (shortcutRecordingTarget.value || savingShortcutTarget.value) return;
-  if (shortcutRestorePromise && !(await shortcutRestorePromise)) return;
-  shortcutFeedbackTarget.value = target;
-  if (!(await pauseAppShortcutWhileRecording())) return;
-  shortcutRecordingTarget.value = target;
-  shortcutMessage.value = null;
-  shortcutError.value = null;
-  window.addEventListener("keydown", handleShortcutRecording, { capture: true });
-}
-
-async function stopRecordingShortcut(options: { restoreAppShortcut?: boolean } = {}) {
-  if (shortcutRecordingTarget.value) {
-    shortcutRecordingTarget.value = null;
-    window.removeEventListener("keydown", handleShortcutRecording, { capture: true });
-  }
-  if (options.restoreAppShortcut) {
-    return restoreAppShortcutAfterRecording();
-  }
-  return true;
-}
-
-function handleShortcutRecording(event: KeyboardEvent) {
-  event.preventDefault();
-  event.stopPropagation();
-  event.stopImmediatePropagation();
-
-  if (event.key === "Escape" && !event.metaKey && !event.ctrlKey && !event.altKey && !event.shiftKey) {
-    void stopRecordingShortcut({ restoreAppShortcut: true });
-    return;
-  }
-
-  const shortcut = shortcutFromKeyboardEvent(event);
-  const target = shortcutRecordingTarget.value;
-  if (!target) return;
-  if (!shortcut) {
-    shortcutFeedbackTarget.value = target;
-    shortcutError.value = t("settings.shortcuts.invalid");
-    return;
-  }
-
-  const otherShortcut = target === "panel" ? appCenterShortcutDraft.value : shortcutDraft.value;
-  if (target === "panel") {
-    shortcutDraft.value = shortcut;
-  } else {
-    appCenterShortcutDraft.value = shortcut;
-  }
-  shortcutFeedbackTarget.value = target;
-  shortcutError.value = shortcutsEqual(shortcut, otherShortcut, isMacOs) ? t("settings.shortcuts.duplicate") : null;
-  void stopRecordingShortcut({ restoreAppShortcut: true });
-}
-
-async function pauseAppShortcutWhileRecording() {
-  if (shouldRestoreAppShortcutAfterRecording) return true;
-
-  try {
-    await store.setAppShortcutEnabled(false);
-    shouldRestoreAppShortcutAfterRecording = true;
-    return true;
-  } catch (unknownError) {
-    reportShortcutError(unknownError);
-    return false;
-  }
-}
-
-function restoreAppShortcutAfterRecording(): Promise<boolean> {
-  if (shortcutRestorePromise) return shortcutRestorePromise;
-  if (!shouldRestoreAppShortcutAfterRecording) return Promise.resolve(true);
-  shortcutRestorePromise = store.setAppShortcutEnabled(true)
-    .then(() => {
-      shouldRestoreAppShortcutAfterRecording = false;
-      return true;
-    })
-    .catch((unknownError) => {
-      reportShortcutError(unknownError);
-      return false;
-    })
-    .finally(() => { shortcutRestorePromise = null; });
-  return shortcutRestorePromise;
-}
-
-function shortcutFromKeyboardEvent(event: KeyboardEvent) {
-  const key = shortcutKeyFromEvent(event);
-  if (!key) return "";
-
-  const modifiers: string[] = [];
-  if (event.metaKey) modifiers.push("Command");
-  if (event.ctrlKey) modifiers.push("Control");
-  if (event.altKey) modifiers.push("Alt");
-  if (event.shiftKey) modifiers.push("Shift");
-
-  if (!modifiers.length) return "";
-  return [...modifiers, key].join("+");
-}
-
-function reportShortcutError(error: unknown, shortcut?: string) {
-  console.error("[iPaste] Shortcut update failed:", error);
-  shortcutError.value = getShortcutErrorMessage(error, shortcut);
-}
-
-function shortcutKeyFromEvent(event: KeyboardEvent) {
-  const modifierKeys = new Set(["Shift", "Control", "Alt", "Meta", "Command"]);
-  if (modifierKeys.has(event.key)) return "";
-
-  if (/^Key[A-Z]$/.test(event.code)) return event.code.slice(3);
-  if (/^Digit[0-9]$/.test(event.code)) return event.code.slice(5);
-  if (/^F([1-9]|1[0-9]|2[0-4])$/.test(event.code)) return event.code;
-
-  const specialKeys: Record<string, string> = {
-    ArrowDown: "ArrowDown",
-    ArrowLeft: "ArrowLeft",
-    ArrowRight: "ArrowRight",
-    ArrowUp: "ArrowUp",
-    Backspace: "Backspace",
-    Delete: "Delete",
-    Enter: "Enter",
-    Escape: "Escape",
-    Home: "Home",
-    End: "End",
-    Insert: "Insert",
-    PageUp: "PageUp",
-    PageDown: "PageDown",
-    Space: "Space",
-    Tab: "Tab",
-  };
-  return specialKeys[event.code] ?? "";
-}
-
-async function saveShortcut(target: ShortcutTarget) {
-  if (savingShortcutTarget.value) return;
-  savingShortcutTarget.value = target;
-  shortcutFeedbackTarget.value = target;
-  try {
-    if (!(await stopRecordingShortcut({ restoreAppShortcut: true }))) return;
-    shortcutMessage.value = null;
-    shortcutError.value = null;
-    const shortcut = target === "panel" ? shortcutDraft.value : appCenterShortcutDraft.value;
-    const otherShortcut = target === "panel" ? store.appCenterShortcut : store.shortcut;
-    if (shortcutsEqual(shortcut, otherShortcut, isMacOs)) {
-      shortcutError.value = t("settings.shortcuts.duplicate");
-      return;
-    }
-    if (target === "panel") {
-      await store.updateShortcut(shortcut);
-      shortcutDraft.value = store.shortcut;
-    } else {
-      await store.updateAppCenterShortcut(shortcut);
-      appCenterShortcutDraft.value = store.appCenterShortcut;
-    }
-    shortcutMessage.value = t("settings.shortcuts.saved");
-  } catch (unknownError) {
-    reportShortcutError(unknownError, target === "panel" ? shortcutDraft.value : appCenterShortcutDraft.value);
-  } finally {
-    savingShortcutTarget.value = null;
-  }
-}
-
-function restoreDefaultShortcut(target: ShortcutTarget) {
-  void stopRecordingShortcut({ restoreAppShortcut: true });
-  const defaultShortcut = target === "panel" ? DEFAULT_SHORTCUT : DEFAULT_APP_CENTER_SHORTCUT;
-  const otherShortcut = target === "panel" ? appCenterShortcutDraft.value : shortcutDraft.value;
-  if (target === "panel") {
-    shortcutDraft.value = defaultShortcut;
-  } else {
-    appCenterShortcutDraft.value = defaultShortcut;
-  }
-  shortcutFeedbackTarget.value = target;
-  shortcutMessage.value = null;
-  shortcutError.value = shortcutsEqual(defaultShortcut, otherShortcut, isMacOs) ? t("settings.shortcuts.duplicate") : null;
 }
 
 function resetCloudForm() {
@@ -552,7 +332,7 @@ async function updateLanguage(language: Language) {
           {{ settingsLoadError }}
           <button type="button" class="permission-link" @click="loadPreferences">{{ t("settings.retry") }}</button>
         </p>
-        <OcrSettingsPanel v-if="!isMacOs && hasOpenedOcr" v-show="activeTab === 'ocr'" :refresh-key="ocrNavigationRevision" />
+        <OcrSettingsPanel v-if="hasOcrSettings && hasOpenedOcr" v-show="activeTab === 'ocr'" :refresh-key="ocrNavigationRevision" />
         <div v-if="activeTab === 'general'" class="settings-section">
           <div class="settings-panel settings-general-panel">
             <section class="settings-general-item settings-language-panel">
@@ -727,115 +507,7 @@ async function updateLanguage(language: Language) {
 
         <div v-else-if="activeTab === 'shortcuts'" class="settings-section">
           <div class="settings-panel settings-shortcuts-panel">
-            <section class="settings-shortcuts-item settings-shortcuts-item-column">
-              <div class="settings-panel-heading">
-                <div class="settings-icon">
-                  <Keyboard class="size-5" />
-                </div>
-                <div class="min-w-0 flex-1">
-                  <h2 class="text-sm font-semibold text-slate-950">{{ t("settings.shortcuts.global.title") }}</h2>
-                  <p class="mt-1 text-sm text-slate-500">{{ t("settings.shortcuts.global.description") }}</p>
-                </div>
-              </div>
-
-              <div class="settings-shortcut-recorder">
-                <button
-                  type="button"
-                  class="shortcut-capture-button"
-                  :class="{ 'shortcut-capture-button-recording': shortcutRecordingTarget === 'panel' }"
-                  :aria-pressed="shortcutRecordingTarget === 'panel'"
-                  @click="startRecordingShortcut('panel')"
-                >
-                  <Keyboard class="size-4" />
-                  <span>{{ shortcutRecordingTarget === "panel" ? t("settings.shortcuts.recording") : formattedShortcutDraft }}</span>
-                </button>
-
-                <button
-                  type="button"
-                  class="settings-action-button"
-                  :disabled="Boolean(savingShortcutTarget)"
-                  @click="restoreDefaultShortcut('panel')"
-                >
-                  <RotateCcw class="size-4" />
-                  <span>{{ t("settings.shortcuts.restoreDefault") }}</span>
-                </button>
-
-                <button
-                  type="button"
-                  class="settings-action-button settings-action-button-primary"
-                  :disabled="!canSaveShortcut"
-                  @click="saveShortcut('panel')"
-                >
-                  <Save class="size-4" />
-                  <span>{{ savingShortcutTarget === "panel" ? t("common.saving") : t("common.save") }}</span>
-                </button>
-              </div>
-
-              <p
-                v-if="shortcutFeedbackTarget === 'panel' && (shortcutError || shortcutMessage)"
-                class="settings-message"
-                :class="{ 'settings-message-error': shortcutError }"
-              >
-                <CheckCircle2 v-if="shortcutMessage && !shortcutError" class="size-4" />
-                <AlertCircle v-else class="size-4" />
-                <span>{{ shortcutError || shortcutMessage }}</span>
-              </p>
-            </section>
-
-            <section class="settings-shortcuts-item settings-shortcuts-item-column">
-              <div class="settings-panel-heading">
-                <div class="settings-icon">
-                  <Blocks class="size-5" />
-                </div>
-                <div class="min-w-0 flex-1">
-                  <h2 class="text-sm font-semibold text-slate-950">{{ t("settings.shortcuts.appCenter.title") }}</h2>
-                  <p class="mt-1 text-sm text-slate-500">{{ t("settings.shortcuts.appCenter.description") }}</p>
-                </div>
-              </div>
-
-              <div class="settings-shortcut-recorder">
-                <button
-                  type="button"
-                  class="shortcut-capture-button"
-                  :class="{ 'shortcut-capture-button-recording': shortcutRecordingTarget === 'appCenter' }"
-                  :aria-pressed="shortcutRecordingTarget === 'appCenter'"
-                  @click="startRecordingShortcut('appCenter')"
-                >
-                  <Keyboard class="size-4" />
-                  <span>{{ shortcutRecordingTarget === "appCenter" ? t("settings.shortcuts.recording") : formattedAppCenterShortcutDraft }}</span>
-                </button>
-
-                <button
-                  type="button"
-                  class="settings-action-button"
-                  :disabled="Boolean(savingShortcutTarget)"
-                  @click="restoreDefaultShortcut('appCenter')"
-                >
-                  <RotateCcw class="size-4" />
-                  <span>{{ t("settings.shortcuts.restoreDefault") }}</span>
-                </button>
-
-                <button
-                  type="button"
-                  class="settings-action-button settings-action-button-primary"
-                  :disabled="!canSaveAppCenterShortcut"
-                  @click="saveShortcut('appCenter')"
-                >
-                  <Save class="size-4" />
-                  <span>{{ savingShortcutTarget === "appCenter" ? t("common.saving") : t("common.save") }}</span>
-                </button>
-              </div>
-
-              <p
-                v-if="shortcutFeedbackTarget === 'appCenter' && (shortcutError || shortcutMessage)"
-                class="settings-message"
-                :class="{ 'settings-message-error': shortcutError }"
-              >
-                <CheckCircle2 v-if="shortcutMessage && !shortcutError" class="size-4" />
-                <AlertCircle v-else class="size-4" />
-                <span>{{ shortcutError || shortcutMessage }}</span>
-              </p>
-            </section>
+            <ShortcutBindings v-if="!isWayland" :targets="['panel', 'appCenter']" :disabled="!preferencesLoaded" />
 
             <section class="settings-shortcuts-item settings-shortcuts-item-column">
               <div class="settings-panel-heading">
@@ -850,10 +522,13 @@ async function updateLanguage(language: Language) {
 
               <div class="settings-shortcut-list">
                 <div v-for="shortcut in fixedShortcuts" :key="shortcut.action" class="settings-shortcut-row">
-                  <div class="shortcut-kbd-group" aria-hidden="true">
+                  <div class="shortcut-kbd-group">
                     <kbd v-for="key in shortcut.keys" :key="key" class="shortcut-kbd">{{ key }}</kbd>
                   </div>
-                  <span>{{ shortcut.action }}</span>
+                  <span class="flex min-w-0 items-center gap-2">
+                    <component :is="shortcut.icon" class="size-4 shrink-0 text-slate-500" aria-hidden="true" />
+                    {{ shortcut.action }}
+                  </span>
                 </div>
               </div>
             </section>

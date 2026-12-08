@@ -111,6 +111,7 @@ export type AppSettings = {
   // An empty string means the shortcut is not configured.
   shortcut: string;
   appCenterShortcut: string;
+  documentShortcut?: string;
   retentionDays: number;
   appendCopyTimeoutMinutes: number;
   panelOpenBehavior: PanelOpenBehavior;
@@ -120,7 +121,7 @@ export type AppSettings = {
   cloud: CloudSettings;
 };
 
-export type SettingsTarget = "ocr" | "shortcuts";
+export type SettingsTarget = "ocr" | "shortcuts" | "document-shortcut";
 
 export type AppInfo = {
   version: string;

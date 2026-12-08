@@ -5,7 +5,7 @@
 [English](README.md) · [简体中文](README.zh-CN.md) · [繁體中文](README.zh-TW.md) · [日本語](README.ja.md) · [한국어](README.ko.md) · [Español](README.es.md) · [Français](README.fr.md) · [Deutsch](README.de.md) · [Português (Brasil)](README.pt-BR.md) · [Italiano](README.it.md) · [Русский](README.ru.md) · [Polski](README.pl.md) · **Türkçe** · [Nederlands](README.nl.md) · [Bahasa Indonesia](README.id.md) · [Tiếng Việt](README.vi.md) · [ไทย](README.th.md)
 
 [![GitHub Releases](https://img.shields.io/github/v/release/iPaste-app/iPaste?label=release)](https://github.com/iPaste-app/iPaste/releases/latest)
-[![Platform](https://img.shields.io/badge/platform-macOS%20%7C%20Windows-blue)](#desteklenen-platformlar)
+[![Platform](https://img.shields.io/badge/platform-macOS%20%7C%20Windows%20%7C%20Linux-blue)](#desteklenen-platformlar)
 [![Tauri 2](https://img.shields.io/badge/built%20with-Tauri%202-24c8db)](https://tauri.app/)
 [![Lisans](https://img.shields.io/badge/license-Apache--2.0-green)](LICENSE)
 
@@ -42,7 +42,7 @@ iPaste metinleri, bağlantıları, renkleri, HTML içeriğini, görselleri ve do
 - **Eklemeli kopyalama** — Bu seçenek açıkken belirlenen süre içinde kopyalanan metin parçaları tek öğede birleşir.
 - **Yerel ağda paylaşın** — Bir metne, görsele veya dosyaya sağ tıklayarak paylaşın. Aynı yerel ağdakiler iPaste olmadan QR kodunu tarayabilir veya bağlantıyı açabilir. Pencereyi kapatsanız bile bağlantı beş dakika geçerlidir. Daha erken sonlandırmak için Paylaşımı bitir’i seçin.
 - **Kimlik doğrulayıcı** — Gizli anahtarla veya QR koduyla hesap ekleyin ve çevrimdışı altı haneli kodlar üretin. Hesabı seçtikten sonra kodu yapıştırmak için Enter’a basın veya çift tıklayın.
-- **Görsel OCR** — Görseli görüntüleyicide büyütebilir veya döndürebilirsiniz. Tanıma tamamlandığında sözcükleri doğrudan görsel üzerinden seçip kopyalayabilirsiniz.
+- **Görsel OCR (macOS / Windows)** — Görseli görüntüleyicide büyütebilir veya döndürebilirsiniz. Tanıma tamamlandığında sözcükleri doğrudan görsel üzerinden seçip kopyalayabilirsiniz.
 
 ## İndirme
 
@@ -56,15 +56,17 @@ Uygulama, güncellemeyi yüklemeden önce imzasını doğrular.
 | --- | --- | --- |
 | Windows | x64 | Destekleniyor |
 | macOS | Apple Silicon, Intel | Destekleniyor |
-| Linux | — | Henüz desteklenmiyor |
+| Linux | x86_64 | X11 ve Wayland · `.deb` / AppImage |
+
+X11 oturumunda genel kısayol paneli açar ve Enter seçilen öğeyi önceki uygulamaya yapıştırır. Wayland oturumunda iPaste’i sistem tepsisinden veya uygulama menüsünden açın, bir öğe seçin ve hedef uygulamaya yapıştırın. Panonun arka planda izlenmesi birleştiricinin desteğine bağlıdır. Görüntülerdeki metinleri tanıma özelliği macOS ve Windows’ta kullanılabilir.
 
 Windows’ta eksikse WebView2 Runtime’ı yükleyin. macOS’ta başka uygulamalara yapıştırmak için Erişilebilirlik izni verin.
 
 ## İlk adımlar
 
 1. iPaste arka planda çalışırken her zamanki gibi kopyalayın. Oturum açtığınızda çalışması için ayarlarda Oturum açarken başlat seçeneğini açın.
-2. <kbd>⌘⇧V</kbd> / <kbd>Ctrl+Shift+V</kbd> tuşlarına basın. Öğeyi bulmak için <kbd>⌘F</kbd> / <kbd>Ctrl+F</kbd> tuşlarına basıp bir arama terimi yazın.
-3. Ok tuşlarıyla veya fareyle bir öğe seçin. Enter’a basın ya da çift tıklayın. Öğe kullandığınız uygulamaya yapıştırılır.
+2. Paneli <kbd>⌘⇧V</kbd> / <kbd>Ctrl+Shift+V</kbd> ile açın. Wayland’da iPaste’i uygulama menüsünden veya sistem tepsisinden açın. Aramak için <kbd>⌘F</kbd> / <kbd>Ctrl+F</kbd> tuşlarına basın.
+3. Bir öğe seçin ve Enter’a basın ya da çift tıklayın. Wayland’da öğeyi ardından hedef uygulamaya yapıştırın.
 
 Ayarlarda **Genel → Dil** bölümünden 17 arayüz dili arasından seçim yapabilirsiniz.
 
@@ -85,6 +87,13 @@ iPaste, sistem tepsisi, genel kısayollar ve pano erişimi için Tauri 2 ve Rust
 ### Gereksinimler
 
 Node.js 22 veya üzeri, npm 10 veya üzeri ve kararlı Rust sürümü gerekir. macOS üzerinde Xcode Command Line Tools paketini, Windows üzerinde Microsoft C++ Build Tools ve WebView2 Runtime bileşenlerini kurun.
+
+Ubuntu 22.04 / Debian 12
+
+```bash
+sudo apt install build-essential pkg-config libwebkit2gtk-4.1-dev libayatana-appindicator3-dev \
+  librsvg2-dev libssl-dev libxdo-dev libxkbcommon-dev libxkbcommon-x11-dev patchelf xdg-utils file
+```
 
 ### Bağımlılıkları yükleme
 

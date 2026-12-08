@@ -5,7 +5,7 @@
 **English** · [简体中文](README.zh-CN.md) · [繁體中文](README.zh-TW.md) · [日本語](README.ja.md) · [한국어](README.ko.md) · [Español](README.es.md) · [Français](README.fr.md) · [Deutsch](README.de.md) · [Português (Brasil)](README.pt-BR.md) · [Italiano](README.it.md) · [Русский](README.ru.md) · [Polski](README.pl.md) · [Türkçe](README.tr.md) · [Nederlands](README.nl.md) · [Bahasa Indonesia](README.id.md) · [Tiếng Việt](README.vi.md) · [ไทย](README.th.md)
 
 [![Release](https://img.shields.io/github/v/release/iPaste-app/iPaste?label=release)](https://github.com/iPaste-app/iPaste/releases/latest)
-[![Platform](https://img.shields.io/badge/platform-macOS%20%7C%20Windows-blue)](#platform-support)
+[![Platform](https://img.shields.io/badge/platform-macOS%20%7C%20Windows%20%7C%20Linux-blue)](#platform-support)
 [![Built with Tauri](https://img.shields.io/badge/built%20with-Tauri%202-24c8db)](https://tauri.app/)
 [![License](https://img.shields.io/badge/license-Apache--2.0-green)](LICENSE)
 
@@ -42,11 +42,12 @@ It is built for people who move between chat, browsers, terminals, design tools,
 - Multiple content types: text, links, colors, HTML snippets, images, and file clipboard entries.
 - Search and keyboard flow: optimized for quick lookup, selection, and Enter-to-paste.
 - Saved categories: keep reusable snippets for code, commands, addresses, reply templates, prompts, and more.
-- Image viewer: preview, zoom, rotate, copy back to the clipboard, and extract text with OCR.
+- Image viewer: preview, zoom, rotate, and copy images back to the clipboard. On macOS and Windows, you can also select and copy text with OCR.
 - Append copy: temporarily merge several text copies into one snippet while gathering material.
+- Documents: open a floating note with `Ctrl+Alt+N` (`⌘⌥N` on macOS), paste images, and organize notes in App Center. Export HTML or Markdown, or share a document or selected passage over the LAN. Change the shortcut in the document library.
 - LAN sharing: right-click text, an image, or a file to share it by QR code or link. Recipients can copy or download in their browser. One item at a time; sharing continues after closing the dialog and ends automatically after five minutes.
 - The built-in authenticator generates six-digit codes offline. Select an account and press Enter to paste its code.
-- Configurable preferences: retention period, panel layout, default open behavior, global shortcut, language, and OCR mode.
+- Configurable preferences: retention period, panel layout, default open behavior, global shortcut, language, and OCR mode (on Windows).
 - Optional self-hosted sync: sync only saved categories and saved text-like content; raw clipboard history stays local.
 - Signed updates: built-in Tauri updater support for releases distributed through GitHub Releases or Cloudflare R2.
 
@@ -61,15 +62,16 @@ Current release targets:
 | Windows | x64 | Uses the system WebView2 Runtime; install it first if it is missing. |
 | macOS | Apple Silicon | Auto paste requires Accessibility permission. |
 | macOS | Intel | Auto paste requires Accessibility permission. |
+| Linux | x86_64 | `.deb` / AppImage |
 
-Linux is not an official target yet. Tauri is cross-platform, but this repository currently focuses on macOS and Windows validation.
+On X11, the global shortcut opens the panel and Enter pastes into the previous app. On Wayland, open iPaste from the tray or the application launcher, choose an item and paste it in the destination app. Background capture depends on the compositor’s clipboard support.
 
 ## Quick Start
 
 1. Launch iPaste. It stays in the tray and starts listening to the clipboard.
 2. Copy text, links, colors, or images as usual.
-3. Press <kbd>Command</kbd> + <kbd>Shift</kbd> + <kbd>V</kbd> or <kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>V</kbd> to open the panel.
-4. Search, select an item, and press Enter to paste it back into the active app.
+3. Open the panel with <kbd>⌘⇧V</kbd> on macOS or <kbd>Ctrl+Shift+V</kbd> on Windows and X11. On Wayland, open iPaste from the application launcher or tray.
+4. Search for an item and press Enter. On Wayland, paste it in the destination app.
 5. Save long-term reusable content into categories and organize it around your workflow.
 
 Auto paste on macOS requires Accessibility permission. Image OCR on Windows requires downloading a PP-OCRv6 Tiny or Small model from Settings.
@@ -95,7 +97,7 @@ If your clipboard often contains passwords, keys, client data, or internal compa
 | --- | --- | --- |
 | macOS | Supported | OCR uses the system Vision framework; auto paste requires Accessibility permission. |
 | Windows | Supported | OCR uses bundled ONNX Runtime with downloadable PP-OCRv6 models. |
-| Linux | Not supported yet | No official release or full validation at the moment. |
+| Linux | X11 and Wayland | Image OCR is available on macOS and Windows. |
 
 ## Tech Stack
 
@@ -115,6 +117,13 @@ If your clipboard often contains passwords, keys, client data, or internal compa
 - Tauri 2 platform dependencies for your operating system.
 
 macOS development requires Xcode Command Line Tools. Windows development requires Microsoft C++ Build Tools; install WebView2 Runtime too if it is missing.
+
+Ubuntu 22.04 / Debian 12
+
+```bash
+sudo apt install build-essential pkg-config libwebkit2gtk-4.1-dev libayatana-appindicator3-dev \
+  librsvg2-dev libssl-dev libxdo-dev libxkbcommon-dev libxkbcommon-x11-dev patchelf xdg-utils file
+```
 
 ### Install Dependencies
 
@@ -169,7 +178,7 @@ The Rust backend listens to the system clipboard, normalizes supported content, 
 
 ### Applying Snippets
 
-When pasting from iPaste, the app writes the selected snippet back to the system clipboard, then triggers the platform paste shortcut. Direct paste on macOS requires Accessibility permission.
+On macOS, Windows and X11, iPaste writes the selected snippet to the system clipboard and sends the paste shortcut. On Wayland, paste the copied snippet in the destination app. Direct paste on macOS requires Accessibility permission.
 
 ### Saved Categories
 

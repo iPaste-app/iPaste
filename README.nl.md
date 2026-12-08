@@ -5,7 +5,7 @@
 [English](README.md) · [简体中文](README.zh-CN.md) · [繁體中文](README.zh-TW.md) · [日本語](README.ja.md) · [한국어](README.ko.md) · [Español](README.es.md) · [Français](README.fr.md) · [Deutsch](README.de.md) · [Português (Brasil)](README.pt-BR.md) · [Italiano](README.it.md) · [Русский](README.ru.md) · [Polski](README.pl.md) · [Türkçe](README.tr.md) · **Nederlands** · [Bahasa Indonesia](README.id.md) · [Tiếng Việt](README.vi.md) · [ไทย](README.th.md)
 
 [![GitHub Releases](https://img.shields.io/github/v/release/iPaste-app/iPaste?label=release)](https://github.com/iPaste-app/iPaste/releases/latest)
-[![Platform](https://img.shields.io/badge/platform-macOS%20%7C%20Windows-blue)](#ondersteunde-platforms)
+[![Platform](https://img.shields.io/badge/platform-macOS%20%7C%20Windows%20%7C%20Linux-blue)](#ondersteunde-platforms)
 [![Tauri 2](https://img.shields.io/badge/built%20with-Tauri%202-24c8db)](https://tauri.app/)
 [![Licentie](https://img.shields.io/badge/license-Apache--2.0-green)](LICENSE)
 
@@ -42,7 +42,7 @@ iPaste herkent tekst, links, kleuren, HTML, afbeeldingen en bestanden.
 - **Cumulatief kopiëren** — Als deze optie aanstaat, worden tekstfragmenten die je binnen de ingestelde tijd kopieert samengevoegd tot één item.
 - **Deel via je lokale netwerk** — Klik met de rechtermuisknop op tekst, een afbeelding of een bestand om het te delen. Op hetzelfde lokale netwerk kan iedereen de QR-code scannen of de link openen zonder iPaste. De link blijft vijf minuten geldig, ook als je het venster sluit. Kies Delen stoppen om eerder te stoppen.
 - **Authenticator** — Voeg accounts toe met een geheime sleutel of QR-code en maak offline zescijferige codes aan. Selecteer een account en druk op Enter of dubbelklik om de code te plakken.
-- **Tekstherkenning** — In de afbeeldingsviewer kun je zoomen en draaien. Na de tekstherkenning kun je woorden rechtstreeks in de afbeelding selecteren en kopiëren.
+- **Tekstherkenning (macOS / Windows)** — In de afbeeldingsviewer kun je zoomen en draaien. Na de tekstherkenning kun je woorden rechtstreeks in de afbeelding selecteren en kopiëren.
 
 ## Downloaden
 
@@ -56,15 +56,17 @@ De app controleert de handtekening van een update voordat deze wordt geïnstalle
 | --- | --- | --- |
 | Windows | x64 | Ondersteund |
 | macOS | Apple Silicon, Intel | Ondersteund |
-| Linux | — | Nog niet ondersteund |
+| Linux | x86_64 | X11 en Wayland · `.deb` / AppImage |
+
+Op X11 open je het paneel met de globale sneltoets en plak je met Enter in de vorige app. Op Wayland open je iPaste via het systeemvak of het toepassingenmenu, kies je een item en plak je het zelf in de doelapp. Het bijhouden van het klembord op de achtergrond hangt af van de compositor. Tekstherkenning in afbeeldingen is beschikbaar op macOS en Windows.
 
 Installeer op Windows het WebView2 Runtime als dit nog ontbreekt. Geef op macOS toestemming voor Toegankelijkheid om in andere apps te plakken.
 
 ## Aan de slag
 
 1. Laat iPaste op de achtergrond draaien en kopieer zoals je gewend bent. Wil je iPaste automatisch openen bij het inloggen? Zet Starten bij inloggen aan in de instellingen.
-2. Druk op <kbd>⌘⇧V</kbd> / <kbd>Ctrl+Shift+V</kbd>. Druk om een item te vinden op <kbd>⌘F</kbd> / <kbd>Ctrl+F</kbd> en typ een zoekterm.
-3. Selecteer een item met de pijltjestoetsen of de muis. Druk op Enter of dubbelklik om het te plakken in de app die je gebruikte.
+2. Open het paneel met <kbd>⌘⇧V</kbd> / <kbd>Ctrl+Shift+V</kbd>. Open iPaste op Wayland via het toepassingenmenu of het systeemvak. Zoek met <kbd>⌘F</kbd> / <kbd>Ctrl+F</kbd>.
+3. Selecteer een item en druk op Enter of dubbelklik erop. Plak het op Wayland vervolgens in de doelapp.
 
 Kies in de instellingen onder **Algemeen → Taal** uit 17 interfacetalen.
 
@@ -85,6 +87,13 @@ iPaste gebruikt Tauri 2 en Rust voor het systeemvak, globale sneltoetsen en het 
 ### Vereisten
 
 Installeer Node.js 22 of hoger, npm 10 of hoger en de stabiele versie van Rust. Installeer op macOS de Xcode Command Line Tools. Voor Windows zijn Microsoft C++ Build Tools en de WebView2 Runtime nodig.
+
+Ubuntu 22.04 / Debian 12
+
+```bash
+sudo apt install build-essential pkg-config libwebkit2gtk-4.1-dev libayatana-appindicator3-dev \
+  librsvg2-dev libssl-dev libxdo-dev libxkbcommon-dev libxkbcommon-x11-dev patchelf xdg-utils file
+```
 
 ### Afhankelijkheden installeren
 

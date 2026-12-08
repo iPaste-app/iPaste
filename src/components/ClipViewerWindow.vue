@@ -25,6 +25,7 @@ import { useFileReferencePreview } from "../composables/useFileReferencePreview"
 import { clipFileName, fileIconSrc } from "../lib/clipFile";
 import { clipImageSrc } from "../lib/clipMedia";
 import OcrSetupGuide from "./OcrSetupGuide.vue";
+import { desktopPlatform } from "../lib/platform";
 import { getOcrErrorMessage, getOcrModelIssue, type OcrModelIssue } from "../lib/ocrError";
 import { t } from "../i18n";
 import { clipViewerStorageKey, ipasteApi } from "../lib/ipasteApi";
@@ -66,7 +67,7 @@ type OcrSelectionHighlight = {
 };
 
 const isTauri = "__TAURI_INTERNALS__" in window;
-const isMacOs = /mac/i.test(navigator.platform) || /Mac OS/i.test(navigator.userAgent);
+const { isMacOs, supportsImageOcr, isWayland } = desktopPlatform();
 const payload = ref<ClipViewerPayload | null>(null);
 const windowLabel = ref("");
 const draftText = ref("");
@@ -114,6 +115,11 @@ const IMAGE_ZOOM_STEP = 1.2;
 const item = computed(() => payload.value?.item);
 const isImage = computed(() => item.value?.clipType === "image");
 const isFile = computed(() => item.value?.clipType === "file");
+const applyLabel = computed(() => {
+  if (isWayland) return t("common.copy");
+  if (isImage.value) return t("viewer.pasteImage");
+  return t(isFile.value ? "file.pasteFile" : "viewer.pasteCurrent");
+});
 const fileArtworkSrc = computed(() => fileIconSrc(item.value?.text ?? ""));
 const filePreview = useFileReferencePreview(
   () => isFile.value ? item.value?.text ?? null : null,
@@ -528,6 +534,15 @@ async function pasteFromViewer(text: string) {
   if (!payload.value || !item.value) return;
   const content = isFile.value ? item.value.text : text;
 
+  if (isWayland) {
+    error.value = null;
+    try {
+      await ipasteApi.copyClip(item.value.clipType, content);
+    } catch (unknownError) {
+      error.value = String(unknownError);
+    }
+    return;
+  }
   const viewerWindow = isTauri ? getCurrentWindow() : null;
   if (viewerWindow) {
     await viewerWindow.hide();
@@ -593,7 +608,7 @@ function updateSelectionAction() {
     left: Math.min(fallbackRect.right - 128, Math.max(fallbackRect.left + 16, coords.left - 48)),
     top: Math.min(window.innerHeight - 56, coords.top + coords.height + 8),
     text: selectedText,
-    mode: "paste",
+    mode: isWayland ? "copy" : "paste",
   };
 }
 
@@ -1015,7 +1030,7 @@ function resetImageViewState() {
 }
 
 async function recognizeImageText() {
-  if (!item.value || !isImage.value || isRecognizingImage.value) return;
+  if (!supportsImageOcr || !item.value || !isImage.value || isRecognizingImage.value) return;
 
   isRecognizingImage.value = true;
   imageOcrError.value = null;
@@ -1259,6 +1274,7 @@ function clamp(value: number, min: number, max: number) {
           {{ imageZoomLabel }}
         </button>
         <button
+          v-if="supportsImageOcr"
           type="button"
           class="viewer-icon-button"
           :class="{ 'viewer-icon-button-active': Boolean(imageOcrResult) }"
@@ -1512,13 +1528,14 @@ function clamp(value: number, min: number, max: number) {
       <button
         type="button"
         class="viewer-paste-button"
-        :aria-label="isFile ? t('file.pasteFile') : undefined"
-        :data-tooltip="isFile ? t('file.pasteFile') : undefined"
+        :aria-label="applyLabel"
+        :data-tooltip="isFile ? applyLabel : undefined"
         @click="pasteDraft"
       >
-        <ImageIcon v-if="isImage" class="size-4" />
+        <Copy v-if="isWayland" class="size-4" />
+        <ImageIcon v-else-if="isImage" class="size-4" />
         <CornerDownLeft v-else class="size-4" />
-        <span>{{ isImage ? t("viewer.pasteImage") : isFile ? t("file.pasteFile") : t("viewer.pasteCurrent") }}</span>
+        <span>{{ applyLabel }}</span>
       </button>
     </footer>
 

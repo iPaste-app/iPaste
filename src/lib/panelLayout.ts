@@ -13,9 +13,29 @@ export function selectionDelta(key: string, columns: number): number | null {
   }
 }
 
-export function submenuPlacement(branch: { left: number; right: number }, width: number, viewportWidth: number) {
-  const gap = 8;
-  const fitsRight = branch.right + gap + width <= viewportWidth - gap;
-  const fitsLeft = branch.left - gap - width >= gap;
-  return { inline: !fitsRight && !fitsLeft, alignLeft: !fitsRight && fitsLeft };
+export const CONTEXT_MENU_PADDING = 8;
+const SUBMENU_GAP = 8;
+
+export type SubmenuPlacement = "left" | "right" | "page";
+
+export function placeContextMenu(
+  pointerX: number,
+  menuWidth: number,
+  submenuWidth: number | null,
+  viewportWidth: number,
+): { x: number; submenu: SubmenuPlacement } {
+  const minX = CONTEXT_MENU_PADDING;
+  const maxX = Math.max(minX, viewportWidth - menuWidth - CONTEXT_MENU_PADDING);
+  const x = Math.min(Math.max(pointerX, minX), maxX);
+  if (submenuWidth === null) return { x, submenu: "page" };
+
+  const submenuSpace = submenuWidth + SUBMENU_GAP;
+  const maxXWithSubmenuOnRight = maxX - submenuSpace;
+  if (maxXWithSubmenuOnRight < minX) return { x, submenu: "page" };
+
+  const xWithSubmenuOnRight = Math.min(x, maxXWithSubmenuOnRight);
+  const xWithSubmenuOnLeft = Math.max(x, minX + submenuSpace);
+  return x - xWithSubmenuOnRight <= xWithSubmenuOnLeft - x
+    ? { x: xWithSubmenuOnRight, submenu: "right" }
+    : { x: xWithSubmenuOnLeft, submenu: "left" };
 }

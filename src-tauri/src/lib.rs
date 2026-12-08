@@ -10,6 +10,8 @@ use std::{
 mod windows_ocr;
 mod file_clipboard;
 mod file_preview;
+#[cfg(target_os = "linux")]
+mod linux;
 mod clipboard_png;
 mod clipboard_access;
 mod clipboard_image;
@@ -25,6 +27,7 @@ mod ocr_asset_cache;
 mod ocr_error;
 mod pinning;
 mod app_shortcuts;
+mod documents;
 mod lan_share;
 mod app_locale;
 #[cfg(test)]
@@ -118,6 +121,7 @@ const MAIN_WINDOW: &str = "main";
 const SETTINGS_WINDOW: &str = "settings";
 const CLIP_VIEWER_WINDOW_PREFIX: &str = "clip-viewer-";
 const DEFAULT_SHORTCUT: &str = "CommandOrControl+Shift+V";
+const DEFAULT_DOCUMENT_SHORTCUT: &str = "CommandOrControl+Alt+N";
 const DEFAULT_APP_CENTER_SHORTCUT: &str = "CommandOrControl+Shift+A";
 const FALLBACK_APP_CENTER_SHORTCUT: &str = "CommandOrControl+Alt+Shift+A";
 #[cfg(target_os = "windows")]
@@ -535,6 +539,7 @@ struct ClipPage {
 struct AppSettings {
     shortcut: String,
     app_center_shortcut: String,
+    document_shortcut: String,
     retention_days: i64,
     append_copy_timeout_minutes: i64,
     panel_open_behavior: String,
@@ -808,6 +813,7 @@ struct AppState {
     main_window_activation: Arc<Mutex<MainWindowActivation>>,
     active_shortcut: Arc<Mutex<String>>,
     active_app_center_shortcut: Arc<Mutex<String>>,
+    active_document_shortcut: Arc<Mutex<String>>,
     is_app_shortcut_enabled: Arc<Mutex<bool>>,
     shortcut_operation: Mutex<()>,
     #[cfg(target_os = "macos")]
@@ -923,6 +929,7 @@ impl Store {
         )
         .map_err(|error| error.to_string())?;
 
+        documents::migrate(conn)?;
         add_column_if_missing(conn, "clips", "display_name", "TEXT")?;
         self.migrate_clip_last_captured_at(conn)?;
         add_column_if_missing(conn, "clips", "is_pinned", "INTEGER NOT NULL DEFAULT 0")?;
@@ -1198,8 +1205,16 @@ impl Store {
             .and_then(|value| clean_language(value).ok())
             .unwrap_or_else(|| DEFAULT_LANGUAGE.to_string());
 
+        let document_shortcut = self.setting_value_with_conn(conn, "document_shortcut")?
+            .and_then(|value| clean_shortcut(value).ok())
+            .unwrap_or_else(|| DEFAULT_DOCUMENT_SHORTCUT.into());
+        let document_shortcut = if [&shortcut, &app_center_shortcut].iter()
+            .all(|other| ensure_shortcuts_differ(other, &document_shortcut).is_ok()) {
+            document_shortcut
+        } else { String::new() };
         Ok(AppSettings {
             shortcut,
+            document_shortcut,
             app_center_shortcut,
             retention_days,
             append_copy_timeout_minutes,
@@ -3374,7 +3389,7 @@ fn show_panel(app: tauri::AppHandle) -> Result<(), String> {
 
 #[tauri::command]
 async fn show_settings(app: tauri::AppHandle, tab: Option<String>) -> Result<(), String> {
-    if tab.as_deref().is_some_and(|tab| !matches!(tab, "ocr" | "shortcuts")) {
+    if tab.as_deref().is_some_and(|tab| !matches!(tab, "ocr" | "shortcuts" | "document-shortcut")) {
         return Err("不支持的设置页面".to_string());
     }
     show_settings_window(&app, tab.as_deref())
@@ -3527,17 +3542,7 @@ async fn apply_clip(
         &state.last_clipboard_hash,
         captured_item.as_ref().map(|item| item.content_hash.clone()),
     );
-    let _ = hide_main_window(&app);
-
-    if let Err(error) = prepare_target_for_paste(&app, target_app_bundle_id) {
-        let _ = show_main_window(&app, MainWindowActivation::Activate);
-        return Err(error);
-    }
-
-    if let Err(error) = send_paste_shortcut() {
-        let _ = show_main_window(&app, MainWindowActivation::Activate);
-        return Err(error);
-    }
+    paste_to_previous_app(&app, target_app_bundle_id)?;
 
     if let Some(item) = captured_item {
         if let Some((clip, clip_total_count, was_inserted)) =
@@ -3562,8 +3567,10 @@ async fn apply_clip(
         .map_err(|error| error.to_string())?;
     }
 
-    if let Err(error) = state.store.record_successful_paste() {
-        eprintln!("failed to record Star prompt paste count: {error}");
+    if !is_wayland_session() {
+        if let Err(error) = state.store.record_successful_paste() {
+            eprintln!("failed to record Star prompt paste count: {error}");
+        }
     }
 
     Ok(())
@@ -3589,16 +3596,22 @@ async fn apply_text_ephemeral(
         .lock()
         .map_err(|error| error.to_string())?
         .clone();
+    paste_to_previous_app(&app, target_app_bundle_id)
+}
 
-    let _ = hide_main_window(&app);
-
-    if let Err(error) = prepare_target_for_paste(&app, target_app_bundle_id) {
-        let _ = show_main_window(&app, MainWindowActivation::Activate);
-        return Err(error);
+fn paste_to_previous_app(
+    app: &tauri::AppHandle,
+    target_app_bundle_id: Option<String>,
+) -> Result<(), String> {
+    let _ = hide_main_window(app);
+    if is_wayland_session() {
+        // The user pastes from the prepared clipboard in the destination application.
+        return Ok(());
     }
-
-    if let Err(error) = send_paste_shortcut() {
-        let _ = show_main_window(&app, MainWindowActivation::Activate);
+    if let Err(error) = prepare_target_for_paste(app, target_app_bundle_id)
+        .and_then(|()| send_paste_shortcut())
+    {
+        let _ = show_main_window(app, MainWindowActivation::Activate);
         return Err(error);
     }
 
@@ -3607,7 +3620,22 @@ async fn apply_text_ephemeral(
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    tauri::Builder::default()
+    // GTK and Tauri's window/shortcut workers can use Xlib concurrently.
+    // XInitThreads must run before GTK opens its first display connection.
+    #[cfg(target_os = "linux")]
+    unsafe {
+        x11::xlib::XInitThreads();
+    }
+    let builder = tauri::Builder::default();
+    #[cfg(target_os = "linux")]
+    let builder = builder.plugin(tauri_plugin_single_instance::init(|app, _, _| {
+        let _ = show_main_window(app, MainWindowActivation::Activate);
+    }));
+    builder
+        .append_invoke_initialization_script(format!(
+            "\nwindow.__IPASTE_DESKTOP__ = {{ os: '{}', wayland: {} }};",
+            std::env::consts::OS, is_wayland_session()
+        ))
         .plugin(tauri_plugin_autostart::init(
             MacosLauncher::LaunchAgent,
             None,
@@ -3637,6 +3665,15 @@ pub fn run() {
                     else {
                         return;
                     };
+                    if state.active_document_shortcut.lock().is_ok_and(|s| shortcut_matches(shortcut, &s)) {
+                        let app = app.clone();
+                        thread::spawn(move || {
+                            if let Err(error) = documents::windows::open(&app, false, None) {
+                                eprintln!("Open document: {error}");
+                            }
+                        });
+                        return;
+                    }
                     let opens_app_center = shortcut_matches(shortcut, &active_app_center_shortcut);
                     if !opens_app_center && !shortcut_matches(shortcut, &active_shortcut) {
                         return;
@@ -3661,6 +3698,7 @@ pub fn run() {
                 })
                 .build(),
         )
+        .manage(documents::windows::Launcher::default())
         .invoke_handler(tauri::generate_handler![
             save_main_window_size,
             get_snapshot,
@@ -3687,6 +3725,21 @@ pub fn run() {
             set_clip_pinned,
             copy_clip,
             copy_text_ephemeral,
+            documents::doc_list,
+            documents::doc_load,
+            documents::doc_save,
+            documents::doc_trash,
+            documents::doc_purge,
+            documents::windows::doc_prepare_library,
+            documents::doc_folder,
+            documents::doc_folders,
+            documents::doc_image,
+            documents::doc_add_image,
+            documents::doc_export,
+            documents::windows::doc_open,
+            documents::windows::doc_take_request,
+            documents::windows::doc_shortcut,
+            lan_share::start_document_share,
             lan_share::start_lan_share,
             lan_share::get_lan_share,
             lan_share::stop_lan_share,
@@ -3743,7 +3796,7 @@ pub fn run() {
                 "show",
                 localized_text(&settings.language, "open_ipaste"),
                 true,
-                (!settings.shortcut.is_empty()).then_some(settings.shortcut.as_str()),
+                (!is_wayland_session() && !settings.shortcut.is_empty()).then_some(settings.shortcut.as_str()),
             )?;
             let append_copy_menu_item = MenuItem::with_id(
                 app,
@@ -3801,6 +3854,7 @@ pub fn run() {
                 target_app_bundle_id: Arc::new(Mutex::new(None)),
                 main_window_activation: Arc::new(Mutex::new(MainWindowActivation::Activate)),
                 active_shortcut: Arc::new(Mutex::new(settings.shortcut.clone())),
+                active_document_shortcut: Arc::new(Mutex::new(settings.document_shortcut.clone())),
                 active_app_center_shortcut: Arc::new(Mutex::new(
                     settings.app_center_shortcut.clone(),
                 )),
@@ -3811,6 +3865,8 @@ pub fn run() {
             };
 
             let app_handle = app.handle().clone();
+            #[cfg(target_os = "linux")]
+            linux::observe_clipboard_changes();
             spawn_clipboard_watcher(
                 app_handle.clone(),
                 store,
@@ -4062,7 +4118,7 @@ fn build_tray(
         .tooltip(localized_text(language, "tray_tooltip"))
         .menu(&menu)
         .icon_as_template(false)
-        .show_menu_on_left_click(false)
+        .show_menu_on_left_click(cfg!(target_os = "linux"))
         .on_tray_icon_event(|tray, event| {
             if let TrayIconEvent::Click {
                 button: MouseButton::Left,
@@ -4130,7 +4186,7 @@ fn apply_main_window_layout_geometry(app: &tauri::AppHandle) -> Result<(), Strin
     let monitor = window
         .current_monitor()
         .map_err(|error| error.to_string())?
-        .or(app.primary_monitor().map_err(|error| error.to_string())?)
+        .or(window.primary_monitor().map_err(|error| error.to_string())?)
         .ok_or_else(|| "未找到可用屏幕".to_string())?;
 
     apply_window_geometry_for_monitor(&window, &monitor, current_main_window_geometry(app))?;
@@ -4912,6 +4968,7 @@ fn settings_has_pinned_viewer(app: &tauri::AppHandle) -> bool {
 }
 
 fn show_settings_window(app: &tauri::AppHandle, tab: Option<&str>) -> Result<(), String> {
+    let tab = tab.filter(|tab| *tab != "ocr" || cfg!(target_os = "windows"));
     if let Some(tab) = tab {
         *app.state::<AppState>()
             .settings_target
@@ -4923,10 +4980,10 @@ fn show_settings_window(app: &tauri::AppHandle, tab: Option<&str>) -> Result<(),
         .and_then(|state| state.store.settings().ok())
         .map(|settings| settings.language)
         .unwrap_or_else(|| DEFAULT_LANGUAGE.to_string());
-    let main_monitor = app
-        .get_webview_window(MAIN_WINDOW)
-        .and_then(|window| window.current_monitor().ok().flatten())
-        .or_else(|| app.primary_monitor().ok().flatten());
+    let main_monitor = app.get_webview_window(MAIN_WINDOW).and_then(|window| {
+        window.current_monitor().ok().flatten()
+            .or_else(|| window.primary_monitor().ok().flatten())
+    });
     let _ = hide_main_window(app);
     let window = if let Some(window) = app.get_webview_window(SETTINGS_WINDOW) {
         window
@@ -4936,7 +4993,7 @@ fn show_settings_window(app: &tauri::AppHandle, tab: Option<&str>) -> Result<(),
             SETTINGS_WINDOW,
             WebviewUrl::App(match tab {
                 Some("ocr") => "index.html?window=settings&tab=ocr".into(),
-                Some("shortcuts") => "index.html?window=settings&tab=shortcuts".into(),
+                Some("shortcuts" | "document-shortcut") => "index.html?window=settings&tab=shortcuts".into(),
                 _ => "index.html?window=settings".into(),
             }),
         )
@@ -5026,10 +5083,18 @@ fn position_window_near_cursor(
     window: &tauri::WebviewWindow,
     geometry: WindowGeometry,
 ) -> Result<(), String> {
+    // Wayland lets the compositor place top-level windows. Global pointer
+    // coordinates are unavailable and Tao can report (0, 0) in their place.
+    if is_wayland_session() {
+        if let Some(monitor) = window.current_monitor().ok().flatten() {
+            apply_window_geometry_for_monitor(window, &monitor, geometry)?;
+        }
+        return Ok(());
+    }
     let cursor = app.cursor_position().map_err(|error| error.to_string())?;
     let cursor_x = cursor.x.round() as i32;
     let cursor_y = cursor.y.round() as i32;
-    let monitor = monitor_for_point(app, cursor_x, cursor_y)?;
+    let monitor = monitor_for_point(window, cursor_x, cursor_y)?;
     let work_area = monitor.work_area();
     let (width, height) = apply_window_geometry_for_monitor(window, &monitor, geometry)?;
 
@@ -5094,7 +5159,7 @@ fn position_clip_viewer_window(
         .or(window
             .current_monitor()
             .map_err(|error| error.to_string())?)
-        .or(app.primary_monitor().map_err(|error| error.to_string())?)
+        .or(window.primary_monitor().map_err(|error| error.to_string())?)
         .ok_or_else(|| "未找到可用屏幕".to_string())?;
     let main_position = main_window
         .outer_position()
@@ -5216,8 +5281,13 @@ fn fit_window_size_to_monitor(monitor: &tauri::Monitor, size: (i32, i32)) -> (i3
     (size.0.min(max_width), size.1.min(max_height))
 }
 
-fn monitor_for_point(app: &tauri::AppHandle, x: i32, y: i32) -> Result<tauri::Monitor, String> {
-    let monitors = app
+fn monitor_for_point(
+    window: &tauri::WebviewWindow,
+    x: i32,
+    y: i32,
+) -> Result<tauri::Monitor, String> {
+    // Window getters dispatch monitor queries to the GTK event loop on Linux.
+    let monitors = window
         .available_monitors()
         .map_err(|error| error.to_string())?;
     if let Some(monitor) = monitors
@@ -5234,7 +5304,7 @@ fn monitor_for_point(app: &tauri::AppHandle, x: i32, y: i32) -> Result<tauri::Mo
         return Ok(monitor);
     }
 
-    app.primary_monitor()
+    window.primary_monitor()
         .map_err(|error| error.to_string())?
         .ok_or_else(|| "未找到可用屏幕".to_string())
 }
@@ -5292,29 +5362,30 @@ fn spawn_clipboard_watcher(
     last_clipboard_change_id: Arc<Mutex<Option<u64>>>,
     last_clipboard_hash: Arc<Mutex<Option<String>>>,
 ) {
-    thread::spawn(move || loop {
+    let poll = move || {
         let enabled = is_listening.lock().map(|value| *value).unwrap_or(false);
         if !enabled {
-            thread::sleep(Duration::from_millis(500));
-            continue;
+            return 500;
         }
 
-        let before_change_id = clipboard_change_id();
+        let before_change_id = observed_clipboard_change_id();
         if clipboard_change_already_seen(before_change_id, &last_clipboard_change_id) {
-            thread::sleep(Duration::from_millis(150));
-            continue;
+            return 150;
         }
         let capture_started = std::time::Instant::now();
 
+        // A selection notification may arrive before its writer has marked
+        // the payload as ephemeral. Take the command lock before reading it.
+        #[cfg(target_os = "linux")]
+        let _capture_guard = clipboard_access::lock_capture();
         match read_clipboard_item() {
             Ok(ClipboardRead::Item(item)) => {
-                let after_change_id = clipboard_change_id();
+                let after_change_id = observed_clipboard_change_id();
                 if before_change_id.is_some()
                     && after_change_id.is_some()
                     && before_change_id != after_change_id
                 {
-                    thread::sleep(Duration::from_millis(120));
-                    continue;
+                    return 120;
                 }
 
                 let change_id = after_change_id.or(before_change_id);
@@ -5324,8 +5395,14 @@ fn spawn_clipboard_watcher(
                     &last_clipboard_change_id,
                     &last_clipboard_hash,
                 ) {
-                    thread::sleep(Duration::from_millis(150));
-                    continue;
+                    #[cfg(target_os = "linux")]
+                    remember_clipboard_marker(
+                        change_id,
+                        &last_clipboard_change_id,
+                        &last_clipboard_hash,
+                        None,
+                    );
+                    return 150;
                 }
 
                 let is_image = item.clip_type == "image";
@@ -5349,7 +5426,7 @@ fn spawn_clipboard_watcher(
 
                 // Only commit successful captures. Busy/failed reads remain retryable.
                 // Append-copy already recorded its own newly written clipboard marker.
-                if capture_result.is_ok() && !appended && clipboard_change_id() == change_id {
+                if capture_result.is_ok() && !appended && observed_clipboard_change_id() == change_id {
                     remember_clipboard_marker(
                         change_id,
                         &last_clipboard_change_id,
@@ -5384,7 +5461,7 @@ fn spawn_clipboard_watcher(
                 }
             }
             Ok(ClipboardRead::Empty) => {
-                if clipboard_change_id() == before_change_id {
+                if observed_clipboard_change_id() == before_change_id {
                     remember_clipboard_marker(
                         before_change_id,
                         &last_clipboard_change_id,
@@ -5396,11 +5473,14 @@ fn spawn_clipboard_watcher(
             Ok(ClipboardRead::Occupied) => {}
             Err(error) => {
                 let _ = app.emit("ipaste://capture-error", error);
-                thread::sleep(Duration::from_millis(550));
+                return 700;
             }
         }
 
-        thread::sleep(Duration::from_millis(150));
+        150
+    };
+    thread::spawn(move || loop {
+        thread::sleep(Duration::from_millis(poll()));
     });
 }
 
@@ -5487,6 +5567,8 @@ fn read_clipboard_item() -> Result<ClipboardRead, String> {
     match image {
         Ok(image) => return captured_item_from_image(image).map(ClipboardRead::Item),
         Err(ClipboardError::ContentNotAvailable) => {}
+        #[cfg(target_os = "linux")]
+        Err(ref error) if linux::unoffered_format(error) => {}
         Err(ClipboardError::ClipboardOccupied) => return Ok(ClipboardRead::Occupied),
         Err(error) => return Err(error.to_string()),
     }
@@ -5511,6 +5593,8 @@ fn read_clipboard_item() -> Result<ClipboardRead, String> {
             }));
         }
         Err(ClipboardError::ContentNotAvailable) => {}
+        #[cfg(target_os = "linux")]
+        Err(ref error) if linux::unoffered_format(error) => {}
         Err(ClipboardError::ClipboardOccupied) => return Ok(ClipboardRead::Occupied),
         Err(error) => return Err(error.to_string()),
     }
@@ -5530,6 +5614,8 @@ fn read_clipboard_file_list(clipboard: &mut Clipboard) -> Result<Option<Clipboar
                 .unwrap_or(ClipboardRead::Empty),
         )),
         Err(ClipboardError::ContentNotAvailable) => Ok(None),
+        #[cfg(target_os = "linux")]
+        Err(ref error) if linux::unoffered_format(error) => Ok(None),
         Err(ClipboardError::ClipboardOccupied) => Ok(Some(ClipboardRead::Occupied)),
         Err(error) => Err(error.to_string()),
     }
@@ -5559,6 +5645,11 @@ fn should_capture_clipboard_item(
         .unwrap_or(None);
     let same_hash = last_hash.as_deref() == Some(content_hash);
 
+    // X11's notification of our own write is asynchronous. Also compare its content
+    // so copying a one-time code from iPaste does not add it to clipboard history.
+    if cfg!(target_os = "linux") && last_change_id.is_none() && same_hash {
+        return false;
+    }
     if let Some(id) = change_id {
         return last_change_id != Some(id);
     }
@@ -5571,6 +5662,10 @@ fn remember_current_clipboard_marker(
     last_clipboard_hash: &Arc<Mutex<Option<String>>>,
     content_hash: Option<String>,
 ) {
+    #[cfg(target_os = "linux")]
+    if let Ok(mut last) = last_clipboard_change_id.lock() {
+        *last = None;
+    }
     remember_clipboard_marker(clipboard_change_id(), last_clipboard_change_id, last_clipboard_hash, content_hash);
 }
 
@@ -5610,8 +5705,25 @@ fn clipboard_change_id() -> Option<u64> {
     None
 }
 
+#[cfg(target_os = "linux")]
+use linux::clipboard_generation as observed_clipboard_change_id;
+#[cfg(not(target_os = "linux"))]
+use clipboard_change_id as observed_clipboard_change_id;
+
+#[cfg(target_os = "linux")]
+use linux::is_wayland_session;
+
+#[cfg(not(target_os = "linux"))]
+fn is_wayland_session() -> bool {
+    false
+}
+
 fn write_clipboard_text(text: &str) -> Result<(), String> {
     let _access = clipboard_access::lock();
+    #[cfg(target_os = "linux")]
+    if is_wayland_session() {
+        return linux::write_text(text.to_owned());
+    }
     let mut clipboard = Clipboard::new().map_err(|error| error.to_string())?;
     clipboard.set_text(text).map_err(|error| error.to_string())
 }
@@ -5686,7 +5798,7 @@ fn send_paste_shortcut() -> Result<(), String> {
 
 fn permission_error(error: impl ToString) -> String {
     let message = error.to_string();
-    if message.to_lowercase().contains("permission") {
+    if cfg!(target_os = "macos") && message.to_lowercase().contains("permission") {
         "无法自动粘贴：请在 macOS「系统设置 > 隐私与安全性 > 辅助功能」中允许当前安装的 iPaste 控制电脑。若已授权，请移除旧的 iPaste 项后重新添加当前 App。"
             .to_string()
     } else {

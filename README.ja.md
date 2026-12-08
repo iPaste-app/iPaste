@@ -5,7 +5,7 @@
 [English](README.md) · [简体中文](README.zh-CN.md) · [繁體中文](README.zh-TW.md) · **日本語** · [한국어](README.ko.md) · [Español](README.es.md) · [Français](README.fr.md) · [Deutsch](README.de.md) · [Português (Brasil)](README.pt-BR.md) · [Italiano](README.it.md) · [Русский](README.ru.md) · [Polski](README.pl.md) · [Türkçe](README.tr.md) · [Nederlands](README.nl.md) · [Bahasa Indonesia](README.id.md) · [Tiếng Việt](README.vi.md) · [ไทย](README.th.md)
 
 [![Release](https://img.shields.io/github/v/release/iPaste-app/iPaste?label=release)](https://github.com/iPaste-app/iPaste/releases/latest)
-[![プラットフォーム](https://img.shields.io/badge/platform-macOS%20%7C%20Windows-blue)](#対応プラットフォーム)
+[![プラットフォーム](https://img.shields.io/badge/platform-macOS%20%7C%20Windows%20%7C%20Linux-blue)](#対応プラットフォーム)
 [![Built with Tauri](https://img.shields.io/badge/built%20with-Tauri%202-24c8db)](https://tauri.app/)
 [![ライセンス](https://img.shields.io/badge/license-Apache--2.0-green)](LICENSE)
 
@@ -40,11 +40,11 @@ iPaste はシステムトレイに常駐し、クリップボード履歴をロ�
 - 複数のコンテンツタイプ: テキスト、リンク、カラー、HTML スニペット、画像、ファイルのクリップボード項目に対応します。
 - 検索とキーボードフロー: すばやい検索、選択、Enter での貼り付けに最適化されています。
 - 保存カテゴリ: コード、コマンド、住所、返信テンプレート、プロンプトなど、再利用するスニペットを保存できます。
-- 画像ビューア: プレビュー、ズーム、回転、クリップボードへのコピー、OCR によるテキスト抽出に対応します。
+- 画像ビューアでプレビュー、ズーム、回転、クリップボードへのコピーができます。macOS と Windows では画像内の文字も抽出できます。
 - 追記コピー: 資料を集める間、複数回コピーしたテキストを一つのスニペットに一時的に結合できます。
 - テキスト、画像、ファイルを右クリックして共有できます。同じ LAN 上の端末なら、iPaste を入れなくても QR コードやリンクから開けます。画面を閉じても共有開始から 5 分間は有効です。早めに止めるには「共有を終了」を選びます。
 - 内蔵の認証アプリで 6 桁のコードをオフラインで生成できます。アカウントを選んで Enter を押すとコードを貼り付けられます。
-- 設定可能な環境設定: 保持期間、パネルレイアウト、既定の起動動作、グローバルショートカット、言語、OCR モードを設定できます。
+- 設定可能な環境設定: 保持期間、パネルレイアウト、既定の起動動作、グローバルショートカット、言語、OCR モード（Windows のみ）を設定できます。
 - 任意のセルフホスト同期: 保存カテゴリと保存済みのテキスト系コンテンツのみを同期し、生のクリップボード履歴はローカルに残します。
 - 署名付きアップデート: GitHub Releases または Cloudflare R2 で配布されるリリース向けに、組み込みの Tauri updater をサポートします。
 
@@ -59,15 +59,16 @@ iPaste はシステムトレイに常駐し、クリップボード履歴をロ�
 | Windows | x64 | システムの WebView2 Runtime を使用します。ない場合は先にインストールしてください。 |
 | macOS | Apple Silicon | 自動貼り付けにはアクセシビリティ権限が必要です。 |
 | macOS | Intel | 自動貼り付けにはアクセシビリティ権限が必要です。 |
+| Linux | x86_64 | `.deb` / AppImage |
 
-Linux はまだ公式ターゲットではありません。Tauri はクロスプラットフォームですが、このリポジトリでは現在 macOS と Windows の検証に重点を置いています。
+X11 ではグローバルショートカットでパネルを開き、Enter で元のアプリに貼り付けられます。Wayland ではトレイまたはアプリ一覧から iPaste を開き、項目を選んでから貼り付け先で手動で貼り付けてください。バックグラウンドでのクリップボード取得はコンポジターの対応状況によります。
 
 ## はじめに
 
 1. iPaste を起動します。トレイに常駐し、クリップボードの監視を開始します。
 2. いつもどおりテキスト、リンク、カラー、画像をコピーします。
-3. <kbd>Command</kbd> + <kbd>Shift</kbd> + <kbd>V</kbd> または <kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>V</kbd> を押してパネルを開きます。
-4. 検索して項目を選択し、Enter を押してアクティブなアプリに貼り付けます。
+3. macOS では <kbd>⌘⇧V</kbd>、Windows と X11 では <kbd>Ctrl+Shift+V</kbd> でパネルを開きます。Wayland ではアプリ一覧またはトレイから iPaste を開きます。
+4. 項目を検索して選び、Enter を押します。Wayland では続けて貼り付け先のアプリで貼り付けます。
 5. 長期的に再利用する内容はカテゴリに保存し、自分のワークフローに合わせて整理します。
 
 macOS での自動貼り付けにはアクセシビリティ権限が必要です。Windows で画像 OCR を使うには、Settings から PP-OCRv6 Tiny または Small モデルをダウンロードする必要があります。
@@ -93,7 +94,7 @@ iPaste は既定でローカルファーストです。
 | --- | --- | --- |
 | macOS | 対応 | OCR はシステムの Vision framework を使用します。自動貼り付けにはアクセシビリティ権限が必要です。 |
 | Windows | 対応 | OCR は内蔵 ONNX Runtime とダウンロード可能な PP-OCRv6 モデルを使用します。 |
-| Linux | 未対応 | 現時点では公式リリースも完全な検証もありません。 |
+| Linux | X11・Wayland | 画像の文字認識は macOS と Windows で利用できます。 |
 
 ## 技術構成
 
@@ -113,6 +114,13 @@ iPaste は既定でローカルファーストです。
 - 使用している OS 向けの Tauri 2 プラットフォーム依存関係。
 
 macOS での開発には Xcode Command Line Tools が必要です。Windows での開発には Microsoft C++ Build Tools が必要です。WebView2 Runtime がない場合は、あわせてインストールしてください。
+
+Ubuntu 22.04 / Debian 12
+
+```bash
+sudo apt install build-essential pkg-config libwebkit2gtk-4.1-dev libayatana-appindicator3-dev \
+  librsvg2-dev libssl-dev libxdo-dev libxkbcommon-dev libxkbcommon-x11-dev patchelf xdg-utils file
+```
 
 ### 依存関係のインストール
 
@@ -167,7 +175,7 @@ Rust バックエンドはシステムクリップボードを監視し、対応
 
 ### スニペットの貼り付け
 
-iPaste から貼り付けると、アプリは選択したスニペットをシステムクリップボードへ書き戻し、その後プラットフォームの貼り付けショートカットを実行します。macOS での直接貼り付けにはアクセシビリティ権限が必要です。
+iPaste は選択した項目をシステムクリップボードにコピーします。Windows、macOS、X11 では続けて貼り付けのショートカットを送信します。Wayland では貼り付け先のアプリで手動で貼り付けます。macOS での自動貼り付けにはアクセシビリティ権限が必要です。
 
 ### 保存したカテゴリ
 

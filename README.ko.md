@@ -5,7 +5,7 @@
 [English](README.md) · [简体中文](README.zh-CN.md) · [繁體中文](README.zh-TW.md) · [日本語](README.ja.md) · **한국어** · [Español](README.es.md) · [Français](README.fr.md) · [Deutsch](README.de.md) · [Português (Brasil)](README.pt-BR.md) · [Italiano](README.it.md) · [Русский](README.ru.md) · [Polski](README.pl.md) · [Türkçe](README.tr.md) · [Nederlands](README.nl.md) · [Bahasa Indonesia](README.id.md) · [Tiếng Việt](README.vi.md) · [ไทย](README.th.md)
 
 [![Release](https://img.shields.io/github/v/release/iPaste-app/iPaste?label=release)](https://github.com/iPaste-app/iPaste/releases/latest)
-[![플랫폼](https://img.shields.io/badge/platform-macOS%20%7C%20Windows-blue)](#지원-플랫폼)
+[![플랫폼](https://img.shields.io/badge/platform-macOS%20%7C%20Windows%20%7C%20Linux-blue)](#지원-플랫폼)
 [![Built with Tauri](https://img.shields.io/badge/built%20with-Tauri%202-24c8db)](https://tauri.app/)
 [![라이선스](https://img.shields.io/badge/license-Apache--2.0-green)](LICENSE)
 
@@ -40,11 +40,11 @@ iPaste는 시스템 트레이에 상주하며 클립보드 기록을 로컬에 �
 - 다양한 콘텐츠 유형: 텍스트, 링크, 색상, HTML 스니펫, 이미지, 파일 클립보드 항목을 지원합니다.
 - 검색과 키보드 흐름: 빠른 조회, 선택, Enter 붙여넣기에 최적화되어 있습니다.
 - 저장 카테고리: 코드, 명령어, 주소, 답장 템플릿, 프롬프트 등 재사용 가능한 스니펫을 보관합니다.
-- 이미지 뷰어: 미리보기, 확대/축소, 회전, 클립보드로 다시 복사, OCR 텍스트 추출을 지원합니다.
+- 이미지 뷰어에서 미리보기, 확대·축소, 회전, 복사를 할 수 있습니다. macOS와 Windows에서는 이미지 속 글자도 추출할 수 있습니다.
 - 이어붙여 복사: 자료를 모으는 동안 여러 번 복사한 텍스트를 하나의 스니펫으로 임시 병합할 수 있습니다.
 - 텍스트, 이미지 또는 파일을 우클릭해 공유하세요. 같은 로컬 네트워크에서는 iPaste를 설치하지 않아도 QR 코드나 링크로 열 수 있습니다. 창을 닫아도 공유 시작 후 5분 동안 링크가 유지됩니다. 더 일찍 중지하려면 ‘공유 종료’를 선택하세요.
 - 내장 인증기는 오프라인에서 6자리 코드를 생성합니다. 계정을 선택하고 Enter를 누르면 해당 코드를 붙여넣을 수 있습니다.
-- 설정 가능한 환경설정: 보존 기간, 패널 레이아웃, 기본 열기 동작, 전역 단축키, 언어, OCR 모드를 설정할 수 있습니다.
+- 설정 가능한 환경설정: 보존 기간, 패널 레이아웃, 기본 열기 동작, 전역 단축키, 언어, Windows용 OCR 모드를 설정할 수 있습니다.
 - 선택적 셀프 호스팅 동기화: 저장 카테고리와 저장된 텍스트 계열 콘텐츠만 동기화하며, 원본 클립보드 기록은 로컬에 유지됩니다.
 - 서명된 업데이트: GitHub Releases 또는 Cloudflare R2로 배포되는 릴리스를 위한 내장 Tauri updater를 지원합니다.
 
@@ -59,15 +59,16 @@ iPaste는 시스템 트레이에 상주하며 클립보드 기록을 로컬에 �
 | Windows | x64 | 시스템 WebView2 Runtime을 사용합니다. 없다면 먼저 설치하세요. |
 | macOS | Apple Silicon | 자동 붙여넣기에는 손쉬운 사용 권한이 필요합니다. |
 | macOS | Intel | 자동 붙여넣기에는 손쉬운 사용 권한이 필요합니다. |
+| Linux | x86_64 | `.deb` / AppImage |
 
-Linux는 아직 공식 대상이 아닙니다. Tauri는 크로스 플랫폼이지만, 이 저장소는 현재 macOS와 Windows 검증에 집중하고 있습니다.
+X11에서는 전역 단축키로 패널을 열고 Enter를 눌러 이전 앱에 붙여넣을 수 있습니다. Wayland에서는 트레이나 앱 목록에서 iPaste를 열고 항목을 선택한 다음 대상 앱에서 직접 붙여넣으세요. 백그라운드 클립보드 기록은 컴포지터의 지원 여부에 따라 달라집니다.
 
 ## 시작하기
 
 1. iPaste를 실행합니다. 트레이에 상주하며 클립보드 감시를 시작합니다.
 2. 평소처럼 텍스트, 링크, 색상, 이미지를 복사합니다.
-3. <kbd>Command</kbd> + <kbd>Shift</kbd> + <kbd>V</kbd> 또는 <kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>V</kbd>를 눌러 패널을 엽니다.
-4. 검색하고 항목을 선택한 뒤 Enter를 눌러 활성 앱에 다시 붙여넣습니다.
+3. macOS에서는 <kbd>⌘⇧V</kbd>, Windows와 X11에서는 <kbd>Ctrl+Shift+V</kbd>로 패널을 엽니다. Wayland에서는 앱 목록이나 트레이에서 iPaste를 엽니다.
+4. 항목을 검색하고 선택한 뒤 Enter를 누릅니다. Wayland에서는 대상 앱에서 직접 붙여넣습니다.
 5. 장기적으로 재사용할 콘텐츠는 카테고리에 저장하고 워크플로에 맞게 정리합니다.
 
 macOS의 자동 붙여넣기에는 손쉬운 사용 권한이 필요합니다. Windows의 이미지 OCR은 Settings에서 PP-OCRv6 Tiny 또는 Small 모델을 다운로드해야 합니다.
@@ -93,7 +94,7 @@ iPaste는 기본적으로 로컬 우선입니다.
 | --- | --- | --- |
 | macOS | 지원 | OCR은 시스템 Vision framework를 사용하며, 자동 붙여넣기에는 손쉬운 사용 권한이 필요합니다. |
 | Windows | 지원 | OCR은 내장 ONNX Runtime과 다운로드 가능한 PP-OCRv6 모델을 사용합니다. |
-| Linux | 미지원 | 현재 공식 릴리스나 전체 검증은 없습니다. |
+| Linux | X11 및 Wayland | 이미지 OCR은 macOS와 Windows에서만 사용할 수 있습니다. |
 
 ## 기술 스택
 
@@ -113,6 +114,13 @@ iPaste는 기본적으로 로컬 우선입니다.
 - 사용 중인 운영체제에 필요한 Tauri 2 플랫폼 의존성.
 
 macOS 개발에는 Xcode Command Line Tools가 필요합니다. Windows 개발에는 Microsoft C++ Build Tools가 필요하며, WebView2 Runtime이 없다면 함께 설치하세요.
+
+Ubuntu 22.04 / Debian 12
+
+```bash
+sudo apt install build-essential pkg-config libwebkit2gtk-4.1-dev libayatana-appindicator3-dev \
+  librsvg2-dev libssl-dev libxdo-dev libxkbcommon-dev libxkbcommon-x11-dev patchelf xdg-utils file
+```
 
 ### 의존성 설치
 
@@ -167,7 +175,7 @@ Rust 백엔드는 시스템 클립보드를 감시하고, 지원되는 콘텐츠
 
 ### 스니펫 붙여넣기
 
-iPaste에서 붙여넣을 때 앱은 선택한 스니펫을 시스템 클립보드에 다시 쓰고, 이어서 플랫폼 붙여넣기 단축키를 실행합니다. macOS에서 직접 붙여넣기에는 손쉬운 사용 권한이 필요합니다.
+iPaste는 선택한 항목을 시스템 클립보드에 복사합니다. Windows, macOS, X11에서는 이어서 붙여넣기 단축키를 보냅니다. Wayland에서는 대상 앱에서 직접 붙여넣으세요. macOS에서 자동으로 붙여넣으려면 손쉬운 사용 권한이 필요합니다.
 
 ### 저장된 카테고리
 

@@ -5,7 +5,7 @@
 [English](README.md) · [简体中文](README.zh-CN.md) · [繁體中文](README.zh-TW.md) · [日本語](README.ja.md) · [한국어](README.ko.md) · [Español](README.es.md) · [Français](README.fr.md) · [Deutsch](README.de.md) · [Português (Brasil)](README.pt-BR.md) · [Italiano](README.it.md) · [Русский](README.ru.md) · **Polski** · [Türkçe](README.tr.md) · [Nederlands](README.nl.md) · [Bahasa Indonesia](README.id.md) · [Tiếng Việt](README.vi.md) · [ไทย](README.th.md)
 
 [![GitHub Releases](https://img.shields.io/github/v/release/iPaste-app/iPaste?label=release)](https://github.com/iPaste-app/iPaste/releases/latest)
-[![Platforma](https://img.shields.io/badge/platform-macOS%20%7C%20Windows-blue)](#obsługiwane-platformy)
+[![Platforma](https://img.shields.io/badge/platform-macOS%20%7C%20Windows%20%7C%20Linux-blue)](#obsługiwane-platformy)
 [![Tauri 2](https://img.shields.io/badge/built%20with-Tauri%202-24c8db)](https://tauri.app/)
 [![Licencja](https://img.shields.io/badge/license-Apache--2.0-green)](LICENSE)
 
@@ -42,7 +42,7 @@ iPaste rozpoznaje tekst, linki, kolory, HTML, obrazy i pliki.
 - **Kopiowanie z dopisywaniem** — Po włączeniu tej funkcji fragmenty tekstu skopiowane w ustalonym czasie trafiają do jednego wpisu.
 - **Udostępnianie w sieci lokalnej** — Kliknij prawym przyciskiem myszy tekst, obraz lub plik, aby go udostępnić. Każdy w tej samej sieci lokalnej może zeskanować kod QR lub otworzyć link bez iPaste. Link jest ważny przez pięć minut, nawet po zamknięciu okna. Aby przerwać wcześniej, wybierz „Zakończ udostępnianie”.
 - **Uwierzytelniacz** — Dodaj konto przy użyciu klucza tajnego lub kodu QR i generuj sześciocyfrowe kody offline. Wybierz konto, a następnie naciśnij Enter lub kliknij dwukrotnie, aby wkleić jego kod.
-- **OCR obrazów** — W podglądzie możesz powiększać i obracać obrazy. Po rozpoznaniu tekstu zaznacz wybrane słowa bezpośrednio na obrazie i skopiuj je.
+- **OCR obrazów (macOS / Windows)** — W podglądzie możesz powiększać i obracać obrazy. Po rozpoznaniu tekstu zaznacz wybrane słowa bezpośrednio na obrazie i skopiuj je.
 
 ## Pobieranie
 
@@ -56,15 +56,17 @@ Przed instalacją aktualizacji aplikacja sprawdza jej podpis.
 | --- | --- | --- |
 | Windows | x64 | Obsługiwana |
 | macOS | Apple Silicon, Intel | Obsługiwana |
-| Linux | — | Brak oficjalnego wsparcia |
+| Linux | x86_64 | X11 i Wayland · `.deb` / AppImage |
+
+W sesji X11 globalny skrót otwiera panel, a Enter wkleja element do poprzedniej aplikacji. W sesji Wayland otwórz iPaste z zasobnika lub menu aplikacji, wybierz element i wklej go w aplikacji docelowej. Przechwytywanie schowka w tle zależy od kompozytora. Rozpoznawanie tekstu na obrazach jest dostępne w macOS i Windows.
 
 W systemie Windows zainstaluj WebView2 Runtime, jeśli go brakuje. W macOS przyznaj uprawnienia w sekcji Dostępność, aby wklejać do innych aplikacji.
 
 ## Pierwsze kroki
 
 1. Gdy iPaste działa w tle, kopiuj jak zwykle. Aby aplikacja włączała się po zalogowaniu, włącz „Uruchamiaj przy logowaniu” w ustawieniach.
-2. Naciśnij <kbd>⌘⇧V</kbd> / <kbd>Ctrl+Shift+V</kbd>. Aby znaleźć wpis, naciśnij <kbd>⌘F</kbd> / <kbd>Ctrl+F</kbd> i wpisz szukaną frazę.
-3. Wybierz wpis klawiszami strzałek lub myszą. Naciśnij Enter albo kliknij wpis dwukrotnie, aby wkleić go do używanej aplikacji.
+2. Otwórz panel skrótem <kbd>⌘⇧V</kbd> / <kbd>Ctrl+Shift+V</kbd>. W sesji Wayland otwórz iPaste z menu aplikacji lub zasobnika. Aby wyszukać wpis, naciśnij <kbd>⌘F</kbd> / <kbd>Ctrl+F</kbd>.
+3. Wybierz wpis i naciśnij Enter lub kliknij go dwukrotnie. W sesji Wayland wklej go następnie w aplikacji docelowej.
 
 W ustawieniach otwórz **Ogólne → Język**, aby wybrać jeden z 17 języków interfejsu.
 
@@ -85,6 +87,13 @@ Tauri 2 i Rust obsługują zasobnik systemowy, globalne skróty klawiszowe i sch
 ### Wymagania
 
 Potrzebne są Node.js w wersji co najmniej 22, npm w wersji co najmniej 10 i stabilna wersja Rust. W macOS zainstaluj Xcode Command Line Tools. W Windows zainstaluj Microsoft C++ Build Tools i WebView2 Runtime.
+
+Ubuntu 22.04 / Debian 12
+
+```bash
+sudo apt install build-essential pkg-config libwebkit2gtk-4.1-dev libayatana-appindicator3-dev \
+  librsvg2-dev libssl-dev libxdo-dev libxkbcommon-dev libxkbcommon-x11-dev patchelf xdg-utils file
+```
 
 ### Instalacja zależności
 

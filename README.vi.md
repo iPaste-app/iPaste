@@ -5,7 +5,7 @@
 [English](README.md) · [简体中文](README.zh-CN.md) · [繁體中文](README.zh-TW.md) · [日本語](README.ja.md) · [한국어](README.ko.md) · [Español](README.es.md) · [Français](README.fr.md) · [Deutsch](README.de.md) · [Português (Brasil)](README.pt-BR.md) · [Italiano](README.it.md) · [Русский](README.ru.md) · [Polski](README.pl.md) · [Türkçe](README.tr.md) · [Nederlands](README.nl.md) · [Bahasa Indonesia](README.id.md) · **Tiếng Việt** · [ไทย](README.th.md)
 
 [![GitHub Releases](https://img.shields.io/github/v/release/iPaste-app/iPaste?label=release)](https://github.com/iPaste-app/iPaste/releases/latest)
-[![Nền tảng](https://img.shields.io/badge/platform-macOS%20%7C%20Windows-blue)](#nền-tảng-được-hỗ-trợ)
+[![Nền tảng](https://img.shields.io/badge/platform-macOS%20%7C%20Windows%20%7C%20Linux-blue)](#nền-tảng-được-hỗ-trợ)
 [![Tauri 2](https://img.shields.io/badge/built%20with-Tauri%202-24c8db)](https://tauri.app/)
 [![Giấy phép](https://img.shields.io/badge/license-Apache--2.0-green)](LICENSE)
 
@@ -42,7 +42,7 @@ iPaste nhận diện văn bản, liên kết, màu, HTML, hình ảnh và tệp.
 - **Sao chép nối tiếp** — Khi bật tính năng này, các đoạn văn bản được sao chép trong khoảng thời gian đã đặt sẽ gộp thành một mục.
 - **Chia sẻ qua mạng cục bộ** — Nhấp chuột phải vào văn bản, hình ảnh hoặc tệp để chia sẻ. Người dùng cùng mạng cục bộ có thể quét mã QR hoặc mở liên kết mà không cần iPaste. Liên kết có hiệu lực năm phút kể cả khi bạn đóng cửa sổ. Chọn Dừng chia sẻ để kết thúc sớm hơn.
 - **Trình xác thực** — Thêm tài khoản bằng khóa bí mật hoặc mã QR, rồi tạo mã sáu chữ số ngoại tuyến. Chọn tài khoản và nhấn Enter hoặc nhấp đúp để dán mã.
-- **OCR hình ảnh** — Bạn có thể phóng to hoặc xoay ảnh trong trình xem. Sau khi nhận dạng, hãy chọn và sao chép chữ trực tiếp trên ảnh.
+- **OCR hình ảnh (macOS / Windows)** — Bạn có thể phóng to hoặc xoay ảnh trong trình xem. Sau khi nhận dạng, hãy chọn và sao chép chữ trực tiếp trên ảnh.
 
 ## Tải xuống
 
@@ -56,15 +56,17 @@ iPaste nhận diện văn bản, liên kết, màu, HTML, hình ảnh và tệp.
 | --- | --- | --- |
 | Windows | x64 | Được hỗ trợ |
 | macOS | Apple Silicon, Intel | Được hỗ trợ |
-| Linux | — | Chưa được hỗ trợ |
+| Linux | x86_64 | X11 và Wayland · `.deb` / AppImage |
+
+Trên X11, phím tắt toàn cục mở bảng và phím Enter dán mục đã chọn vào ứng dụng trước đó. Trên Wayland, mở iPaste từ khay hệ thống hoặc trình khởi chạy ứng dụng, chọn một mục rồi dán trong ứng dụng đích. Việc ghi lại bộ nhớ tạm trong nền phụ thuộc vào trình tổng hợp cửa sổ. Tính năng nhận dạng chữ trong ảnh có trên macOS và Windows.
 
 Trên Windows, cài WebView2 Runtime nếu chưa có. Trên macOS, cấp quyền Trợ năng để dán vào ứng dụng khác.
 
 ## Bắt đầu
 
 1. Khi iPaste chạy trong nền, hãy sao chép như bình thường. Để iPaste tự mở khi đăng nhập, bật Chạy khi đăng nhập trong phần cài đặt.
-2. Nhấn <kbd>⌘⇧V</kbd> / <kbd>Ctrl+Shift+V</kbd>. Để tìm một mục, nhấn <kbd>⌘F</kbd> / <kbd>Ctrl+F</kbd> và nhập từ khóa.
-3. Chọn một mục bằng các phím mũi tên hoặc chuột. Nhấn Enter hoặc nhấp đúp để dán mục vào ứng dụng bạn đang dùng.
+2. Mở bảng bằng <kbd>⌘⇧V</kbd> / <kbd>Ctrl+Shift+V</kbd>. Trên Wayland, mở iPaste từ trình đơn ứng dụng hoặc khay hệ thống. Nhấn <kbd>⌘F</kbd> / <kbd>Ctrl+F</kbd> để tìm kiếm.
+3. Chọn một mục rồi nhấn Enter hoặc nhấp đúp. Trên Wayland, sau đó dán mục vào ứng dụng đích.
 
 Trong phần cài đặt, mở **Chung → Ngôn ngữ** để chọn một trong 17 ngôn ngữ giao diện.
 
@@ -85,6 +87,13 @@ iPaste dùng Tauri 2 và Rust để tích hợp khay hệ thống, phím tắt t
 ### Yêu cầu
 
 Cần Node.js từ phiên bản 22, npm từ phiên bản 10 và bản Rust ổn định. Trên macOS, cài Xcode Command Line Tools. Trên Windows, cài Microsoft C++ Build Tools và WebView2 Runtime.
+
+Ubuntu 22.04 / Debian 12
+
+```bash
+sudo apt install build-essential pkg-config libwebkit2gtk-4.1-dev libayatana-appindicator3-dev \
+  librsvg2-dev libssl-dev libxdo-dev libxkbcommon-dev libxkbcommon-x11-dev patchelf xdg-utils file
+```
 
 ### Cài đặt các gói phụ thuộc
 

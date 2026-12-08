@@ -6,18 +6,20 @@ use super::{
     AppSettings, AppState, Store,
 };
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum ShortcutTarget {
     Panel,
     AppCenter,
+    Document,
 }
 
 impl ShortcutTarget {
-    const ALL: [Self; 2] = [Self::Panel, Self::AppCenter];
+    const ALL: [Self; 3] = [Self::Panel, Self::AppCenter, Self::Document];
 
     fn configured(self, settings: &AppSettings) -> &str {
         match self {
             Self::Panel => &settings.shortcut,
+            Self::Document => &settings.document_shortcut,
             Self::AppCenter => &settings.app_center_shortcut,
         }
     }
@@ -25,23 +27,30 @@ impl ShortcutTarget {
     fn save(self, store: &Store, shortcut: String) -> Result<AppSettings, String> {
         match self {
             Self::Panel => store.update_shortcut(shortcut),
+            Self::Document => store.update_shortcut_settings(&[("document_shortcut", &shortcut)]),
             Self::AppCenter => store.update_app_center_shortcut(shortcut),
         }
     }
 
     fn clear(self, store: &Store, settings: &AppSettings) -> Result<AppSettings, String> {
         let (panel, app_center) = match self {
+            Self::Document => return store.update_shortcut_settings(&[("document_shortcut", "")]),
             Self::Panel => ("", settings.app_center_shortcut.as_str()),
             Self::AppCenter => (settings.shortcut.as_str(), ""),
         };
         // Freeze the other effective binding as well: legacy defaults can depend
         // on the value being cleared. Save both values in the same transaction.
-        store.update_shortcut_settings(&[("shortcut", panel), ("app_center_shortcut", app_center)])
+        store.update_shortcut_settings(&[
+            ("shortcut", panel),
+            ("app_center_shortcut", app_center),
+            ("document_shortcut", &settings.document_shortcut),
+        ])
     }
 
     fn set_active(self, state: &AppState, shortcut: &str) -> Result<(), String> {
         let active = match self {
             Self::Panel => &state.active_shortcut,
+            Self::Document => &state.active_document_shortcut,
             Self::AppCenter => &state.active_app_center_shortcut,
         };
         *active.lock().map_err(|error| error.to_string())? = shortcut.to_string();
@@ -138,6 +147,9 @@ pub(super) fn open_shortcut_settings(app: &tauri::AppHandle) {
 }
 
 pub(super) fn initialize(app: &tauri::AppHandle) -> bool {
+    if super::is_wayland_session() {
+        return false;
+    }
     let state = app.state::<AppState>();
     match restore(app, &state) {
         Ok(needs_settings) => needs_settings,
@@ -164,7 +176,9 @@ pub(super) fn set_enabled(
     } else {
         let settings = state.store.settings()?;
         unregister(app, &settings.shortcut)?;
-        if let Err(error) = unregister(app, &settings.app_center_shortcut) {
+        if let Err(error) = unregister(app, &settings.app_center_shortcut)
+            .and_then(|_| unregister(app, &settings.document_shortcut))
+        {
             if restore(app, state)? {
                 open_shortcut_settings(app);
             }
@@ -198,12 +212,17 @@ pub(super) fn update(
     }
     let previous_settings = state.store.settings()?;
     let previous = target.configured(&previous_settings);
-    match target {
-        ShortcutTarget::Panel => {
-            ensure_shortcuts_differ(&shortcut, &previous_settings.app_center_shortcut)?
-        }
-        ShortcutTarget::AppCenter => {
-            ensure_shortcuts_differ(&previous_settings.shortcut, &shortcut)?
+    for other in ShortcutTarget::ALL {
+        if target != other {
+            ensure_shortcuts_differ(&shortcut, other.configured(&previous_settings)).map_err(
+                |error| {
+                    if target == ShortcutTarget::Document || other == ShortcutTarget::Document {
+                        "速记快捷键不能与其他快捷键相同。".to_string()
+                    } else {
+                        error
+                    }
+                },
+            )?;
         }
     }
     let same_binding = previous == shortcut

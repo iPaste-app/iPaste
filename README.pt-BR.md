@@ -5,7 +5,7 @@
 [English](README.md) · [简体中文](README.zh-CN.md) · [繁體中文](README.zh-TW.md) · [日本語](README.ja.md) · [한국어](README.ko.md) · [Español](README.es.md) · [Français](README.fr.md) · [Deutsch](README.de.md) · **Português (Brasil)** · [Italiano](README.it.md) · [Русский](README.ru.md) · [Polski](README.pl.md) · [Türkçe](README.tr.md) · [Nederlands](README.nl.md) · [Bahasa Indonesia](README.id.md) · [Tiếng Việt](README.vi.md) · [ไทย](README.th.md)
 
 [![GitHub Releases](https://img.shields.io/github/v/release/iPaste-app/iPaste?label=release)](https://github.com/iPaste-app/iPaste/releases/latest)
-[![Plataforma](https://img.shields.io/badge/platform-macOS%20%7C%20Windows-blue)](#plataformas-compatíveis)
+[![Plataforma](https://img.shields.io/badge/platform-macOS%20%7C%20Windows%20%7C%20Linux-blue)](#plataformas-compatíveis)
 [![Tauri 2](https://img.shields.io/badge/built%20with-Tauri%202-24c8db)](https://tauri.app/)
 [![Licença](https://img.shields.io/badge/license-Apache--2.0-green)](LICENSE)
 
@@ -42,7 +42,7 @@ O iPaste reconhece textos, links, cores, HTML, imagens e arquivos.
 - **Cópia cumulativa** — Quando esta opção está ativa, os textos copiados no intervalo definido são reunidos em um só item.
 - **Compartilhe na rede local** — Clique com o botão direito em um texto, imagem ou arquivo para compartilhá-lo. Quem estiver na mesma rede pode ler o código QR ou abrir o link sem instalar o iPaste. O link vale por cinco minutos, mesmo se você fechar a janela. Use Encerrar compartilhamento para interromper antes.
 - **Autenticador** — Adicione contas com uma chave secreta ou um código QR e gere códigos de seis dígitos offline. Selecione uma conta e pressione Enter ou dê um clique duplo para colar o código.
-- **OCR de imagens** — Amplie ou gire imagens no visualizador. Depois de reconhecer o texto, selecione e copie as palavras diretamente na imagem.
+- **OCR de imagens (macOS / Windows)** — Amplie ou gire imagens no visualizador. Depois de reconhecer o texto, selecione e copie as palavras diretamente na imagem.
 
 ## Download
 
@@ -56,15 +56,17 @@ O atualizador verifica a assinatura de cada versão antes de instalá-la.
 | --- | --- | --- |
 | Windows | x64 | Compatível |
 | macOS | Apple Silicon, Intel | Compatível |
-| Linux | — | Sem suporte oficial |
+| Linux | x86_64 | X11 e Wayland · `.deb` / AppImage |
+
+No X11, o atalho global abre o painel e Enter cola o item no aplicativo anterior. No Wayland, abra o iPaste pela bandeja ou pelo menu de aplicativos, selecione um item e cole-o no aplicativo de destino. A captura em segundo plano depende do compositor. O OCR de imagens está disponível no macOS e no Windows.
 
 No Windows, instale o WebView2 Runtime se ainda não estiver instalado. No macOS, conceda a permissão de Acessibilidade para colar em outros apps.
 
 ## Primeiros passos
 
 1. Com o iPaste em segundo plano, copie como de costume. Para abrir o app ao entrar no sistema, ative a opção Iniciar ao entrar nas configurações.
-2. Pressione <kbd>⌘⇧V</kbd> / <kbd>Ctrl+Shift+V</kbd>. Para achar um item, pressione <kbd>⌘F</kbd> / <kbd>Ctrl+F</kbd> e digite um termo.
-3. Use as setas ou o mouse para selecionar um item. Pressione Enter ou dê um clique duplo para colá-lo no app que você estava usando.
+2. Abra o painel com <kbd>⌘⇧V</kbd> / <kbd>Ctrl+Shift+V</kbd>. No Wayland, abra o iPaste pelo menu de aplicativos ou pela bandeja. Use <kbd>⌘F</kbd> / <kbd>Ctrl+F</kbd> para buscar.
+3. Selecione um item e pressione Enter ou dê um clique duplo. No Wayland, cole-o no aplicativo de destino.
 
 Nas configurações, abra **Geral → Idioma** para escolher um dos 17 idiomas da interface.
 
@@ -85,6 +87,13 @@ O iPaste usa Tauri 2 e Rust para integrar a bandeja do sistema, os atalhos globa
 ### Requisitos
 
 Instale Node.js 22 ou superior, npm 10 ou superior e a versão estável do Rust. No macOS, instale as Xcode Command Line Tools. No Windows, instale o Microsoft C++ Build Tools e o WebView2 Runtime.
+
+Ubuntu 22.04 / Debian 12
+
+```bash
+sudo apt install build-essential pkg-config libwebkit2gtk-4.1-dev libayatana-appindicator3-dev \
+  librsvg2-dev libssl-dev libxdo-dev libxkbcommon-dev libxkbcommon-x11-dev patchelf xdg-utils file
+```
 
 ### Instalar dependências
 

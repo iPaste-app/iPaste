@@ -11,6 +11,7 @@ import {
   Plus,
   QrCode,
   RefreshCw,
+  Search,
   ShieldCheck,
   SlidersHorizontal,
   Trash2,
@@ -23,6 +24,7 @@ import { useElementWidth } from "../composables/useElementWidth";
 import { clipColumnCount, selectionDelta } from "../lib/panelLayout";
 import { filterMfaAccounts } from "../lib/mfaList";
 import { ipasteApi } from "../lib/ipasteApi";
+import { desktopPlatform } from "../lib/platform";
 import {
   generateTotp,
   isValidMfaSecret,
@@ -37,7 +39,6 @@ import { decodeQrFromClip, decodeQrFromFile } from "../lib/qr";
 import { useIpasteStore } from "../stores/ipasteStore";
 import type { ClipItem, MfaAccount, MfaAccountInput, MfaAlgorithm } from "../types";
 
-const props = withDefaults(defineProps<{ search?: string }>(), { search: "" });
 const emit = defineEmits<{
   back: [];
 }>();
@@ -71,6 +72,7 @@ type AccountContextMenu = {
 };
 
 const store = useIpasteStore();
+const { isWayland } = desktopPlatform();
 const accounts = ref<MfaAccount[]>([]);
 const isLoading = ref(false);
 const isSaving = ref(false);
@@ -98,13 +100,16 @@ const listWidth = useElementWidth(accountListElement);
 const columnCount = computed(() => clipColumnCount(listWidth.value));
 const selectedAccountId = ref<string | null>(null);
 const codeActionPending = ref(false);
-const visibleAccounts = computed(() => filterMfaAccounts(accounts.value, props.search));
+const accountFilter = ref<string | null>(null);
+const filterInput = ref<HTMLInputElement>();
+const filterButton = ref<HTMLButtonElement>();
+const visibleAccounts = computed(() => filterMfaAccounts(accounts.value, accountFilter.value ?? ""));
 watch(visibleAccounts, (items) => {
   if (!items.some((account) => account.id === selectedAccountId.value)) {
     selectedAccountId.value = items[0]?.id ?? null;
   }
 });
-watch(() => props.search, dismissAccountContextMenu);
+watch(accountFilter, dismissAccountContextMenu);
 let accountContextMenuReturnFocus: HTMLElement | null = null;
 let codeTimer: number | null = null;
 let codeRefreshId = 0;
@@ -240,6 +245,17 @@ function dismissAccountContextMenu() {
   closeAccountContextMenu();
 }
 
+function focusAccountFilter() {
+  if (formOpen.value || !accounts.value.length) return;
+  accountFilter.value ??= "";
+  void nextTick(() => filterInput.value?.focus());
+}
+
+function closeAccountFilter() {
+  accountFilter.value = null;
+  void nextTick(() => filterButton.value?.focus());
+}
+
 function handleDocumentKeydown(event: KeyboardEvent) {
   if (event.isComposing || event.keyCode === 229) return;
   if (!formOpen.value && !accountContextMenu.value) handleListKeydown(event);
@@ -300,10 +316,12 @@ function handleNativePanelKey(key: string): boolean {
   if (key === "Escape") {
     if (accountContextMenu.value) closeAccountContextMenu({ restoreFocus: true });
     else if (formOpen.value) cancelForm();
+    else if (accountFilter.value !== null) closeAccountFilter();
     else return false;
     return true;
   }
   if (formOpen.value || accountContextMenu.value) return true;
+  if (filterInput.value && document.activeElement === filterInput.value) return true;
   const delta = selectionDelta(key, columnCount.value);
   if (delta !== null) {
     moveSelection(delta);
@@ -317,7 +335,7 @@ function handleNativePanelKey(key: string): boolean {
   return false;
 }
 
-defineExpose({ handleNativePanelKey });
+defineExpose({ handleNativePanelKey, focusAccountFilter });
 
 function handleAccountMenuKeydown(event: KeyboardEvent) {
   if (!accountContextMenuElement.value) return;
@@ -691,7 +709,29 @@ function emptyDraft(): MfaDraft {
       >
         <ChevronLeft class="size-4" />
       </button>
-      <h2 class="mfa-app-title">{{ t("apps.mfa.name") }}</h2>
+      <h2 v-if="formOpen || accountFilter === null" class="mfa-app-title">{{ t("apps.mfa.name") }}</h2>
+      <input
+        v-else
+        ref="filterInput"
+        v-model="accountFilter"
+        type="search"
+        class="mfa-account-filter"
+        :placeholder="t('apps.mfa.searchAccounts')"
+        :aria-label="t('apps.mfa.searchAccounts')"
+        @keydown.esc.stop.prevent="closeAccountFilter"
+      />
+      <button
+        v-if="!formOpen && accounts.length"
+        ref="filterButton"
+        type="button"
+        class="mfa-icon-button"
+        :aria-label="accountFilter === null ? t('apps.mfa.searchAccounts') : t('common.close')"
+        :data-tooltip="accountFilter === null ? t('apps.mfa.searchAccounts') : t('common.close')"
+        :aria-expanded="accountFilter !== null"
+        @click="accountFilter === null ? focusAccountFilter() : closeAccountFilter()"
+      >
+        <component :is="accountFilter === null ? Search : X" class="size-4" aria-hidden="true" />
+      </button>
       <button v-if="!formOpen" type="button" class="mfa-primary-button" @click="startCreate">
         <Plus class="size-4" />
         <span>{{ t("apps.mfa.add") }}</span>
@@ -902,8 +942,8 @@ function emptyDraft(): MfaDraft {
     <footer v-if="!formOpen" class="mfa-list-footer">
       <div v-if="visibleAccounts.length" class="mfa-list-shortcuts">
         <span><kbd>↑ ↓ ← →</kbd> {{ t('apps.mfa.selectAccount') }}</span>
-        <span><kbd>Enter</kbd> {{ t('common.paste') }}</span>
-        <span>{{ t('apps.mfa.doubleClickPaste') }}</span>
+        <span><kbd>Enter</kbd> {{ t(isWayland ? 'common.copy' : 'common.paste') }}</span>
+        <span v-if="!isWayland">{{ t('apps.mfa.doubleClickPaste') }}</span>
       </div>
       <span class="mfa-account-count">{{ accountCountLabel }}</span>
     </footer>
@@ -920,7 +960,7 @@ function emptyDraft(): MfaDraft {
       @contextmenu.prevent.stop
       @mouseleave="pendingDeleteId = null"
     >
-      <button type="button" class="context-menu-item context-menu-item-strong" role="menuitem" @click="pasteAccountFromContext">
+      <button v-if="!isWayland" type="button" class="context-menu-item context-menu-item-strong" role="menuitem" @click="pasteAccountFromContext">
         <CornerDownLeft class="size-4" />
         <span>{{ t("common.paste") }}</span>
       </button>

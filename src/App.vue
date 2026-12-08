@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import { computed, nextTick, onMounted, onUnmounted, ref, watch } from "vue";
-import { AlertCircle, CheckCircle2, ChevronRight, ClipboardCopy, CornerDownLeft, FolderInput, Inbox, Pencil, Plus, Share2, TextCursorInput, Trash2, X } from "lucide-vue-next";
+import { computed, nextTick, onMounted, onUnmounted, ref, shallowRef, watch } from "vue";
+import { AlertCircle, CheckCircle2, ChevronLeft, ChevronRight, ClipboardCopy, CornerDownLeft, FolderInput, Inbox, Pencil, Plus, Share2, TextCursorInput, Trash2, X } from "lucide-vue-next";
 import AppCenterView from "./components/AppCenterView.vue";
 import CategoryRail from "./components/CategoryRail.vue";
 import ClipCard from "./components/ClipCard.vue";
@@ -22,13 +22,15 @@ import {
   setFileReferencePreviewSurfaceVisible,
   useFileReferencePreview,
 } from "./composables/useFileReferencePreview";
-import { cleanLanguage, setLanguage, t } from "./i18n";
+import { cleanLanguage, currentLanguage, setLanguage, t } from "./i18n";
 import { clipImageSrc } from "./lib/clipMedia";
 import { clipFileName, fileIconSrc } from "./lib/clipFile";
 import { categoryDisplayName, clipMetricText, formatTime, typeLabel } from "./lib/format";
 import { ipasteApi } from "./lib/ipasteApi";
-import { clipColumnCount, selectionDelta, submenuPlacement } from "./lib/panelLayout";
+import { desktopPlatform } from "./lib/platform";
+import { clipColumnCount, CONTEXT_MENU_PADDING, placeContextMenu, selectionDelta, type SubmenuPlacement } from "./lib/panelLayout";
 import { openGitHubRepository } from "./lib/starPrompt";
+import { dismissTooltipWithin } from "./lib/tooltips";
 import { useIpasteStore } from "./stores/ipasteStore";
 import type { Category, ClipViewItem } from "./types";
 
@@ -44,7 +46,7 @@ const isSettingsWindow = windowSearchParams.get("window") === "settings";
 const isClipViewerWindow = windowSearchParams.get("window") === "clip-viewer";
 const isStarPromptPreview = import.meta.env.DEV && windowSearchParams.get("preview") === "star-prompt";
 const starPromptPreviewLanguage = windowSearchParams.get("preview-language");
-const isMacOs = /mac/i.test(navigator.platform) || /Mac OS/i.test(navigator.userAgent);
+const { isMacOs, isWayland } = desktopPlatform();
 const topBar = ref<InstanceType<typeof TopBar> | null>(null);
 const quickSearch = ref<InstanceType<typeof QuickSearchPanel> | null>(null);
 const isSearchOpen = ref(false);
@@ -52,14 +54,18 @@ const isPreservingCurrentApp = ref(false);
 const showStarPrompt = ref(false);
 const isStarPromptBusy = ref(false);
 const showStarThanks = ref(false);
-const contextMenu = ref<{ item: ClipViewItem; index: number; x: number; y: number } | null>(null);
+type MoveSubmenuView =
+  | { placement: "left" | "right"; top: number }
+  | { placement: "page" };
+const contextMenu = shallowRef<{ item: ClipViewItem; index: number; x: number; y: number } | null>(null);
+const contextMenuPosition = ref<{ x: number; y: number; submenu: SubmenuPlacement } | null>(null);
 const contextMenuElement = ref<HTMLElement | null>(null);
-const moveSubmenuBranchElement = ref<HTMLElement | null>(null);
+const moveSubmenuTriggerElement = ref<HTMLButtonElement | null>(null);
 const moveSubmenuElement = ref<HTMLElement | null>(null);
-const showMoveSubmenu = ref(false);
-const submenuAlignLeft = ref(false);
-const submenuInline = ref(false);
-const submenuOffsetTop = ref(0);
+const contextMenuWidth = useElementWidth(contextMenuElement);
+const moveSubmenuWidth = useElementWidth(moveSubmenuElement);
+const moveSubmenuView = ref<MoveSubmenuView | null>(null);
+const isMoveSubmenuPage = computed(() => moveSubmenuView.value?.placement === "page");
 const editingCategoryId = ref<string | null>(null);
 const categoryRailElement = ref<InstanceType<typeof CategoryRail> | null>(null);
 const clipListElement = ref<HTMLElement | null>(null);
@@ -69,9 +75,12 @@ const isQuickPreviewPinned = ref(false);
 const isQuickPreviewKeyDown = ref(false);
 const isQuickPreviewActive = ref(false);
 const quickPreviewSelectedText = ref("");
+const quickPreviewApplyLabel = computed(() => {
+  if (isWayland) return t("viewer.copySelection");
+  return t(quickPreviewItem.value?.clipType === "file" ? "file.pasteFile" : "common.paste");
+});
 const isAppCenterOpen = ref(false);
 const appCenterElement = ref<InstanceType<typeof AppCenterView> | null>(null);
-const appCenterSearch = ref("");
 const pendingDeleteContextKey = ref<string | null>(null);
 const editingClipKey = ref<string | null>(null);
 const editingClipName = ref("");
@@ -186,9 +195,18 @@ const quickPreviewSize = computed(() => {
   return clipMetricText(item.clipType, item.text, item.previewText, quickPreviewFile.size.value);
 });
 const quickPreviewColorValue = computed(() => quickPreviewContent.value.trim());
+const isContextDeletePending = computed(() => {
+  const item = contextMenu.value?.item;
+  return item ? pendingDeleteContextKey.value === contextItemKey(item) : false;
+});
+const contextDeleteLabels = computed(() => {
+  return contextMenu.value?.item.collection === "history"
+    ? { action: t("common.delete"), confirm: t("common.confirmDelete") }
+    : { action: t("context.removeFromCategory"), confirm: t("context.confirmRemove") };
+});
 
 function openSearch() {
-  if (shareItem.value || updater.updateDialogOpen.value) return;
+  if (isAppCenterOpen.value || shareItem.value || updater.updateDialogOpen.value) return;
   if (isSearchOpen.value) {
     quickSearch.value?.focusInput(true);
     return;
@@ -201,7 +219,6 @@ function openSearch() {
 function closeSearch(restoreFocus = true) {
   if (!isSearchOpen.value) return;
   isSearchOpen.value = false;
-  appCenterSearch.value = "";
   if (restoreFocus) topBar.value?.focusSearchTrigger();
 }
 
@@ -318,6 +335,22 @@ onUnmounted(() => {
 
 watch([isAppCenterOpen, () => store.selectedCategoryId], () => closeSearch(false));
 watch(updater.updateDialogOpen, (open) => { if (open) closeSearch(false); });
+watch([currentLanguage, contextMenuWidth, moveSubmenuWidth], async () => {
+  const context = contextMenu.value;
+  if (!context || !contextMenuPosition.value) return;
+  positionContextMenu();
+  await nextTick();
+  if (contextMenu.value !== context || !moveSubmenuView.value || isMoveSubmenuPage.value) return;
+
+  const view = measureMoveSubmenu();
+  if (view && view.placement !== "page") {
+    moveSubmenuView.value = view;
+  } else if (moveSubmenuElement.value?.contains(document.activeElement)) {
+    await returnToContextMenu();
+  } else {
+    closeMoveSubmenu();
+  }
+}, { flush: "post" });
 
 watch(
   () => [store.selectedIndex, store.selectedCategoryId],
@@ -512,27 +545,35 @@ function itemCategoryTags(item: ClipViewItem) {
   return category ? [category] : [];
 }
 
-function openClipContextMenu(payload: { item: ClipViewItem; index: number; x: number; y: number }) {
+async function openClipContextMenu(payload: { item: ClipViewItem; index: number; x: number; y: number }) {
   closeMoveSubmenu();
   store.setSelectedIndex(payload.index);
   pendingDeleteContextKey.value = null;
+  contextMenuPosition.value = null;
   contextMenu.value = payload;
-  void nextTick(positionContextMenu);
+  await nextTick();
+  if (contextMenu.value !== payload) return;
+  positionContextMenu();
+  await nextTick();
+  if (contextMenu.value === payload) contextMenuElement.value?.focus({ preventScroll: true });
 }
 
 function positionContextMenu() {
-  if (!contextMenu.value || !contextMenuElement.value) return;
+  const pointer = contextMenu.value;
+  const menu = contextMenuElement.value;
+  const submenu = moveSubmenuElement.value;
+  if (!pointer || !menu || !submenu) return;
 
-  const rect = contextMenuElement.value.getBoundingClientRect();
-  const padding = 8;
-  const maxX = Math.max(padding, window.innerWidth - rect.width - padding);
-  const maxY = Math.max(padding, window.innerHeight - rect.height - padding);
-  contextMenu.value = {
-    ...contextMenu.value,
-    x: clamp(contextMenu.value.x, padding, maxX),
-    y: clamp(contextMenu.value.y, padding, maxY),
+  const isPage = isMoveSubmenuPage.value;
+  const anchor = isPage ? contextMenuPosition.value ?? pointer : pointer;
+  const { width, height } = menu.getBoundingClientRect();
+  const submenuWidth = isPage ? null : submenu.getBoundingClientRect().width;
+  const padding = CONTEXT_MENU_PADDING;
+  const maxY = Math.max(padding, window.innerHeight - height - padding);
+  contextMenuPosition.value = {
+    ...placeContextMenu(anchor.x, width, submenuWidth, window.innerWidth),
+    y: clamp(anchor.y, padding, maxY),
   };
-  positionMoveSubmenu();
 }
 
 async function pasteContextItem() {
@@ -928,12 +969,6 @@ function originalClipId(item: ClipViewItem) {
   return item.collection === "history" ? item.id : item.clipSnapshotId;
 }
 
-function contextDeleteLabel(item: ClipViewItem) {
-  const isPending = pendingDeleteContextKey.value === contextItemKey(item);
-  if (item.collection === "history") return isPending ? t("common.confirmDelete") : t("common.delete");
-  return isPending ? t("context.confirmRemove") : t("context.removeFromCategory");
-}
-
 async function startEditingClipName(item: ClipViewItem) {
   const index = store.visibleItems.findIndex((visibleItem) => contextItemKey(visibleItem) === contextItemKey(item));
   if (index >= 0) {
@@ -1025,7 +1060,7 @@ function handleKeydown(event: KeyboardEvent) {
     if (event.key === "Escape") {
       if (document.querySelector(".mfa-context-menu, .mfa-editor-open")) return;
       event.preventDefault();
-      isAppCenterOpen.value = false;
+      if (!appCenterElement.value?.handleNativePanelKey("Escape")) isAppCenterOpen.value = false;
       return;
     }
     return;
@@ -1051,10 +1086,7 @@ function handleKeydown(event: KeyboardEvent) {
   if (event.key === "Enter" && topBar.value?.isSearchTrigger(event.target)) return;
 
   if (contextMenu.value) {
-    if (event.key === "Escape") {
-      event.preventDefault();
-      closeFloatingLayers();
-    }
+    if (handleContextMenuKey(event.key)) event.preventDefault();
     return;
   }
 
@@ -1067,17 +1099,18 @@ function handleSearchKeydown(event: KeyboardEvent) {
     && event.key.toLowerCase() === "f";
   if (isSearchShortcut && (isSearchOpen.value || !isEditableTarget(event.target))) {
     event.preventDefault();
-    if (!event.repeat) openSearch();
+    if (!event.repeat) {
+      if (isAppCenterOpen.value) appCenterElement.value?.focusAppSearch();
+      else openSearch();
+    }
     return true;
   }
   if (!isSearchOpen.value) return false;
 
-  if (event.key === "Escape") {
-    if (isAppCenterOpen.value && !quickSearch.value?.containsFocus()
-      && document.querySelector(".mfa-context-menu, .mfa-editor-open")) return true;
-  } else if (event.altKey || event.shiftKey || event.ctrlKey || event.metaKey) {
+  if (event.key !== "Escape" && (event.altKey || event.shiftKey || event.ctrlKey || event.metaKey)) {
     return true;
-  } else if (event.key === "Enter" && event.target instanceof HTMLElement && event.target.closest("button")) {
+  }
+  if (event.key === "Enter" && event.target instanceof HTMLElement && event.target.closest("button")) {
     if (event.repeat) event.preventDefault();
     return true;
   }
@@ -1114,7 +1147,7 @@ function handlePanelKey(key: string) {
     if (key === "Escape") updater.dismissUpdateDialog();
     return true;
   }
-  if (isSearchOpen.value && (!isAppCenterOpen.value || quickSearch.value?.containsFocus())) {
+  if (isSearchOpen.value) {
     quickSearch.value?.handleKey(key);
     return true;
   }
@@ -1126,19 +1159,19 @@ function handlePanelKey(key: string) {
   if (isAppCenterOpen.value) {
     if (appCenterElement.value?.handleNativePanelKey(key)) return true;
     if (key === "Escape") {
-      if (isSearchOpen.value) closeSearch();
-      else isAppCenterOpen.value = false;
+      isAppCenterOpen.value = false;
       return true;
     }
     return false;
   }
 
   if (contextMenu.value) {
-    if (key === "Escape") {
-      closeFloatingLayers();
+    const active = document.activeElement;
+    if (key === "Enter" && active instanceof HTMLButtonElement && contextMenuElement.value?.contains(active)) {
+      active.click();
       return true;
     }
-    return false;
+    return handleContextMenuKey(key);
   }
 
   const delta = selectionDelta(key, columnCount.value);
@@ -1215,6 +1248,7 @@ function blurCategoryFocus() {
 
 function closeFloatingLayers() {
   contextMenu.value = null;
+  contextMenuPosition.value = null;
   pendingDeleteContextKey.value = null;
   hoveredPreviewItemKey.value = null;
   isQuickPreviewKeyDown.value = false;
@@ -1256,32 +1290,83 @@ async function focusEditingClipName() {
   }, 40);
 }
 
-async function openMoveSubmenu() {
+function handleContextMenuKey(key: string) {
+  const active = document.activeElement;
+  const submenu = moveSubmenuElement.value;
+  const inSubmenu = isMoveSubmenuPage.value || submenu?.contains(active);
+  if (key === "Escape" || (key === "ArrowLeft" && inSubmenu)) {
+    if (inSubmenu) {
+      void returnToContextMenu();
+    } else {
+      closeFloatingLayers();
+    }
+    return true;
+  }
+  if (key === "ArrowRight" && active === moveSubmenuTriggerElement.value) {
+    void openMoveSubmenu("keyboard");
+    return true;
+  }
+  if (key !== "ArrowDown" && key !== "ArrowUp" && key !== "Home" && key !== "End") return false;
+
+  const menu = inSubmenu ? submenu : contextMenuElement.value;
+  if (!menu) return false;
+  const items = [...menu.querySelectorAll<HTMLButtonElement>('button[role="menuitem"]:not(:disabled)')]
+    .filter((item) => item.closest('[role="menu"]') === menu);
+  if (!items.length) return false;
+
+  const index = items.findIndex((item) => item === active);
+  let nextIndex = 0;
+  if (key === "ArrowDown") nextIndex = (index + 1) % items.length;
+  if (key === "ArrowUp") nextIndex = (Math.max(0, index) + items.length - 1) % items.length;
+  if (key === "End") nextIndex = items.length - 1;
+  items[nextIndex].focus();
+  if (!inSubmenu && active === moveSubmenuTriggerElement.value) closeMoveSubmenu();
+  return true;
+}
+
+async function openMoveSubmenu(source: "hover" | "click" | "keyboard") {
   clearMoveSubmenuCloseTimer();
-  if (showMoveSubmenu.value) return;
-  submenuInline.value = false;
-  showMoveSubmenu.value = true;
-  await nextTick();
-  positionMoveSubmenu();
-  await nextTick();
-  positionContextMenu();
+  if (isMoveSubmenuPage.value) return;
+
+  const view = measureMoveSubmenu();
+  if (!view || (view.placement === "page" && source === "hover")) return;
+
+  moveSubmenuView.value = view;
+  if (view.placement === "page" || source === "keyboard") {
+    await nextTick();
+    if (moveSubmenuView.value?.placement !== view.placement) return;
+    if (view.placement === "page") positionContextMenu();
+    moveSubmenuElement.value?.querySelector<HTMLButtonElement>('button[role="menuitem"]')
+      ?.focus({ preventScroll: view.placement === "page" });
+  }
+}
+
+async function returnToContextMenu() {
+  const context = contextMenu.value;
+  const wasPage = isMoveSubmenuPage.value;
+  closeMoveSubmenu();
+  if (wasPage) {
+    await nextTick();
+    if (contextMenu.value !== context) return;
+    positionContextMenu();
+  }
+  moveSubmenuTriggerElement.value?.focus({ preventScroll: true });
 }
 
 function scheduleCloseMoveSubmenu() {
   clearMoveSubmenuCloseTimer();
-  // Inline expansion can move the parent menu away from the pointer near an edge.
-  // Keep it open until selection or dismissal, like an accordion.
-  if (submenuInline.value) return;
+  if (!moveSubmenuView.value || isMoveSubmenuPage.value || moveSubmenuElement.value?.contains(document.activeElement)) return;
   moveSubmenuCloseTimer = window.setTimeout(() => {
-    showMoveSubmenu.value = false;
-    moveSubmenuCloseTimer = null;
+    closeMoveSubmenu();
   }, 120);
 }
 
 function closeMoveSubmenu() {
   clearMoveSubmenuCloseTimer();
-  showMoveSubmenu.value = false;
-  submenuOffsetTop.value = 0;
+  const submenu = moveSubmenuElement.value;
+  dismissTooltipWithin(submenu);
+  if (submenu) submenu.scrollTop = 0;
+  moveSubmenuView.value = null;
 }
 
 function clearMoveSubmenuCloseTimer() {
@@ -1338,19 +1423,21 @@ function clearClipListResetFrame() {
   clipListResetFrame = null;
 }
 
-function positionMoveSubmenu() {
-  if (!moveSubmenuBranchElement.value || !moveSubmenuElement.value) return;
-  if (submenuInline.value) return;
+function measureMoveSubmenu(): MoveSubmenuView | null {
+  const position = contextMenuPosition.value;
+  const menu = contextMenuElement.value;
+  const trigger = moveSubmenuTriggerElement.value;
+  const submenu = moveSubmenuElement.value;
+  if (!position || !menu || !trigger || !submenu) return null;
 
-  const branchRect = moveSubmenuBranchElement.value.getBoundingClientRect();
-  const submenuRect = moveSubmenuElement.value.getBoundingClientRect();
-  const padding = 8;
+  const placement = position.submenu;
+  if (placement === "page") return { placement };
+  const menuRect = menu.getBoundingClientRect();
+  const submenuRect = submenu.getBoundingClientRect();
+  const padding = CONTEXT_MENU_PADDING;
   const maxY = Math.max(padding, window.innerHeight - submenuRect.height - padding);
-
-  const placement = submenuPlacement(branchRect, submenuRect.width, window.innerWidth);
-  submenuInline.value = placement.inline;
-  submenuAlignLeft.value = placement.alignLeft;
-  submenuOffsetTop.value = clamp(branchRect.top, padding, maxY) - branchRect.top;
+  const top = clamp(trigger.getBoundingClientRect().top, padding, maxY);
+  return { placement, top: top - menuRect.top - menu.clientTop };
 }
 
 function clamp(value: number, min: number, max: number) {
@@ -1470,10 +1557,8 @@ function scrollSelectedClipIntoView() {
         :class="{ 'main-content-side': isSideLayout && !isAppCenterOpen, 'main-content-single-column': isSingleColumn }"
       >
         <QuickSearchPanel
-          v-if="isSearchOpen"
+          v-if="isSearchOpen && !isAppCenterOpen"
           ref="quickSearch"
-          v-model:app-filter="appCenterSearch"
-          :app-center="isAppCenterOpen"
           @dismiss="closeSearch()"
           @reveal="finishSearchReveal"
         />
@@ -1499,7 +1584,7 @@ function scrollSelectedClipIntoView() {
           @reorder="reorderCategories"
         />
 
-        <AppCenterView v-if="isAppCenterOpen" ref="appCenterElement" :search="appCenterSearch" @clear-search="closeSearch(false)" />
+        <AppCenterView v-if="isAppCenterOpen" ref="appCenterElement" />
 
         <section v-else class="clip-area" :inert="isSearchOpen">
           <div v-if="store.error" class="mx-4 mt-4 flex items-center gap-2 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
@@ -1589,17 +1674,18 @@ function scrollSelectedClipIntoView() {
               <span>{{ formatTime(quickPreviewTime) }}</span>
               <span v-if="quickPreviewSize">{{ quickPreviewSize }}</span>
               <button
+                v-if="!isWayland || quickPreviewItem.clipType !== 'file'"
                 type="button"
                 class="quick-preview-action-button"
                 :disabled="quickPreviewItem.clipType !== 'file' && !quickPreviewSelectedText.trim()"
                 tabindex="-1"
-                :aria-label="t(quickPreviewItem.clipType === 'file' ? 'file.pasteFile' : 'common.paste')"
-                :data-tooltip="t(quickPreviewItem.clipType === 'file' ? 'file.pasteFile' : 'common.paste')"
+                :aria-label="quickPreviewApplyLabel"
+                :data-tooltip="quickPreviewApplyLabel"
                 @pointerdown.stop
                 @click.stop="pasteQuickPreviewSelection"
               >
                 <CornerDownLeft class="size-3.5" />
-                <span>{{ t(quickPreviewItem.clipType === 'file' ? 'file.pasteFile' : 'common.paste') }}</span>
+                <span>{{ quickPreviewApplyLabel }}</span>
               </button>
               <button
                 type="button"
@@ -1667,72 +1753,120 @@ function scrollSelectedClipIntoView() {
     <div
       v-if="contextMenu"
       ref="contextMenuElement"
-      class="clip-context-menu"
-      :class="{ 'clip-context-menu-inline': submenuInline && showMoveSubmenu }"
-      :style="{ left: `${contextMenu.x}px`, top: `${contextMenu.y}px` }"
-      role="menu"
+      class="clip-context-menu clipboard-context-menu"
+      :class="{ invisible: !contextMenuPosition, 'clip-context-menu-page': isMoveSubmenuPage }"
+      :style="{ left: `${contextMenuPosition?.x ?? 0}px`, top: `${contextMenuPosition?.y ?? 0}px` }"
+      :role="isMoveSubmenuPage ? undefined : 'menu'"
+      tabindex="-1"
       @click.stop
       @contextmenu.prevent.stop
       @mouseleave="pendingDeleteContextKey = null"
     >
-      <button type="button" class="context-menu-item context-menu-item-strong" tabindex="-1" role="menuitem" @click="pasteContextItem">
-        <CornerDownLeft class="size-4" />
-        <span>{{ t(contextMenu.item.clipType === 'file' ? "file.pasteFile" : "common.paste") }}</span>
-      </button>
-      <button type="button" class="context-menu-item" tabindex="-1" role="menuitem" @click="copyContextItem">
-        <ClipboardCopy class="size-4" />
-        <span>{{ t("common.copy") }}</span>
-      </button>
-      <button type="button" class="context-menu-item" tabindex="-1" role="menuitem" @click="shareContextItem">
-        <Share2 class="size-4" />
-        <span>{{ t("share.title") }}</span>
-      </button>
-      <button v-if="contextMenu.item.clipType === 'file'" type="button" class="context-menu-item" tabindex="-1" role="menuitem" @click="copyContextFilePath">
-        <TextCursorInput class="size-4" />
-        <span>{{ t("file.copyPath") }}</span>
-      </button>
-      <button v-if="contextMenu.item.clipType === 'file'" type="button" class="context-menu-item" tabindex="-1" role="menuitem" @click="pasteContextFilePath">
-        <CornerDownLeft class="size-4" />
-        <span>{{ t("file.pastePath") }}</span>
-      </button>
-      <div class="context-menu-separator" />
-      <button
-        type="button"
-        class="context-menu-item"
-        tabindex="-1"
-        role="menuitem"
-        :disabled="store.isUpdatingPin || store.isReorderingCategoryItems"
-        @click="toggleContextItemPinned"
-      >
-        <ContentPinIcon :filled="contextMenu.item.isPinned" class="size-4" />
-        <span>{{ t(contextMenu.item.isPinned ? "context.unpin" : "context.pin") }}</span>
-      </button>
-      <button type="button" class="context-menu-item" tabindex="-1" role="menuitem" @click="renameContextItem">
-        <Pencil class="size-4" />
-        <span>{{ t("common.rename") }}</span>
-      </button>
-      <div
-        ref="moveSubmenuBranchElement"
-        class="context-menu-branch"
-        :class="{ 'context-menu-branch-left': submenuAlignLeft }"
-        @mouseenter="openMoveSubmenu"
-        @mouseleave="scheduleCloseMoveSubmenu"
-      >
-        <button type="button" class="context-menu-item" tabindex="-1" role="menuitem" aria-haspopup="menu" :aria-expanded="showMoveSubmenu" @click.stop="openMoveSubmenu">
-          <FolderInput class="size-4" />
-          <span>{{ t("context.moveTo") }}</span>
-          <ChevronRight class="ml-auto size-4 text-slate-400" :class="{ 'rotate-90': submenuInline && showMoveSubmenu }" />
+      <template v-if="!isMoveSubmenuPage">
+        <button v-if="!isWayland" type="button" class="context-menu-item context-menu-item-strong" tabindex="-1" role="menuitem" @click="pasteContextItem">
+          <CornerDownLeft class="size-4" />
+          <span>{{ t(contextMenu.item.clipType === 'file' ? "file.pasteFile" : "common.paste") }}</span>
+        </button>
+        <button type="button" class="context-menu-item" tabindex="-1" role="menuitem" @click="copyContextItem">
+          <ClipboardCopy class="size-4" />
+          <span>{{ t("common.copy") }}</span>
+        </button>
+        <button type="button" class="context-menu-item" tabindex="-1" role="menuitem" @click="shareContextItem">
+          <Share2 class="size-4" />
+          <span>{{ t("share.title") }}</span>
+        </button>
+        <button v-if="contextMenu.item.clipType === 'file'" type="button" class="context-menu-item" tabindex="-1" role="menuitem" @click="copyContextFilePath">
+          <TextCursorInput class="size-4" />
+          <span>{{ t("file.copyPath") }}</span>
+        </button>
+        <button v-if="!isWayland && contextMenu.item.clipType === 'file'" type="button" class="context-menu-item" tabindex="-1" role="menuitem" @click="pasteContextFilePath">
+          <CornerDownLeft class="size-4" />
+          <span>{{ t("file.pastePath") }}</span>
+        </button>
+        <div class="context-menu-separator" />
+        <button
+          type="button"
+          class="context-menu-item"
+          tabindex="-1"
+          role="menuitem"
+          :disabled="store.isUpdatingPin || store.isReorderingCategoryItems"
+          @click="toggleContextItemPinned"
+        >
+          <ContentPinIcon :filled="contextMenu.item.isPinned" class="size-4" />
+          <span>{{ t(contextMenu.item.isPinned ? "context.unpin" : "context.pin") }}</span>
+        </button>
+        <button type="button" class="context-menu-item" tabindex="-1" role="menuitem" @click="renameContextItem">
+          <Pencil class="size-4" />
+          <span>{{ t("common.rename") }}</span>
         </button>
         <div
-          v-if="showMoveSubmenu"
-          ref="moveSubmenuElement"
-          class="clip-context-submenu"
-          role="menu"
-          :class="{ 'clip-context-submenu-left': submenuAlignLeft, 'clip-context-submenu-inline': submenuInline }"
-          :style="submenuInline ? undefined : { top: `${submenuOffsetTop}px` }"
-          @mouseenter="openMoveSubmenu"
+          class="context-menu-branch"
+          :class="{
+            'context-menu-branch-open': moveSubmenuView,
+            'context-menu-branch-left': moveSubmenuView?.placement === 'left',
+          }"
+          role="none"
+          @mouseenter="openMoveSubmenu('hover')"
           @mouseleave="scheduleCloseMoveSubmenu"
         >
+          <button
+            ref="moveSubmenuTriggerElement"
+            type="button"
+            class="context-menu-item"
+            tabindex="-1"
+            role="menuitem"
+            aria-haspopup="menu"
+            :aria-expanded="moveSubmenuView !== null"
+            @click.stop="openMoveSubmenu($event.detail === 0 ? 'keyboard' : 'click')"
+          >
+            <FolderInput class="size-4" />
+            <span>{{ t("context.moveTo") }}</span>
+            <ChevronRight class="ml-auto size-4 text-slate-400" />
+          </button>
+        </div>
+        <div class="context-menu-separator" />
+        <button
+          type="button"
+          class="context-menu-item context-menu-item-danger"
+          :class="{ 'context-menu-item-confirm': isContextDeletePending }"
+          tabindex="-1"
+          role="menuitem"
+          @click="deleteContextItem"
+          @blur="pendingDeleteContextKey = null"
+          @mouseleave="pendingDeleteContextKey = null"
+        >
+          <Trash2 class="size-4" />
+          <span class="context-menu-delete-label">
+            <span class="font-normal" :class="{ invisible: isContextDeletePending }">{{ contextDeleteLabels.action }}</span>
+            <span class="font-[650]" :class="{ invisible: !isContextDeletePending }">{{ contextDeleteLabels.confirm }}</span>
+          </span>
+        </button>
+      </template>
+
+      <div
+        ref="moveSubmenuElement"
+        :class="[
+          isMoveSubmenuPage ? 'clip-context-submenu-page' : 'clip-context-submenu',
+          {
+            'clip-context-submenu-left': moveSubmenuView?.placement === 'left',
+            'clip-context-submenu-hidden': !moveSubmenuView,
+          },
+        ]"
+        :style="moveSubmenuView && moveSubmenuView.placement !== 'page' ? { top: `${moveSubmenuView.top}px` } : undefined"
+        role="menu"
+        :aria-label="t('context.moveTo')"
+        :aria-hidden="!moveSubmenuView ? true : undefined"
+        @mouseenter="clearMoveSubmenuCloseTimer"
+        @mouseleave="scheduleCloseMoveSubmenu"
+      >
+        <template v-if="isMoveSubmenuPage">
+          <button type="button" class="context-menu-item shrink-0" tabindex="-1" role="menuitem" @click="returnToContextMenu">
+            <ChevronLeft class="size-4" />
+            <span>{{ t("common.back") }}</span>
+          </button>
+          <div class="context-menu-separator shrink-0" role="separator" />
+        </template>
+        <div class="clip-context-category-list" role="none">
           <button
             v-for="category in store.categories"
             :key="category.id"
@@ -1740,31 +1874,19 @@ function scrollSelectedClipIntoView() {
             class="context-menu-item"
             tabindex="-1"
             role="menuitem"
+            data-tooltip-overflow=".context-menu-category-name"
             @click="addContextItemToCategory(category.id)"
           >
-            <span class="size-2 rounded-full" :style="{ backgroundColor: category.color }" />
-            <span class="min-w-0 flex-1 truncate">{{ categoryDisplayName(category.name) }}</span>
+            <span class="size-2 shrink-0 rounded-full" :style="{ backgroundColor: category.color }" />
+            <span class="context-menu-category-name min-w-0 truncate">{{ categoryDisplayName(category.name) }}</span>
           </button>
-          <div v-if="store.categories.length" class="context-menu-separator" />
+          <div v-if="store.categories.length" class="context-menu-separator" role="separator" />
           <button type="button" class="context-menu-item" tabindex="-1" role="menuitem" @click="createCategoryForContextItem">
             <Plus class="size-4" />
             <span>{{ t("context.createCategory") }}</span>
           </button>
         </div>
       </div>
-      <div class="context-menu-separator" />
-      <button
-        type="button"
-        class="context-menu-item context-menu-item-danger"
-        :class="{ 'context-menu-item-confirm': pendingDeleteContextKey === contextItemKey(contextMenu.item) }"
-        tabindex="-1"
-        role="menuitem"
-        @click="deleteContextItem"
-        @mouseleave="pendingDeleteContextKey = null"
-      >
-        <Trash2 class="size-4" />
-        <span>{{ contextDeleteLabel(contextMenu.item) }}</span>
-      </button>
     </div>
   </main>
 </template>

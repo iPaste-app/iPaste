@@ -68,11 +68,11 @@ const flush = async () => {
   await nextTick();
 };
 
-function panelFixture(appCenter = false, seed = () => {}) {
+function panelFixture(seed = () => {}) {
   const {store, requests, pinia} = storeFixture();
   seed(store);
   const root = node("root");
-  const state = reactive({open: true, filter: "", dismissals: 0, reveals: 0});
+  const state = reactive({open: true, dismissals: 0, reveals: 0});
   const timers = new Map();
   const {setTimeout: originalSet, clearTimeout: originalClear} = window;
   let timerId = 0;
@@ -81,9 +81,6 @@ function panelFixture(appCenter = false, seed = () => {}) {
   let panel;
   const app = renderer.createApp({render: () => state.open ? h(QuickSearchPanel, {
     ref: value => { panel = value; },
-    appCenter,
-    appFilter: state.filter,
-    "onUpdate:appFilter": value => { state.filter = value; },
     onDismiss: () => { state.dismissals++; state.open = false; },
     onReveal: () => { state.reveals++; state.open = false; },
   }) : null});
@@ -173,6 +170,14 @@ test("the search trigger stays outside the right action group, with update immed
     trigger.props.onClick({stopPropagation() {}});
     await nextTick();
     assert.equal(trigger.props["aria-expanded"], false);
+    props.appCenterOpen = true;
+    await nextTick();
+    const searchButtons = () => all(header, el => el.props["aria-label"] === "shortcut.search");
+    assert.equal(searchButtons().length, 0);
+    assert.ok(actionLabels().includes("appCenter.toggle"));
+    props.appCenterOpen = false;
+    await nextTick();
+    assert.equal(searchButtons().length, 1);
   } finally {app.unmount();}
 });
 
@@ -205,7 +210,7 @@ test("Chinese composition only publishes the committed search", async () => {
 });
 
 test("category results use their own keyboard selection and reveal the original item", async () => {
-  const f = panelFixture(false, store => {
+  const f = panelFixture(store => {
     store.selectedCategoryId = "saved";
     store.categoryItems = ["unmatched", "topic A", "topic B"].map((value, sortOrder) => ({
       ...clip(String(sortOrder), value), categoryId: "saved", clipSnapshotId: String(sortOrder),
@@ -237,7 +242,7 @@ test("category results use their own keyboard selection and reveal the original 
 test("history queries discard stale results and reveal matches beyond the loaded prefix", async () => {
   const recent = clip("000", "recent only");
   const match = {...clip("100", "target match"), lastCapturedAt: "2026-01-01T00:00:00Z"};
-  const f = panelFixture(false, store => { store.clips = [recent]; });
+  const f = panelFixture(store => { store.clips = [recent]; });
   try {
     f.type("old");
     f.runDebounce();
@@ -272,7 +277,7 @@ test("history queries discard stale results and reveal matches beyond the loaded
 });
 
 test("dismissing during a history reveal prevents a late reply from changing the list", async () => {
-  const f = panelFixture(false, store => { store.clips = [clip("existing")]; });
+  const f = panelFixture(store => { store.clips = [clip("existing")]; });
   try {
     f.type("hidden");
     f.runDebounce();
@@ -291,7 +296,7 @@ test("dismissing during a history reveal prevents a late reply from changing the
 });
 
 test("scrolling the search results fetches another matching page, not another browse page", async () => {
-  const f = panelFixture(false, store => { store.clips = [clip("existing")]; });
+  const f = panelFixture(store => { store.clips = [clip("existing")]; });
   try {
     f.type("match");
     f.runDebounce();
@@ -323,21 +328,6 @@ test("a vanished result leaves the panel open and explains why it cannot be loca
     await flush();
     assert.equal(f.state.open, true);
     assert.equal(f.status(), "quickSearch.revealError");
-  } finally {f.unmount();}
-});
-
-test("App Center retains its own filter without starting a clip search", async () => {
-  const f = panelFixture(true);
-  try {
-    f.type("mfa");
-    await nextTick();
-    f.runDebounce();
-    assert.equal(f.state.filter, "mfa");
-    assert.equal(f.requests.length, 0);
-    assert.equal(f.options().length, 0);
-    assert.equal(f.panel.handleKey("Enter"), false);
-    assert.equal(f.panel.handleKey("Escape"), true);
-    assert.equal(f.state.dismissals, 1);
   } finally {f.unmount();}
 });
 

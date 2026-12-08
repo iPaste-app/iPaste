@@ -5,7 +5,7 @@
 [English](README.md) · [简体中文](README.zh-CN.md) · [繁體中文](README.zh-TW.md) · [日本語](README.ja.md) · [한국어](README.ko.md) · [Español](README.es.md) · [Français](README.fr.md) · [Deutsch](README.de.md) · [Português (Brasil)](README.pt-BR.md) · [Italiano](README.it.md) · [Русский](README.ru.md) · [Polski](README.pl.md) · [Türkçe](README.tr.md) · [Nederlands](README.nl.md) · **Bahasa Indonesia** · [Tiếng Việt](README.vi.md) · [ไทย](README.th.md)
 
 [![GitHub Releases](https://img.shields.io/github/v/release/iPaste-app/iPaste?label=release)](https://github.com/iPaste-app/iPaste/releases/latest)
-[![Platform](https://img.shields.io/badge/platform-macOS%20%7C%20Windows-blue)](#platform-yang-didukung)
+[![Platform](https://img.shields.io/badge/platform-macOS%20%7C%20Windows%20%7C%20Linux-blue)](#platform-yang-didukung)
 [![Tauri 2](https://img.shields.io/badge/built%20with-Tauri%202-24c8db)](https://tauri.app/)
 [![Lisensi](https://img.shields.io/badge/license-Apache--2.0-green)](LICENSE)
 
@@ -42,7 +42,7 @@ iPaste mengenali teks, tautan, warna, HTML, gambar, dan berkas.
 - **Salin gabung** — Saat aktif, cuplikan teks yang disalin dalam selang waktu yang ditentukan digabungkan menjadi satu item.
 - **Berbagi lewat jaringan lokal** — Klik kanan teks, gambar, atau berkas untuk membagikannya. Pengguna di jaringan lokal yang sama dapat memindai kode QR atau membuka tautan tanpa iPaste. Tautan berlaku lima menit meskipun jendela ditutup. Pilih Akhiri berbagi untuk berhenti lebih awal.
 - **Autentikator** — Tambahkan akun dengan kunci rahasia atau kode QR dan buat kode enam digit secara luring. Pilih akun, lalu tekan Enter atau klik dua kali untuk menempelkan kodenya.
-- **OCR gambar** — Anda dapat memperbesar atau memutar gambar di penampil. Setelah teks dikenali, pilih dan salin kata langsung dari gambar.
+- **OCR gambar (macOS / Windows)** — Anda dapat memperbesar atau memutar gambar di penampil. Setelah teks dikenali, pilih dan salin kata langsung dari gambar.
 
 ## Unduhan
 
@@ -56,15 +56,17 @@ Aplikasi memverifikasi tanda tangan pembaruan sebelum memasangnya.
 | --- | --- | --- |
 | Windows | x64 | Didukung |
 | macOS | Apple Silicon, Intel | Didukung |
-| Linux | — | Belum didukung |
+| Linux | x86_64 | X11 dan Wayland · `.deb` / AppImage |
+
+Di X11, pintasan global membuka panel dan Enter menempelkan item ke aplikasi sebelumnya. Di Wayland, buka iPaste dari baki sistem atau menu aplikasi, pilih item, lalu tempelkan di aplikasi tujuan. Perekaman papan klip di latar belakang bergantung pada dukungan kompositor. OCR gambar tersedia di macOS dan Windows.
 
 Di Windows, pasang WebView2 Runtime jika belum terpasang. Di macOS, berikan izin Aksesibilitas agar dapat menempel ke aplikasi lain.
 
 ## Memulai
 
 1. Biarkan iPaste berjalan di latar belakang, lalu salin seperti biasa. Agar aplikasi terbuka saat Anda masuk, aktifkan opsi Jalankan saat masuk di pengaturan.
-2. Tekan <kbd>⌘⇧V</kbd> / <kbd>Ctrl+Shift+V</kbd>. Untuk mencari item, tekan <kbd>⌘F</kbd> / <kbd>Ctrl+F</kbd> dan ketik kata kunci.
-3. Gunakan tombol panah atau tetikus untuk memilih item. Tekan Enter atau klik dua kali untuk menempelkannya ke aplikasi yang sedang digunakan.
+2. Buka panel dengan <kbd>⌘⇧V</kbd> / <kbd>Ctrl+Shift+V</kbd>. Di Wayland, buka iPaste dari menu aplikasi atau baki sistem. Gunakan <kbd>⌘F</kbd> / <kbd>Ctrl+F</kbd> untuk mencari.
+3. Pilih item, lalu tekan Enter atau klik dua kali. Di Wayland, tempelkan item tersebut di aplikasi tujuan.
 
 Di pengaturan, buka **Umum → Bahasa** untuk memilih salah satu dari 17 bahasa antarmuka.
 
@@ -85,6 +87,13 @@ iPaste menggunakan Tauri 2 dan Rust untuk mengakses baki sistem, pintasan global
 ### Persyaratan
 
 Siapkan Node.js 22 atau lebih baru, npm 10 atau lebih baru, dan Rust versi stabil. Di macOS, pasang Xcode Command Line Tools. Di Windows, pasang Microsoft C++ Build Tools dan WebView2 Runtime.
+
+Ubuntu 22.04 / Debian 12
+
+```bash
+sudo apt install build-essential pkg-config libwebkit2gtk-4.1-dev libayatana-appindicator3-dev \
+  librsvg2-dev libssl-dev libxdo-dev libxkbcommon-dev libxkbcommon-x11-dev patchelf xdg-utils file
+```
 
 ### Memasang dependensi
 

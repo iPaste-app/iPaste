@@ -5,7 +5,7 @@
 [English](README.md) · [简体中文](README.zh-CN.md) · [繁體中文](README.zh-TW.md) · [日本語](README.ja.md) · [한국어](README.ko.md) · **Español** · [Français](README.fr.md) · [Deutsch](README.de.md) · [Português (Brasil)](README.pt-BR.md) · [Italiano](README.it.md) · [Русский](README.ru.md) · [Polski](README.pl.md) · [Türkçe](README.tr.md) · [Nederlands](README.nl.md) · [Bahasa Indonesia](README.id.md) · [Tiếng Việt](README.vi.md) · [ไทย](README.th.md)
 
 [![Release](https://img.shields.io/github/v/release/iPaste-app/iPaste?label=release)](https://github.com/iPaste-app/iPaste/releases/latest)
-[![Plataforma](https://img.shields.io/badge/platform-macOS%20%7C%20Windows-blue)](#plataformas-compatibles)
+[![Plataforma](https://img.shields.io/badge/platform-macOS%20%7C%20Windows%20%7C%20Linux-blue)](#plataformas-compatibles)
 [![Built with Tauri](https://img.shields.io/badge/built%20with-Tauri%202-24c8db)](https://tauri.app/)
 [![Licencia](https://img.shields.io/badge/license-Apache--2.0-green)](LICENSE)
 
@@ -40,11 +40,11 @@ Está pensado para personas que se mueven todo el día entre chats, navegadores,
 - Varios tipos de contenido: texto, enlaces, colores, fragmentos HTML, imágenes y entradas de archivos del portapapeles.
 - Búsqueda y flujo de teclado: optimizado para consulta rápida, selección y pegado con Enter.
 - Categorías guardadas: conserva fragmentos reutilizables para código, comandos, direcciones, plantillas de respuesta, prompts y más.
-- Visor de imágenes: previsualiza, amplía, rota, copia de nuevo al portapapeles y extrae texto con OCR.
+- El visor permite previsualizar, ampliar, girar y copiar imágenes. En macOS y Windows también permite extraer el texto.
 - Copia acumulativa: combina temporalmente varias copias de texto en un solo fragmento mientras recopilas material.
 - Haz clic derecho en un texto, una imagen o un archivo para compartirlo. En la misma red local se puede escanear el QR o abrir el enlace sin instalar iPaste. El enlace dura cinco minutos aunque cierres la ventana. Elige «Dejar de compartir» para desactivarlo antes.
 - El autenticador integrado genera códigos de seis dígitos sin conexión. Selecciona una cuenta y pulsa Intro para pegar su código.
-- Preferencias configurables: periodo de retención, diseño del panel, comportamiento de apertura predeterminado, atajo global, idioma y modo OCR.
+- Preferencias configurables: periodo de retención, diseño del panel, comportamiento de apertura predeterminado, atajo global, idioma y modo OCR (en Windows).
 - Sincronización autohospedada opcional: sincroniza solo categorías guardadas y contenido guardado de tipo texto; el historial bruto del portapapeles permanece local.
 - Actualizaciones firmadas: soporte integrado del Tauri updater para versiones distribuidas mediante GitHub Releases o Cloudflare R2.
 
@@ -59,15 +59,16 @@ Destinos de la versión actual:
 | Windows | x64 | Usa WebView2 Runtime del sistema; instálalo primero si falta. |
 | macOS | Apple Silicon | El pegado automático requiere permiso de Accesibilidad. |
 | macOS | Intel | El pegado automático requiere permiso de Accesibilidad. |
+| Linux | x86_64 | `.deb` / AppImage |
 
-Linux aún no es un destino oficial. Tauri es multiplataforma, pero este repositorio se centra actualmente en validar macOS y Windows.
+En X11, el atajo global abre el panel y la tecla Intro pega el elemento en la aplicación anterior. En Wayland, abre iPaste desde la bandeja o el menú de aplicaciones, selecciona un elemento y pégalo en la aplicación de destino. La captura en segundo plano depende del compositor.
 
 ## Primeros pasos
 
 1. Inicia iPaste. Permanece en la bandeja y empieza a escuchar el portapapeles.
 2. Copia texto, enlaces, colores o imágenes como de costumbre.
-3. Pulsa <kbd>Command</kbd> + <kbd>Shift</kbd> + <kbd>V</kbd> o <kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>V</kbd> para abrir el panel.
-4. Busca, selecciona un elemento y pulsa Enter para pegarlo de nuevo en la aplicación activa.
+3. Abre el panel con <kbd>⌘⇧V</kbd> en macOS o <kbd>Ctrl+Shift+V</kbd> en Windows y X11. En Wayland, abre iPaste desde el menú de aplicaciones o la bandeja del sistema.
+4. Busca un elemento y pulsa Intro. En Wayland, pégalo después en la aplicación de destino.
 5. Guarda el contenido reutilizable a largo plazo en categorías y organízalo alrededor de tu flujo de trabajo.
 
 El pegado automático en macOS requiere permiso de Accesibilidad. El OCR de imágenes en Windows requiere descargar un modelo PP-OCRv6 Tiny o Small desde Settings.
@@ -93,7 +94,7 @@ Si tu portapapeles suele contener contraseñas, claves, datos de clientes o cont
 | --- | --- | --- |
 | macOS | Compatible | OCR usa el framework Vision del sistema; el pegado automático requiere permiso de Accesibilidad. |
 | Windows | Compatible | OCR usa ONNX Runtime integrado y modelos PP-OCRv6 descargables. |
-| Linux | Sin soporte oficial | Por el momento no hay versión oficial ni validación completa. |
+| Linux | X11 y Wayland | El OCR de imágenes está disponible en macOS y Windows. |
 
 ## Tecnologías
 
@@ -113,6 +114,13 @@ Si tu portapapeles suele contener contraseñas, claves, datos de clientes o cont
 - Dependencias de plataforma de Tauri 2 para tu sistema operativo.
 
 El desarrollo en macOS requiere Xcode Command Line Tools. El desarrollo en Windows requiere Microsoft C++ Build Tools; instala también WebView2 Runtime si falta.
+
+Ubuntu 22.04 / Debian 12
+
+```bash
+sudo apt install build-essential pkg-config libwebkit2gtk-4.1-dev libayatana-appindicator3-dev \
+  librsvg2-dev libssl-dev libxdo-dev libxkbcommon-dev libxkbcommon-x11-dev patchelf xdg-utils file
+```
 
 ### Instalar dependencias
 
@@ -167,7 +175,7 @@ El backend de Rust escucha el portapapeles del sistema, normaliza el contenido a
 
 ### Pegar fragmentos
 
-Al pegar desde iPaste, la app escribe el fragmento seleccionado de nuevo en el portapapeles del sistema y luego dispara el atajo de pegado de la plataforma. El pegado directo en macOS requiere permiso de Accesibilidad.
+iPaste copia el fragmento seleccionado al portapapeles. En Windows, macOS y X11 también envía el atajo de pegado. En Wayland, pega el fragmento en la aplicación de destino. El pegado automático en macOS requiere permiso de Accesibilidad.
 
 ### Categorías guardadas
 

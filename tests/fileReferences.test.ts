@@ -323,6 +323,29 @@ test("an APK card shows its artwork and filename, and applies the untruncated re
   }
 });
 
+test("image viewers expose OCR on Windows and macOS and retain ordinary image controls on Linux", async () => {
+  const label = "image-viewer-platform";
+  const item = { ...historyFile(), clipType: "image", text: "/images/capture.png" };
+  state.storage.set(`file-reference:${label}`, JSON.stringify({ label, originalClipId: item.id, item }));
+  window.location.search = `?label=${label}`;
+  for (const os of ["linux", "macos", "windows"]) {
+    window.__IPASTE_DESKTOP__ = { os, wayland: false };
+    const root = new HostNode("root");
+    const app = renderer.createApp(ClipViewerWindow);
+    app.mount(root);
+    try {
+      await nextTick();
+      const controls = all(root, el => el.tag === "button").map(el => el.props["aria-label"]);
+      assert.equal(controls.includes("viewer.recognizeText"), os !== "linux", os);
+      assert.ok(controls.includes("viewer.zoomIn"), os);
+      assert.ok(controls.includes("viewer.rotateClockwise"), os);
+    } finally {
+      app.unmount();
+      delete window.__IPASTE_DESKTOP__;
+    }
+  }
+});
+
 test("the file viewer is read-only and applies the original file reference", async () => {
   const item = historyFile();
   const label = "file-reference-viewer";

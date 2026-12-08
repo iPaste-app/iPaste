@@ -2,6 +2,8 @@ import { invoke } from "@tauri-apps/api/core";
 import { t, type I18nKey } from "../i18n";
 import type { ClipViewItem } from "../types";
 
+export type ShareTarget = ClipViewItem | { documentId: string; selection?: import("@tiptap/core").JSONContent };
+
 export type LanShare = {
   id: string;
   sourceKey: string;
@@ -14,8 +16,9 @@ export type LanShare = {
 const isTauri = typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
 
 export const lanShareApi = {
-  start(item: ClipViewItem): Promise<LanShare> {
+  start(item: ShareTarget): Promise<LanShare> {
     if (!isTauri) return Promise.reject("SHARE_NATIVE_ONLY");
+    if ("documentId" in item) return invoke("start_document_share", { id:item.documentId, selection:item.selection ?? null });
     return invoke("start_lan_share", { id: item.id, collection: item.collection });
   },
   current(): Promise<LanShare | null> {
