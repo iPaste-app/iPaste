@@ -2,6 +2,7 @@ import { onScopeDispose, reactive, ref } from "vue";
 import { d } from "../documents/labels";
 import { t } from "../i18n";
 import { getShortcutErrorMessage } from "../lib/shortcutError";
+import { desktopPlatform } from "../lib/platform";
 import { shortcutDefaults, shortcutFromKeyboardEvent, shortcutsEqual, type ShortcutTarget } from "../lib/shortcuts";
 import { useIpasteStore } from "../stores/ipasteStore";
 
@@ -10,7 +11,7 @@ export function useShortcutRecorder() {
   const subscription = store.listenForSettings().catch(error => {
     console.error("[iPaste] Could not listen for shortcut changes:", error);
   });
-  const isMac = /mac/i.test(navigator.platform) || /Mac OS/i.test(navigator.userAgent);
+  const { isMacOs: isMac } = desktopPlatform();
   const bindings = {
     panel: { read: () => store.shortcut, write: (value: string) => store.updateShortcut(value) },
     appCenter: { read: () => store.appCenterShortcut, write: (value: string) => store.updateAppCenterShortcut(value) },

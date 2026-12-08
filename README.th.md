@@ -5,7 +5,7 @@
 [English](README.md) · [简体中文](README.zh-CN.md) · [繁體中文](README.zh-TW.md) · [日本語](README.ja.md) · [한국어](README.ko.md) · [Español](README.es.md) · [Français](README.fr.md) · [Deutsch](README.de.md) · [Português (Brasil)](README.pt-BR.md) · [Italiano](README.it.md) · [Русский](README.ru.md) · [Polski](README.pl.md) · [Türkçe](README.tr.md) · [Nederlands](README.nl.md) · [Bahasa Indonesia](README.id.md) · [Tiếng Việt](README.vi.md) · **ไทย**
 
 [![GitHub Releases](https://img.shields.io/github/v/release/iPaste-app/iPaste?label=release)](https://github.com/iPaste-app/iPaste/releases/latest)
-[![แพลตฟอร์ม](https://img.shields.io/badge/platform-macOS%20%7C%20Windows-blue)](#แพลตฟอร์มที่รองรับ)
+[![แพลตฟอร์ม](https://img.shields.io/badge/platform-macOS%20%7C%20Windows%20%7C%20Linux-blue)](#แพลตฟอร์มที่รองรับ)
 [![Tauri 2](https://img.shields.io/badge/built%20with-Tauri%202-24c8db)](https://tauri.app/)
 [![สัญญาอนุญาต](https://img.shields.io/badge/license-Apache--2.0-green)](LICENSE)
 
@@ -42,7 +42,7 @@ iPaste รองรับข้อความ ลิงก์ สี HTML ร�
 - **คัดลอกต่อท้าย** — เมื่อเปิดใช้งาน ข้อความหลายส่วนที่คัดลอกภายในเวลาที่กำหนดจะถูกรวมเป็นรายการเดียว
 - **แชร์ผ่านเครือข่ายท้องถิ่น** — คลิกขวาที่ข้อความ รูปภาพ หรือไฟล์เพื่อแชร์ คนที่อยู่ในเครือข่ายท้องถิ่นเดียวกันสามารถสแกนคิวอาร์โค้ดหรือเปิดลิงก์ได้โดยไม่ต้องมี iPaste ลิงก์ใช้ได้ห้านาทีแม้ปิดหน้าต่างแล้ว หากต้องการจบก่อนเวลา ให้เลือก “หยุดแชร์”
 - **แอปยืนยันตัวตน** — เพิ่มบัญชีด้วยคีย์ลับหรือคิวอาร์โค้ดแล้วสร้างรหัสหกหลักแบบออฟไลน์ เลือกบัญชี จากนั้นกด Enter หรือดับเบิลคลิกเพื่อวางรหัส
-- **OCR รูปภาพ** — ขยายหรือหมุนภาพได้ในหน้าดูภาพ เมื่อระบบอ่านข้อความแล้ว คุณสามารถเลือกและคัดลอกคำจากภาพได้โดยตรง
+- **OCR รูปภาพ (macOS / Windows)** — ขยายหรือหมุนภาพได้ในหน้าดูภาพ เมื่อระบบอ่านข้อความแล้ว คุณสามารถเลือกและคัดลอกคำจากภาพได้โดยตรง
 
 ## ดาวน์โหลด
 
@@ -56,15 +56,17 @@ iPaste รองรับข้อความ ลิงก์ สี HTML ร�
 | --- | --- | --- |
 | Windows | x64 | รองรับ |
 | macOS | Apple Silicon, Intel | รองรับ |
-| Linux | — | ยังไม่รองรับ |
+| Linux | x86_64 | X11 และ Wayland · `.deb` / AppImage |
+
+บน X11 ใช้ปุ่มลัดส่วนกลางเพื่อเปิดแผง แล้วกด Enter เพื่อวางรายการในแอปก่อนหน้า บน Wayland ให้เปิด iPaste จากถาดระบบหรือเมนูแอป เลือกรายการ แล้ววางในแอปปลายทางเอง การบันทึกคลิปบอร์ดในพื้นหลังขึ้นอยู่กับคอมโพซิเตอร์ การอ่านข้อความจากภาพใช้ได้บน macOS และ Windows
 
 บน Windows ให้ติดตั้ง WebView2 Runtime หากยังไม่มี บน macOS ให้อนุญาตการช่วยการเข้าถึงเพื่อวางเนื้อหาในแอปอื่น
 
 ## เริ่มต้นใช้งาน
 
 1. เมื่อ iPaste ทำงานอยู่เบื้องหลัง ให้คัดลอกตามปกติ หากต้องการให้แอปเริ่มทำงานตอนเข้าสู่ระบบ ให้เปิด “เปิดแอปเมื่อเข้าสู่ระบบ” ในการตั้งค่า
-2. กด <kbd>⌘⇧V</kbd> / <kbd>Ctrl+Shift+V</kbd> หากต้องการค้นหารายการ ให้กด <kbd>⌘F</kbd> / <kbd>Ctrl+F</kbd> แล้วพิมพ์คำค้น
-3. ใช้ปุ่มลูกศรหรือเมาส์เลือกรายการ กด Enter หรือดับเบิลคลิกเพื่อวางลงในแอปที่คุณกำลังใช้
+2. เปิดแผงด้วย <kbd>⌘⇧V</kbd> / <kbd>Ctrl+Shift+V</kbd> หากใช้ Wayland ให้เปิด iPaste จากเมนูแอปหรือถาดระบบ กด <kbd>⌘F</kbd> / <kbd>Ctrl+F</kbd> เพื่อค้นหา
+3. เลือกรายการแล้วกด Enter หรือดับเบิลคลิก หากใช้ Wayland ให้วางรายการในแอปปลายทางด้วยตนเอง
 
 เลือกภาษาที่ใช้แสดงผลได้ 17 ภาษาในหน้าตั้งค่าที่ **ทั่วไป → ภาษา**
 
@@ -85,6 +87,13 @@ iPaste ใช้ Tauri 2 และ Rust สำหรับไอคอนใน�
 ### สิ่งที่ต้องมี
 
 ต้องใช้ Node.js รุ่น 22 ขึ้นไป, npm รุ่น 10 ขึ้นไป และ Rust รุ่นเสถียร บน macOS ให้ติดตั้ง Xcode Command Line Tools ส่วน Windows ให้ติดตั้ง Microsoft C++ Build Tools และ WebView2 Runtime
+
+Ubuntu 22.04 / Debian 12
+
+```bash
+sudo apt install build-essential pkg-config libwebkit2gtk-4.1-dev libayatana-appindicator3-dev \
+  librsvg2-dev libssl-dev libxdo-dev libxkbcommon-dev libxkbcommon-x11-dev patchelf xdg-utils file
+```
 
 ### ติดตั้งแพ็กเกจที่จำเป็น
 

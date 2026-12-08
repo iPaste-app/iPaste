@@ -147,6 +147,9 @@ pub(super) fn open_shortcut_settings(app: &tauri::AppHandle) {
 }
 
 pub(super) fn initialize(app: &tauri::AppHandle) -> bool {
+    if super::is_wayland_session() {
+        return false;
+    }
     let state = app.state::<AppState>();
     match restore(app, &state) {
         Ok(needs_settings) => needs_settings,

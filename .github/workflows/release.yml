@@ -29,6 +29,10 @@ jobs:
             platform: macos-15-intel
             rustTargets: x86_64-apple-darwin
             args: "--target x86_64-apple-darwin"
+          - name: Linux x64
+            platform: ubuntu-22.04
+            rustTargets: x86_64-unknown-linux-gnu
+            args: ""
 
     steps:
       - name: Checkout
@@ -53,6 +57,19 @@ jobs:
 
       - name: Install frontend dependencies
         run: npm ci
+
+      - name: Install Linux build dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev \
+            librsvg2-dev libssl-dev libxdo-dev libxkbcommon-dev libxkbcommon-x11-dev patchelf xdg-utils file xclip xvfb xauth
+
+      - name: Test Linux native integrations
+        if: runner.os == 'Linux'
+        run: |
+          cargo test --manifest-path src-tauri/Cargo.toml --lib --locked
+          xvfb-run -a cargo test --manifest-path src-tauri/Cargo.toml --lib --locked linux::tests::x11_clipboard_round_trip -- --ignored --exact
 
       - name: Configure updater endpoints
         env:
@@ -98,6 +115,15 @@ jobs:
         run: |
           artifact_paths='${{ steps.tauri-build.outputs.artifactPaths }}'
           echo "$artifact_paths" | jq -e 'any(.[]; test("\\.app\\.tar\\.gz\\.sig$"))' >/dev/null
+
+      - name: Verify Linux packages and updater signatures
+        if: runner.os == 'Linux'
+        env:
+          ARTIFACT_PATHS: ${{ steps.tauri-build.outputs.artifactPaths }}
+        run: |
+          for suffix in .deb .deb.sig .AppImage .AppImage.sig; do
+            jq -e --arg suffix "$suffix" 'any(.[]; endswith($suffix))' <<< "$ARTIFACT_PATHS" >/dev/null
+          done
 
   mirror-r2:
     name: Mirror release to Cloudflare R2

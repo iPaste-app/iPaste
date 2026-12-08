@@ -144,6 +144,17 @@ fn image_capture_change_gate_only_skips_successfully_recorded_changes() {
     ));
 }
 
+#[cfg(target_os = "linux")]
+#[test]
+fn x11_ignores_a_delayed_notification_for_an_ephemeral_write() {
+    let change = Arc::new(Mutex::new(Some(12)));
+    let hash = Arc::new(Mutex::new(Some("old".to_owned())));
+    remember_current_clipboard_marker(&change, &hash, Some("otp".to_owned()));
+    assert!(!should_capture_clipboard_item(Some(13), "otp", &change, &hash));
+    remember_clipboard_marker(Some(13), &change, &hash, None);
+    assert!(should_capture_clipboard_item(Some(14), "otp", &change, &hash));
+}
+
 #[test]
 #[ignore = "manual timing comparison; does not access the system clipboard"]
 fn image_capture_timing_comparison() {

@@ -24,6 +24,7 @@ import { useElementWidth } from "../composables/useElementWidth";
 import { clipColumnCount, selectionDelta } from "../lib/panelLayout";
 import { filterMfaAccounts } from "../lib/mfaList";
 import { ipasteApi } from "../lib/ipasteApi";
+import { desktopPlatform } from "../lib/platform";
 import {
   generateTotp,
   isValidMfaSecret,
@@ -71,6 +72,7 @@ type AccountContextMenu = {
 };
 
 const store = useIpasteStore();
+const { isWayland } = desktopPlatform();
 const accounts = ref<MfaAccount[]>([]);
 const isLoading = ref(false);
 const isSaving = ref(false);
@@ -940,8 +942,8 @@ function emptyDraft(): MfaDraft {
     <footer v-if="!formOpen" class="mfa-list-footer">
       <div v-if="visibleAccounts.length" class="mfa-list-shortcuts">
         <span><kbd>↑ ↓ ← →</kbd> {{ t('apps.mfa.selectAccount') }}</span>
-        <span><kbd>Enter</kbd> {{ t('common.paste') }}</span>
-        <span>{{ t('apps.mfa.doubleClickPaste') }}</span>
+        <span><kbd>Enter</kbd> {{ t(isWayland ? 'common.copy' : 'common.paste') }}</span>
+        <span v-if="!isWayland">{{ t('apps.mfa.doubleClickPaste') }}</span>
       </div>
       <span class="mfa-account-count">{{ accountCountLabel }}</span>
     </footer>
@@ -958,7 +960,7 @@ function emptyDraft(): MfaDraft {
       @contextmenu.prevent.stop
       @mouseleave="pendingDeleteId = null"
     >
-      <button type="button" class="context-menu-item context-menu-item-strong" role="menuitem" @click="pasteAccountFromContext">
+      <button v-if="!isWayland" type="button" class="context-menu-item context-menu-item-strong" role="menuitem" @click="pasteAccountFromContext">
         <CornerDownLeft class="size-4" />
         <span>{{ t("common.paste") }}</span>
       </button>

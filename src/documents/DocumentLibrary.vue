@@ -20,6 +20,7 @@ import { d } from "./labels";
 import { currentLocale } from "../i18n";
 import DocumentDeleteItem from "./DocumentDeleteItem.vue";
 import DocumentShortcutDialog from "./DocumentShortcutDialog.vue";
+import { desktopPlatform } from "../lib/platform";
 import DocumentShare from "./DocumentShare.vue";
 import "./documents.css";
 const scope = ref("all"),
@@ -58,6 +59,7 @@ let ticket = 0,
   offClose: UnlistenFn | undefined;
 const shareKey = ref(0);
 const shortcutOpen = ref(false);
+const { isWayland } = desktopPlatform();
 let refreshOnShow = false;
 async function run(fn: () => Promise<unknown>) {
   try {
@@ -212,7 +214,7 @@ async function act(
       <nav>
         <button :class="{ active: scope === 'trash' }" @click="scope = 'trash'">
           <Trash2 />{{ d("trash") }}</button
-        ><button type="button" aria-haspopup="dialog" @click="shortcutOpen = true">
+        ><button v-if="!isWayland" type="button" aria-haspopup="dialog" @click="shortcutOpen = true">
           <NotebookPen />{{ d("shortcut") }}
         </button>
       </nav>

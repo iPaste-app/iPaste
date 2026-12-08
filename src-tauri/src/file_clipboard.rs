@@ -35,7 +35,15 @@ pub fn classify_file_list(paths: &[PathBuf]) -> Option<FileReference> {
         return None;
     };
 
-    prepare_file_reference_path(path).ok()
+    let reference = prepare_file_reference_path(path).ok();
+    #[cfg(target_os = "linux")]
+    if reference.is_none() {
+        // arboard 3.6 splits text/uri-list on LF and leaves the CR from a CRLF separator.
+        // Try the literal filename first so names that really end with CR still work.
+        let path = path.to_str()?.strip_suffix('\r')?;
+        return prepare_file_reference_path(Path::new(path)).ok();
+    }
+    reference
 }
 
 pub fn prepare_file_reference(text: &str) -> Result<FileReference, String> {
@@ -61,6 +69,11 @@ pub fn file_size(text: &str) -> Result<u64, String> {
 pub fn write_file_reference(text: &str) -> Result<FileReference, String> {
     let reference = prepare_file_reference(text)?;
     let _access = crate::clipboard_access::lock();
+    #[cfg(target_os = "linux")]
+    if crate::is_wayland_session() {
+        crate::linux::write_file(reference.path.clone())?;
+        return Ok(reference);
+    }
     let mut clipboard = Clipboard::new().map_err(|_| FILE_CLIPBOARD_WRITE.to_string())?;
     let setter = clipboard.set();
 
@@ -225,5 +238,17 @@ mod tests {
         assert!(classify_file_list(std::slice::from_ref(&first)).is_some());
         assert!(classify_file_list(&[first, second]).is_none());
         assert!(classify_file_list(std::slice::from_ref(&directory.0)).is_none());
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn accepts_uri_list_line_endings_and_preserves_literal_carriage_returns() {
+        let directory = TestDir::new();
+        let path = directory.0.join("notes with spaces.txt");
+        let with_cr = directory.0.join("notes with spaces.txt\r");
+        fs::write(&path, b"notes").unwrap();
+        assert_eq!(classify_file_list(std::slice::from_ref(&with_cr)).unwrap().path, path);
+        fs::write(&with_cr, b"other file").unwrap();
+        assert_eq!(classify_file_list(std::slice::from_ref(&with_cr)).unwrap().path, with_cr);
     }
 }

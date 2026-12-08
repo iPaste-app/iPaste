@@ -27,6 +27,7 @@ import { clipImageSrc } from "./lib/clipMedia";
 import { clipFileName, fileIconSrc } from "./lib/clipFile";
 import { categoryDisplayName, clipMetricText, formatTime, typeLabel } from "./lib/format";
 import { ipasteApi } from "./lib/ipasteApi";
+import { desktopPlatform } from "./lib/platform";
 import { clipColumnCount, CONTEXT_MENU_PADDING, placeContextMenu, selectionDelta, type SubmenuPlacement } from "./lib/panelLayout";
 import { openGitHubRepository } from "./lib/starPrompt";
 import { dismissTooltipWithin } from "./lib/tooltips";
@@ -45,7 +46,7 @@ const isSettingsWindow = windowSearchParams.get("window") === "settings";
 const isClipViewerWindow = windowSearchParams.get("window") === "clip-viewer";
 const isStarPromptPreview = import.meta.env.DEV && windowSearchParams.get("preview") === "star-prompt";
 const starPromptPreviewLanguage = windowSearchParams.get("preview-language");
-const isMacOs = /mac/i.test(navigator.platform) || /Mac OS/i.test(navigator.userAgent);
+const { isMacOs, isWayland } = desktopPlatform();
 const topBar = ref<InstanceType<typeof TopBar> | null>(null);
 const quickSearch = ref<InstanceType<typeof QuickSearchPanel> | null>(null);
 const isSearchOpen = ref(false);
@@ -74,6 +75,10 @@ const isQuickPreviewPinned = ref(false);
 const isQuickPreviewKeyDown = ref(false);
 const isQuickPreviewActive = ref(false);
 const quickPreviewSelectedText = ref("");
+const quickPreviewApplyLabel = computed(() => {
+  if (isWayland) return t("viewer.copySelection");
+  return t(quickPreviewItem.value?.clipType === "file" ? "file.pasteFile" : "common.paste");
+});
 const isAppCenterOpen = ref(false);
 const appCenterElement = ref<InstanceType<typeof AppCenterView> | null>(null);
 const pendingDeleteContextKey = ref<string | null>(null);
@@ -1669,17 +1674,18 @@ function scrollSelectedClipIntoView() {
               <span>{{ formatTime(quickPreviewTime) }}</span>
               <span v-if="quickPreviewSize">{{ quickPreviewSize }}</span>
               <button
+                v-if="!isWayland || quickPreviewItem.clipType !== 'file'"
                 type="button"
                 class="quick-preview-action-button"
                 :disabled="quickPreviewItem.clipType !== 'file' && !quickPreviewSelectedText.trim()"
                 tabindex="-1"
-                :aria-label="t(quickPreviewItem.clipType === 'file' ? 'file.pasteFile' : 'common.paste')"
-                :data-tooltip="t(quickPreviewItem.clipType === 'file' ? 'file.pasteFile' : 'common.paste')"
+                :aria-label="quickPreviewApplyLabel"
+                :data-tooltip="quickPreviewApplyLabel"
                 @pointerdown.stop
                 @click.stop="pasteQuickPreviewSelection"
               >
                 <CornerDownLeft class="size-3.5" />
-                <span>{{ t(quickPreviewItem.clipType === 'file' ? 'file.pasteFile' : 'common.paste') }}</span>
+                <span>{{ quickPreviewApplyLabel }}</span>
               </button>
               <button
                 type="button"
@@ -1757,7 +1763,7 @@ function scrollSelectedClipIntoView() {
       @mouseleave="pendingDeleteContextKey = null"
     >
       <template v-if="!isMoveSubmenuPage">
-        <button type="button" class="context-menu-item context-menu-item-strong" tabindex="-1" role="menuitem" @click="pasteContextItem">
+        <button v-if="!isWayland" type="button" class="context-menu-item context-menu-item-strong" tabindex="-1" role="menuitem" @click="pasteContextItem">
           <CornerDownLeft class="size-4" />
           <span>{{ t(contextMenu.item.clipType === 'file' ? "file.pasteFile" : "common.paste") }}</span>
         </button>
@@ -1773,7 +1779,7 @@ function scrollSelectedClipIntoView() {
           <TextCursorInput class="size-4" />
           <span>{{ t("file.copyPath") }}</span>
         </button>
-        <button v-if="contextMenu.item.clipType === 'file'" type="button" class="context-menu-item" tabindex="-1" role="menuitem" @click="pasteContextFilePath">
+        <button v-if="!isWayland && contextMenu.item.clipType === 'file'" type="button" class="context-menu-item" tabindex="-1" role="menuitem" @click="pasteContextFilePath">
           <CornerDownLeft class="size-4" />
           <span>{{ t("file.pastePath") }}</span>
         </button>

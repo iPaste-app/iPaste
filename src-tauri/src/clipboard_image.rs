@@ -147,6 +147,10 @@ pub fn write_encoded(bytes: &[u8]) -> Result<(), String> {
         let _access = crate::clipboard_access::lock();
         let lock_wait = lock_started.elapsed();
         let native_started = Instant::now();
+        #[cfg(target_os = "linux")]
+        if crate::is_wayland_session() {
+            return crate::linux::write_image(prepared.rgba);
+        }
         let (width, height) = prepared.rgba.dimensions();
         let result = arboard::Clipboard::new()
             .map_err(|error| error.to_string())

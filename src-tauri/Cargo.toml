@@ -1,7 +1,7 @@
 [package]
 name = "ipaste"
 version = "0.2.20"
-description = "A local-first tray clipboard manager for macOS and Windows."
+description = "A local-first tray clipboard manager for Linux, macOS and Windows."
 authors = ["iPaste Contributors"]
 license = "Apache-2.0"
 edition = "2021"
@@ -45,6 +45,12 @@ uuid = { version = "1", features = ["v4"] }
 tauri-plugin-updater = "2"
 tauri-plugin-process = "2"
 rfd = "0.15"
+
+[target.'cfg(target_os = "linux")'.dependencies]
+gtk = "0.18"
+tauri-plugin-single-instance = "2"
+x11 = { version = "2.21", features = ["xlib"] }
+x11rb = { version = "0.13", features = ["xfixes"] }
 
 [target.'cfg(windows)'.dependencies]
 ort = { version = "=2.0.0-rc.13", default-features = false, features = ["load-dynamic"] }

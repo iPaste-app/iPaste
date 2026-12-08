@@ -5,7 +5,7 @@
 [English](README.md) · [简体中文](README.zh-CN.md) · [繁體中文](README.zh-TW.md) · [日本語](README.ja.md) · [한국어](README.ko.md) · [Español](README.es.md) · [Français](README.fr.md) · [Deutsch](README.de.md) · [Português (Brasil)](README.pt-BR.md) · **Italiano** · [Русский](README.ru.md) · [Polski](README.pl.md) · [Türkçe](README.tr.md) · [Nederlands](README.nl.md) · [Bahasa Indonesia](README.id.md) · [Tiếng Việt](README.vi.md) · [ไทย](README.th.md)
 
 [![GitHub Releases](https://img.shields.io/github/v/release/iPaste-app/iPaste?label=release)](https://github.com/iPaste-app/iPaste/releases/latest)
-[![Piattaforma](https://img.shields.io/badge/platform-macOS%20%7C%20Windows-blue)](#piattaforme-supportate)
+[![Piattaforma](https://img.shields.io/badge/platform-macOS%20%7C%20Windows%20%7C%20Linux-blue)](#piattaforme-supportate)
 [![Tauri 2](https://img.shields.io/badge/built%20with-Tauri%202-24c8db)](https://tauri.app/)
 [![Licenza](https://img.shields.io/badge/license-Apache--2.0-green)](LICENSE)
 
@@ -42,7 +42,7 @@ iPaste riconosce testi, link, colori, HTML, immagini e file.
 - **Copia cumulativa** — Quando attivi questa opzione, i frammenti di testo copiati nell’intervallo impostato vengono riuniti in un solo elemento.
 - **Condividi in rete locale** — Fai clic con il tasto destro su un testo, un’immagine o un file per condividerlo. Chi è sulla stessa rete può scansionare il codice QR o aprire il link senza iPaste. Il link dura cinque minuti, anche se chiudi la finestra. Scegli Termina condivisione per interromperla prima.
 - **Autenticatore** — Aggiungi account con una chiave segreta o un codice QR e genera codici a sei cifre offline. Seleziona un account, poi premi Invio o fai doppio clic per incollarne il codice.
-- **OCR immagini** — Nel visualizzatore puoi ingrandire e ruotare le immagini. Dopo il riconoscimento puoi selezionare e copiare il testo direttamente dall’immagine.
+- **OCR immagini (macOS / Windows)** — Nel visualizzatore puoi ingrandire e ruotare le immagini. Dopo il riconoscimento puoi selezionare e copiare il testo direttamente dall’immagine.
 
 ## Download
 
@@ -56,15 +56,17 @@ Prima dell’installazione viene verificata la firma dell’aggiornamento.
 | --- | --- | --- |
 | Windows | x64 | Supportata |
 | macOS | Apple Silicon, Intel | Supportata |
-| Linux | — | Supporto non disponibile |
+| Linux | x86_64 | X11 e Wayland · `.deb` / AppImage |
+
+Su X11 la scorciatoia globale apre il pannello e Invio incolla nell’app precedente. Su Wayland apri iPaste dall’area di notifica o dal menu delle applicazioni, scegli un elemento e incollalo nell’app di destinazione. L’acquisizione in background dipende dal compositore. L’OCR delle immagini è disponibile su macOS e Windows.
 
 Su Windows, installa WebView2 Runtime se manca. Su macOS, concedi il permesso di Accessibilità per incollare in altre app.
 
 ## Primi passi
 
 1. Con iPaste in esecuzione in background, copia come al solito. Per avviarlo quando accedi, attiva Avvia all’accesso nelle impostazioni.
-2. Premi <kbd>⌘⇧V</kbd> / <kbd>Ctrl+Shift+V</kbd>. Per trovare un elemento, premi <kbd>⌘F</kbd> / <kbd>Ctrl+F</kbd> e digita una parola chiave.
-3. Seleziona un elemento con i tasti freccia o il mouse. Premi Invio o fai doppio clic per incollarlo nell’app che stavi usando.
+2. Apri il pannello con <kbd>⌘⇧V</kbd> / <kbd>Ctrl+Shift+V</kbd>. Su Wayland apri iPaste dal menu delle applicazioni o dall’area di notifica. Per cercare usa <kbd>⌘F</kbd> / <kbd>Ctrl+F</kbd>.
+3. Seleziona un elemento e premi Invio o fai doppio clic. Su Wayland incollalo nell’app di destinazione.
 
 Nelle impostazioni, apri **Generali → Lingua** per scegliere una delle 17 lingue dell’interfaccia.
 
@@ -85,6 +87,13 @@ iPaste usa Tauri 2 e Rust per l’area di notifica, le scorciatoie globali e gli
 ### Requisiti
 
 Servono Node.js 22 o successivo, npm 10 o successivo e Rust stabile. Su macOS installa gli Xcode Command Line Tools. Su Windows installa Microsoft C++ Build Tools e WebView2 Runtime.
+
+Ubuntu 22.04 / Debian 12
+
+```bash
+sudo apt install build-essential pkg-config libwebkit2gtk-4.1-dev libayatana-appindicator3-dev \
+  librsvg2-dev libssl-dev libxdo-dev libxkbcommon-dev libxkbcommon-x11-dev patchelf xdg-utils file
+```
 
 ### Installare le dipendenze
 

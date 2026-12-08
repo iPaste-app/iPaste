@@ -1,10 +1,11 @@
 import type { ClipType } from "../types";
 import { currentLocale, t } from "../i18n";
 import { clipFileExtension } from "./clipFile";
+import { desktopPlatform } from "./platform";
 
 export function formatShortcut(shortcut: string) {
   return shortcut
-    .replace(/CommandOrControl|CmdOrCtrl/g, platformModifier())
+    .replace(/CommandOrControl|CmdOrCtrl/g, desktopPlatform().isMacOs ? "Cmd" : "Ctrl")
     .replace(/\bControl\b/g, "Ctrl")
     .replace(/\bCommand\b/g, "Cmd")
     .split("+")
@@ -120,10 +121,4 @@ export function categoryDisplayName(name: string) {
   };
 
   return labels[name] ?? name;
-}
-
-function platformModifier() {
-  const platform = navigator.platform.toLowerCase();
-  if (platform.includes("mac")) return "Cmd";
-  return "Ctrl";
 }

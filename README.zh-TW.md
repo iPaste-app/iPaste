@@ -5,7 +5,7 @@
 [English](README.md) · [简体中文](README.zh-CN.md) · **繁體中文** · [日本語](README.ja.md) · [한국어](README.ko.md) · [Español](README.es.md) · [Français](README.fr.md) · [Deutsch](README.de.md) · [Português (Brasil)](README.pt-BR.md) · [Italiano](README.it.md) · [Русский](README.ru.md) · [Polski](README.pl.md) · [Türkçe](README.tr.md) · [Nederlands](README.nl.md) · [Bahasa Indonesia](README.id.md) · [Tiếng Việt](README.vi.md) · [ไทย](README.th.md)
 
 [![GitHub Releases](https://img.shields.io/github/v/release/iPaste-app/iPaste?label=release)](https://github.com/iPaste-app/iPaste/releases/latest)
-[![平台](https://img.shields.io/badge/platform-macOS%20%7C%20Windows-blue)](#支援平台)
+[![平台](https://img.shields.io/badge/platform-macOS%20%7C%20Windows%20%7C%20Linux-blue)](#支援平台)
 [![Tauri 2](https://img.shields.io/badge/built%20with-Tauri%202-24c8db)](https://tauri.app/)
 [![授權條款](https://img.shields.io/badge/license-Apache--2.0-green)](LICENSE)
 
@@ -42,7 +42,7 @@ iPaste 支援文字、連結、顏色、HTML、圖片與檔案。
 - **追加複製** — 開啟後，在設定時間內多次複製的文字會合併為一個項目。
 - **區域網路分享** — 在文字項目、圖片或檔案上按滑鼠右鍵即可分享。同一區域網路上的人可以掃描 QR 碼或開啟連結，不必安裝 iPaste。連結有效 5 分鐘，關閉視窗也不會中斷。若要提前停止，請選「結束分享」。
 - **驗證器** — 使用密鑰或 QR 碼新增帳號，離線產生 6 位數驗證碼。選取帳號後，按 Enter 或按兩下即可貼上驗證碼。
-- **圖片文字辨識** — 在圖片中辨識文字後，即可直接選取並複製。圖片檢視器也支援縮放和旋轉。
+- **圖片文字辨識 (macOS / Windows)** — 在圖片中辨識文字後，即可直接選取並複製。圖片檢視器也支援縮放和旋轉。
 
 ## 下載
 
@@ -56,15 +56,17 @@ iPaste 支援文字、連結、顏色、HTML、圖片與檔案。
 | --- | --- | --- |
 | Windows | x64 | 支援 |
 | macOS | Apple Silicon, Intel | 支援 |
-| Linux | — | 尚未支援 |
+| Linux | x86_64 | X11 ／ Wayland · `.deb` / AppImage |
+
+在 X11 下可用全域快速鍵開啟面板，按 Enter 貼回原來的應用程式。在 Wayland 下，從系統匣或應用程式選單開啟 iPaste，選取項目後到目標程式手動貼上。能否在背景記錄剪貼簿取決於桌面環境。 圖片文字辨識僅適用於 macOS 和 Windows。
 
 Windows 若尚未安裝 WebView2 Runtime，請先安裝。macOS 需授予「輔助使用」權限，才能貼到其他應用程式。
 
 ## 快速入門
 
 1. 讓 iPaste 在背景執行，然後照常複製。若希望登入系統時自動開啟，請在設定中開啟「登入時啟動」。
-2. 按 <kbd>⌘⇧V</kbd> / <kbd>Ctrl+Shift+V</kbd>。若要尋找項目，請按 <kbd>⌘F</kbd> / <kbd>Ctrl+F</kbd> 後輸入關鍵字。
-3. 用方向鍵或滑鼠選取項目，再按 Enter 或按兩下，即可貼回原本使用的應用程式。
+2. 用 <kbd>⌘⇧V</kbd> / <kbd>Ctrl+Shift+V</kbd> 開啟面板，在 Wayland 下則從應用程式選單或系統匣開啟。按 <kbd>⌘F</kbd> / <kbd>Ctrl+F</kbd> 即可搜尋。
+3. 選取項目，按 Enter 或按兩下。Wayland 下請接著在目標程式貼上。
 
 iPaste 提供 17 種介面語言，可在設定中的 **一般 → 語言** 選擇。
 
@@ -85,6 +87,13 @@ iPaste 以 Tauri 2 和 Rust 整合系統托盤、全域快速鍵與剪貼簿，�
 ### 環境需求
 
 需要 Node.js 22 以上、npm 10 以上和穩定版 Rust。macOS 需安裝 Xcode Command Line Tools。Windows 需安裝 Microsoft C++ Build Tools 與 WebView2 Runtime。
+
+Ubuntu 22.04 / Debian 12
+
+```bash
+sudo apt install build-essential pkg-config libwebkit2gtk-4.1-dev libayatana-appindicator3-dev \
+  librsvg2-dev libssl-dev libxdo-dev libxkbcommon-dev libxkbcommon-x11-dev patchelf xdg-utils file
+```
 
 ### 安裝相依套件
 

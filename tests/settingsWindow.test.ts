@@ -663,6 +663,39 @@ test("a new settings window opens directly on the OCR tab", async () => {
   } finally { f.preferences.resolve(); f.autostart.resolve(false); f.app.unmount(); }
 });
 
+test("Linux settings ignore direct and queued OCR navigation without mounting the model manager", async () => {
+  window.__IPASTE_DESKTOP__ = { os: "linux", wayland: false };
+  const f = fixture({ initialTab: "ocr", queuedTarget: "ocr" });
+  try {
+    await flush();
+    assert.equal(state.settingsTarget, null);
+    assert.equal(text(all(f.root, el => hasClass(el, "settings-tab-active"))[0]), "settings.tabs.general");
+    assert.equal(all(f.root, el => hasClass(el, "settings-tab") && text(el) === "settings.tabs.ocr").length, 0);
+    assert.equal(state.ocrMounts, 0);
+  } finally {
+    f.preferences.resolve();
+    f.autostart.resolve(false);
+    f.app.unmount();
+    delete window.__IPASTE_DESKTOP__;
+  }
+});
+
+test("Wayland settings keep in-panel keyboard controls and omit global shortcut recording", async () => {
+  window.__IPASTE_DESKTOP__ = { os: "linux", wayland: true };
+  const f = fixture({ initialTab: "shortcuts" });
+  try {
+    await nextTick();
+    assert.equal(all(f.root, el => hasClass(el, "shortcut-capture-button")).length, 0);
+    const shortcuts = all(f.root, el => hasClass(el, "settings-shortcut-row")).map(text);
+    assert.ok(shortcuts.some(row => row.includes("Enter") && row.includes("common.copy")));
+  } finally {
+    f.preferences.resolve();
+    f.autostart.resolve(false);
+    f.app.unmount();
+    delete window.__IPASTE_DESKTOP__;
+  }
+});
+
 test("an OCR navigation request queued before the listener is ready is consumed on startup", async () => {
   const f = fixture({ queuedTarget: "ocr" });
   try {

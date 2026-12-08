@@ -101,7 +101,7 @@ pub(crate) fn open(
         .cursor_position()
         .ok()
         .and_then(|p| {
-            let target = crate::monitor_for_point(app, p.x as i32, p.y as i32).ok()?;
+            let target = crate::monitor_for_point(&w, p.x as i32, p.y as i32).ok()?;
             Some(w.current_monitor().ok()??.position() != target.position())
         })
         .unwrap_or(false);

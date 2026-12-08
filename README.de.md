@@ -5,7 +5,7 @@
 [English](README.md) · [简体中文](README.zh-CN.md) · [繁體中文](README.zh-TW.md) · [日本語](README.ja.md) · [한국어](README.ko.md) · [Español](README.es.md) · [Français](README.fr.md) · **Deutsch** · [Português (Brasil)](README.pt-BR.md) · [Italiano](README.it.md) · [Русский](README.ru.md) · [Polski](README.pl.md) · [Türkçe](README.tr.md) · [Nederlands](README.nl.md) · [Bahasa Indonesia](README.id.md) · [Tiếng Việt](README.vi.md) · [ไทย](README.th.md)
 
 [![Release](https://img.shields.io/github/v/release/iPaste-app/iPaste?label=release)](https://github.com/iPaste-app/iPaste/releases/latest)
-[![Plattform](https://img.shields.io/badge/platform-macOS%20%7C%20Windows-blue)](#unterstützte-plattformen)
+[![Plattform](https://img.shields.io/badge/platform-macOS%20%7C%20Windows%20%7C%20Linux-blue)](#unterstützte-plattformen)
 [![Built with Tauri](https://img.shields.io/badge/built%20with-Tauri%202-24c8db)](https://tauri.app/)
 [![Lizenz](https://img.shields.io/badge/license-Apache--2.0-green)](LICENSE)
 
@@ -40,11 +40,11 @@ Es ist für Menschen gebaut, die den ganzen Tag zwischen Chat, Browsern, Termina
 - Mehrere Inhaltstypen: Text, Links, Farben, HTML-Snippets, Bilder und Datei-Clipboard-Einträge.
 - Suche und Tastaturfluss: Optimiert für schnelles Nachschlagen, Auswählen und Einfügen mit Enter.
 - Gespeicherte Kategorien: Bewahre wiederverwendbare Snippets für Code, Befehle, Adressen, Antwortvorlagen, Prompts und mehr auf.
-- Bildbetrachter: Vorschau, Zoom, Drehen, Zurückkopieren in das Clipboard und Textextraktion mit OCR.
+- Im Bildbetrachter kannst du Bilder ansehen, zoomen, drehen und kopieren. Unter macOS und Windows kannst du auch Text aus Bildern extrahieren.
 - Anhängendes Kopieren: Führe mehrere Textkopien vorübergehend zu einem Snippet zusammen, während du Material sammelst.
 - Teile einen Text, ein Bild oder eine Datei per Rechtsklick. Geräte im selben lokalen Netz können den QR-Code scannen oder den Link ohne iPaste öffnen. Der Link gilt auch bei geschlossenem Fenster fünf Minuten. Mit „Freigabe beenden“ schaltest du ihn früher ab.
 - Der integrierte Authenticator erzeugt sechsstellige Codes offline. Wähle ein Konto aus und drücke die Eingabetaste, um den Code einzufügen.
-- Konfigurierbare Einstellungen: Aufbewahrungsdauer, Panel-Layout, Standard-Öffnungsverhalten, globaler Shortcut, Sprache und OCR-Modus.
+- Konfigurierbare Einstellungen: Aufbewahrungsdauer, Panel-Layout, Standard-Öffnungsverhalten, globaler Shortcut, Sprache und OCR-Modus (unter Windows).
 - Optionale selbst gehostete Synchronisierung: Synchronisiert nur gespeicherte Kategorien und gespeicherte textähnliche Inhalte; der rohe Clipboard-Verlauf bleibt lokal.
 - Signierte Updates: Eingebaute Unterstützung für den Tauri updater für Releases, die über GitHub Releases oder Cloudflare R2 verteilt werden.
 
@@ -59,15 +59,16 @@ Aktuelle Release-Ziele:
 | Windows | x64 | Verwendet die WebView2 Runtime des Systems; installiere sie zuerst, falls sie fehlt. |
 | macOS | Apple Silicon | Automatisches Einfügen erfordert die Bedienungshilfen-Berechtigung. |
 | macOS | Intel | Automatisches Einfügen erfordert die Bedienungshilfen-Berechtigung. |
+| Linux | x86_64 | `.deb` / AppImage |
 
-Linux ist noch kein offizielles Ziel. Tauri ist plattformübergreifend, aber dieses Repository konzentriert sich derzeit auf die Validierung von macOS und Windows.
+Unter X11 öffnet das globale Tastenkürzel das Fenster. Mit Enter fügst du den Eintrag in die vorherige Anwendung ein. Unter Wayland öffnest du iPaste über das Tray oder das Anwendungsmenü, wählst einen Eintrag und fügst ihn in der Zielanwendung selbst ein. Ob die Zwischenablage im Hintergrund erfasst wird, hängt vom Compositor ab.
 
 ## Erste Schritte
 
 1. Starte iPaste. Es bleibt in der Ablage und beginnt, das Clipboard zu überwachen.
 2. Kopiere Text, Links, Farben oder Bilder wie gewohnt.
-3. Drücke <kbd>Command</kbd> + <kbd>Shift</kbd> + <kbd>V</kbd> oder <kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>V</kbd>, um das Panel zu öffnen.
-4. Suche, wähle einen Eintrag aus und drücke Enter, um ihn zurück in die aktive App einzufügen.
+3. Öffne das Panel unter macOS mit <kbd>⌘⇧V</kbd>, unter Windows und X11 mit <kbd>Ctrl+Shift+V</kbd>. Unter Wayland öffnest du iPaste über das Anwendungsmenü oder den Systembereich.
+4. Suche einen Eintrag und drücke Enter. Unter Wayland fügst du ihn anschließend in der Zielanwendung ein.
 5. Speichere langfristig wiederverwendbare Inhalte in Kategorien und organisiere sie passend zu deinem Workflow.
 
 Automatisches Einfügen unter macOS erfordert die Bedienungshilfen-Berechtigung. Bild-OCR unter Windows erfordert ein PP-OCRv6-Tiny- oder Small-Modell aus Settings.
@@ -93,7 +94,7 @@ Wenn dein Clipboard häufig Passwörter, Schlüssel, Kundendaten oder interne Un
 | --- | --- | --- |
 | macOS | Unterstützt | OCR nutzt das systemeigene Vision framework; automatisches Einfügen erfordert die Bedienungshilfen-Berechtigung. |
 | Windows | Unterstützt | OCR nutzt die integrierte ONNX Runtime und herunterladbare PP-OCRv6-Modelle. |
-| Linux | Noch nicht unterstützt | Derzeit gibt es kein offizielles Release und keine vollständige Validierung. |
+| Linux | X11 und Wayland | Bild-OCR ist unter macOS und Windows verfügbar. |
 
 ## Technologien
 
@@ -113,6 +114,13 @@ Wenn dein Clipboard häufig Passwörter, Schlüssel, Kundendaten oder interne Un
 - Tauri 2 Plattformabhängigkeiten für dein Betriebssystem.
 
 macOS-Entwicklung erfordert Xcode Command Line Tools. Windows-Entwicklung erfordert Microsoft C++ Build Tools; installiere auch WebView2 Runtime, falls sie fehlt.
+
+Ubuntu 22.04 / Debian 12
+
+```bash
+sudo apt install build-essential pkg-config libwebkit2gtk-4.1-dev libayatana-appindicator3-dev \
+  librsvg2-dev libssl-dev libxdo-dev libxkbcommon-dev libxkbcommon-x11-dev patchelf xdg-utils file
+```
 
 ### Abhängigkeiten installieren
 
@@ -167,7 +175,7 @@ Das Rust-Backend überwacht das System-Clipboard, normalisiert unterstützte Inh
 
 ### Textbausteine einfügen
 
-Beim Einfügen aus iPaste schreibt die App das ausgewählte Snippet zurück in das System-Clipboard und löst anschließend den Einfüge-Shortcut der Plattform aus. Direktes Einfügen unter macOS erfordert die Bedienungshilfen-Berechtigung.
+iPaste schreibt den ausgewählten Eintrag in die Zwischenablage. Unter Windows, macOS und X11 sendet iPaste anschließend das Einfüge-Tastenkürzel. Unter Wayland fügst du den Eintrag in der Zielanwendung selbst ein. Unter macOS benötigt iPaste dazu die Berechtigung für Bedienungshilfen.
 
 ### Gespeicherte Kategorien
 

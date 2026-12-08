@@ -15,6 +15,11 @@ pub async fn lock_command() -> tokio::sync::MutexGuard<'static, ()> {
     COMMANDS.lock().await
 }
 
+#[cfg(target_os = "linux")]
+pub fn lock_capture() -> tokio::sync::MutexGuard<'static, ()> {
+    COMMANDS.blocking_lock()
+}
+
 pub fn lock() -> MutexGuard<'static, ()> {
     ACCESS
         .lock()

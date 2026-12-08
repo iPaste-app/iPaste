@@ -39,6 +39,7 @@ import {
 import LanguageSelect from "./LanguageSelect.vue";
 import ShortcutBindings from "./ShortcutBindings.vue";
 import OcrSettingsPanel from "./OcrSettingsPanel.vue";
+import { desktopPlatform } from "../lib/platform";
 import UpdateDialog from "./UpdateDialog.vue";
 import DownloadProgressBorder from "./DownloadProgressBorder.vue";
 import { useUpdater } from "../composables/useUpdater";
@@ -70,11 +71,11 @@ const isTestingCloud = ref(false);
 const isSavingCloud = ref(false);
 const appInfo = ref<AppInfo | null>(null);
 const isTauri = "__TAURI_INTERNALS__" in window;
-const isMacOs = /mac/i.test(navigator.platform) || /Mac OS/i.test(navigator.userAgent);
+const { isMacOs, hasOcrSettings, isWayland } = desktopPlatform();
 const initialTab = new URLSearchParams(window.location.search).get("tab");
 if (initialTab === "shortcuts") {
   activeTab.value = "shortcuts";
-} else if (!isMacOs && initialTab === "ocr") {
+} else if (hasOcrSettings && initialTab === "ocr") {
   activeTab.value = "ocr";
   hasOpenedOcr.value = true;
 }
@@ -89,7 +90,7 @@ useSettingsNavigation((target) => {
     activeTab.value = "shortcuts";
     return;
   }
-  if (isMacOs) return;
+  if (!hasOcrSettings) return;
   activeTab.value = "ocr";
   hasOpenedOcr.value = true;
   ocrNavigationRevision.value++;
@@ -127,7 +128,7 @@ const tabs = computed(() => {
     { id: "about", label: t("settings.tabs.about"), icon: Sparkles },
   ];
 
-  if (!isMacOs) {
+  if (hasOcrSettings) {
     items.splice(2, 0, { id: "ocr", label: t("settings.tabs.ocr"), icon: ScanText });
   }
 
@@ -165,7 +166,7 @@ const fixedShortcuts = computed(() => [
   { icon: Search, keys: [formatShortcut("CommandOrControl+F")], action: t("settings.shortcuts.focusSearch") },
   { icon: Move, keys: ["↑", "↓", "←", "→"], action: t("settings.shortcuts.moveCards") },
   { icon: Eye, keys: [isMacOs ? "Cmd" : "Ctrl"], action: t("settings.shortcuts.quickPreview") },
-  { icon: ClipboardPaste, keys: ["Enter"], action: t("settings.shortcuts.pasteSelected") },
+  { icon: ClipboardPaste, keys: ["Enter"], action: t(isWayland ? "common.copy" : "settings.shortcuts.pasteSelected") },
   { icon: X, keys: ["Esc"], action: t("settings.shortcuts.closePanelOrMenu") },
   { icon: History, keys: [formatShortcut("CommandOrControl+1")], action: t("settings.shortcuts.switchHistory") },
   { icon: Tags, keys: [formatShortcut("CommandOrControl+2")], action: t("settings.shortcuts.switchFirstCategory") },
@@ -331,7 +332,7 @@ async function updateLanguage(language: Language) {
           {{ settingsLoadError }}
           <button type="button" class="permission-link" @click="loadPreferences">{{ t("settings.retry") }}</button>
         </p>
-        <OcrSettingsPanel v-if="!isMacOs && hasOpenedOcr" v-show="activeTab === 'ocr'" :refresh-key="ocrNavigationRevision" />
+        <OcrSettingsPanel v-if="hasOcrSettings && hasOpenedOcr" v-show="activeTab === 'ocr'" :refresh-key="ocrNavigationRevision" />
         <div v-if="activeTab === 'general'" class="settings-section">
           <div class="settings-panel settings-general-panel">
             <section class="settings-general-item settings-language-panel">
@@ -506,7 +507,7 @@ async function updateLanguage(language: Language) {
 
         <div v-else-if="activeTab === 'shortcuts'" class="settings-section">
           <div class="settings-panel settings-shortcuts-panel">
-            <ShortcutBindings :targets="['panel', 'appCenter']" :disabled="!preferencesLoaded" />
+            <ShortcutBindings v-if="!isWayland" :targets="['panel', 'appCenter']" :disabled="!preferencesLoaded" />
 
             <section class="settings-shortcuts-item settings-shortcuts-item-column">
               <div class="settings-panel-heading">
