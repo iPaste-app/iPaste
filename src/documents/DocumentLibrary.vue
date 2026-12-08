@@ -11,7 +11,7 @@ import {
   Plus,
   Search,
   MoreHorizontal,
-  Keyboard,
+  NotebookPen,
   FileText,
   Pencil,
 } from "lucide-vue-next";
@@ -19,6 +19,7 @@ import { docApi, type Entry, type Folder } from "./api";
 import { d } from "./labels";
 import { currentLocale } from "../i18n";
 import DocumentDeleteItem from "./DocumentDeleteItem.vue";
+import DocumentShortcutDialog from "./DocumentShortcutDialog.vue";
 import DocumentShare from "./DocumentShare.vue";
 import "./documents.css";
 const scope = ref("all"),
@@ -56,6 +57,7 @@ let ticket = 0,
   off: UnlistenFn | undefined,
   offClose: UnlistenFn | undefined;
 const shareKey = ref(0);
+const shortcutOpen = ref(false);
 let refreshOnShow = false;
 async function run(fn: () => Promise<unknown>) {
   try {
@@ -103,6 +105,7 @@ onMounted(async () => {
       event.preventDefault();
       menu.value = null;
       dialog.value = null;
+      shortcutOpen.value = false;
       shareKey.value++;
       await win.hide();
     });
@@ -209,8 +212,8 @@ async function act(
       <nav>
         <button :class="{ active: scope === 'trash' }" @click="scope = 'trash'">
           <Trash2 />{{ d("trash") }}</button
-        ><button @click="run(docApi.shortcutSettings)">
-          <Keyboard />{{ d("shortcut") }}
+        ><button type="button" aria-haspopup="dialog" @click="shortcutOpen = true">
+          <NotebookPen />{{ d("shortcut") }}
         </button>
       </nav>
     </aside>
@@ -333,4 +336,5 @@ async function act(
     </div>
     <DocumentShare :key="shareKey" ref="sharing" />
   </main>
+  <DocumentShortcutDialog v-if="shortcutOpen" @close="shortcutOpen = false" />
 </template>

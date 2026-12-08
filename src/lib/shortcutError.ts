@@ -1,3 +1,4 @@
+import { d } from "../documents/labels";
 import { t } from "../i18n";
 import { formatShortcut } from "./format";
 
@@ -12,6 +13,9 @@ export function getShortcutErrorMessage(error: unknown, shortcut?: string): stri
   }
   if (message.includes("主面板快捷键与应用中心快捷键不能相同")) {
     return t("settings.shortcuts.duplicate");
+  }
+  if (message.includes("速记快捷键不能与其他快捷键相同")) {
+    return d("duplicateShortcut");
   }
   if (/快捷键格式无效|快捷键需要包含|请输入快捷键/.test(message)) {
     return t("settings.shortcuts.invalid");

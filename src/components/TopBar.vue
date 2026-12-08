@@ -79,6 +79,7 @@ function startMainWindowDrag() {
     </div>
 
     <button
+      v-if="!appCenterOpen"
       ref="searchTrigger"
       type="button"
       class="top-bar-search-trigger"

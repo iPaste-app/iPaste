@@ -1,3 +1,31 @@
+export const shortcutDefaults = {
+  panel: "CommandOrControl+Shift+V",
+  appCenter: "CommandOrControl+Shift+A",
+  document: "CommandOrControl+Alt+N",
+} as const;
+
+export type ShortcutTarget = keyof typeof shortcutDefaults;
+
+const specialKeys = new Set([
+  "ArrowDown", "ArrowLeft", "ArrowRight", "ArrowUp", "Backspace", "Delete",
+  "Enter", "Escape", "Home", "End", "Insert", "PageUp", "PageDown", "Space", "Tab",
+]);
+
+export function shortcutFromKeyboardEvent(event: KeyboardEvent) {
+  const modifiers = [];
+  if (event.metaKey) modifiers.push("Command");
+  if (event.ctrlKey) modifiers.push("Control");
+  if (event.altKey) modifiers.push("Alt");
+  if (event.shiftKey) modifiers.push("Shift");
+  if (!modifiers.length) return "";
+
+  let key = event.code;
+  if (/^Key[A-Z]$/.test(key)) key = key.slice(3);
+  else if (/^Digit[0-9]$/.test(key)) key = key.slice(5);
+  else if (!/^F([1-9]|1[0-9]|2[0-4])$/.test(key) && !specialKeys.has(key)) return "";
+  return [...modifiers, key].join("+");
+}
+
 // Match the platform-specific modifier represented by Tauri's default shortcuts.
 export function shortcutsEqual(left: string, right: string, isMacOs: boolean) {
   const normalize = (shortcut: string) => shortcut.toLowerCase().split("+").map(token => {

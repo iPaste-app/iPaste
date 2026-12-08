@@ -5,6 +5,7 @@ import { cleanLanguage, setLanguage } from "../i18n";
 import { ipasteApi } from "../lib/ipasteApi";
 import { categoryOrderByIds, compareCategoryItemOrder, compareClipOrder } from "../lib/clipOrder";
 import { matchesClipQuery } from "../lib/clipSearch";
+import { shortcutDefaults } from "../lib/shortcuts";
 import type {
   AppendCopyChangedEvent,
   CapturedEvent,
@@ -39,9 +40,9 @@ export const useIpasteStore = defineStore("ipaste", () => {
   const selectedCategoryId = ref<string>("history");
   const selectedIndex = ref(0);
   const search = ref("");
-  const shortcut = ref("CommandOrControl+Shift+V");
-  const documentShortcut = ref("CommandOrControl+Alt+N");
-  const appCenterShortcut = ref("CommandOrControl+Shift+A");
+  const shortcut = ref<string>(shortcutDefaults.panel);
+  const documentShortcut = ref<string>(shortcutDefaults.document);
+  const appCenterShortcut = ref<string>(shortcutDefaults.appCenter);
   const isListening = ref(true);
   const isAppendCopyEnabled = ref(false);
   const isLoading = ref(false);
@@ -109,7 +110,7 @@ export const useIpasteStore = defineStore("ipaste", () => {
       categoryItems.value = snapshot.categoryItems;
       shortcut.value = snapshot.shortcut;
       appCenterShortcut.value = snapshot.settings.appCenterShortcut;
-      documentShortcut.value = snapshot.settings.documentShortcut ?? "CommandOrControl+Alt+N";
+      documentShortcut.value = snapshot.settings.documentShortcut ?? shortcutDefaults.document;
       isListening.value = snapshot.isListening;
       isAppendCopyEnabled.value = snapshot.isAppendCopyEnabled;
       retentionDays.value = snapshot.settings.retentionDays;
@@ -134,6 +135,11 @@ export const useIpasteStore = defineStore("ipaste", () => {
 
   async function loadSettings() {
     applySettings(await ipasteApi.settings());
+  }
+
+  async function listenForSettings() {
+    if (!isTauri) return;
+    return listen<SettingsChangedEvent>("ipaste://settings-changed", ({ payload }) => applySettings(payload.settings));
   }
 
   async function bindEvents() {
@@ -170,9 +176,7 @@ export const useIpasteStore = defineStore("ipaste", () => {
       }
     });
 
-    await listen<SettingsChangedEvent>("ipaste://settings-changed", (event) => {
-      applySettings(event.payload.settings);
-    });
+    await listenForSettings();
 
     await listen<{ visible: boolean }>("ipaste://panel-visibility-changed", (event) => {
       if (event.payload.visible) {
@@ -661,7 +665,7 @@ export const useIpasteStore = defineStore("ipaste", () => {
     categoryItems.value = snapshot.categoryItems;
     shortcut.value = snapshot.shortcut;
     appCenterShortcut.value = snapshot.settings.appCenterShortcut;
-    documentShortcut.value = snapshot.settings.documentShortcut ?? "CommandOrControl+Alt+N";
+    documentShortcut.value = snapshot.settings.documentShortcut ?? shortcutDefaults.document;
     isListening.value = snapshot.isListening;
     isAppendCopyEnabled.value = snapshot.isAppendCopyEnabled;
     retentionDays.value = snapshot.settings.retentionDays;
@@ -897,6 +901,7 @@ export const useIpasteStore = defineStore("ipaste", () => {
     selectedItem,
     load,
     loadSettings,
+    listenForSettings,
     reloadClips,
     revealClip,
     loadMoreClips,

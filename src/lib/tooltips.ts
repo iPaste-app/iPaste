@@ -1,4 +1,4 @@
-const TOOLTIP_SELECTOR = "[data-tooltip]";
+const TOOLTIP_SELECTOR = "[data-tooltip], [data-tooltip-overflow]";
 const VIEWPORT_PADDING = 8;
 const MAX_TOOLTIP_WIDTH = 256;
 const TOOLTIP_GAP = 9;
@@ -22,6 +22,10 @@ export function installTooltipOverflowGuard() {
   document.addEventListener("focusout", handleTooltipLeave, true);
   window.addEventListener("resize", updateActiveTooltipAlignment);
   window.addEventListener("scroll", updateActiveTooltipAlignment, true);
+}
+
+export function dismissTooltipWithin(container: HTMLElement | null) {
+  if (activeTooltipTarget && container?.contains(activeTooltipTarget)) hideTooltip();
 }
 
 function handleTooltipEnter(event: Event) {
@@ -73,7 +77,7 @@ function tooltipTargetFromEvent(event: Event) {
 }
 
 function updateTooltipAlignment(target: HTMLElement) {
-  const tooltipText = target.getAttribute("data-tooltip")?.trim() ?? "";
+  const tooltipText = tooltipTextFor(target);
   const viewportWidth = document.documentElement.clientWidth || window.innerWidth;
 
   if (!tooltipText || viewportWidth <= VIEWPORT_PADDING * 2) {
@@ -104,6 +108,15 @@ function updateTooltipAlignment(target: HTMLElement) {
   tooltip.element.style.setProperty("--tooltip-arrow-rotation", showAbove ? "225deg" : "45deg");
   tooltip.text.textContent = tooltipText;
   tooltip.element.classList.add("global-tooltip-visible");
+}
+
+function tooltipTextFor(target: HTMLElement) {
+  const overflowSelector = target.dataset.tooltipOverflow;
+  if (overflowSelector) {
+    const label = target.querySelector<HTMLElement>(overflowSelector);
+    if (label && label.scrollWidth > label.clientWidth) return label.textContent?.trim();
+  }
+  return target.dataset.tooltip?.trim();
 }
 
 function hideTooltip() {

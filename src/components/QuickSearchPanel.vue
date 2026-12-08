@@ -8,13 +8,10 @@ import { typeLabel } from "../lib/format";
 import { useIpasteStore } from "../stores/ipasteStore";
 import type { ClipViewItem } from "../types";
 
-const props = defineProps<{ appCenter: boolean }>();
-const appFilter = defineModel<string>("appFilter", { required: true });
 const emit = defineEmits<{ dismiss: []; reveal: [] }>();
 
 const store = useIpasteStore();
 const { query, results, isSearching, searchFailed, loadMore } = useClipSearch();
-const panel = useTemplateRef<HTMLElement>("panel");
 const input = useTemplateRef<HTMLInputElement>("input");
 const resultList = useTemplateRef<HTMLElement>("resultList");
 const activeIndex = ref(0);
@@ -23,14 +20,6 @@ const revealFailed = ref(false);
 const isComposing = ref(false);
 let revealRequest: AbortController | null = null;
 
-const inputValue = computed({
-  get: () => props.appCenter ? appFilter.value : query.value,
-  set: (value) => {
-    if (props.appCenter) appFilter.value = value;
-    else query.value = value;
-  },
-});
-const placeholder = computed(() => t(props.appCenter ? "shortcut.search" : "topBar.searchPlaceholder"));
 const selectedIndex = computed(() => Math.min(activeIndex.value, results.value.length - 1));
 const status = computed(() => {
   if (isRevealing.value) return t("quickSearch.loading");
@@ -110,7 +99,6 @@ function handleKey(key: string, repeat = false) {
     if (!repeat) dismiss();
     return true;
   }
-  if (props.appCenter) return false;
   if (key === "ArrowDown" || key === "ArrowUp") {
     moveSelection(key === "ArrowDown" ? 1 : -1);
     return true;
@@ -126,17 +114,14 @@ defineExpose({
   focusInput,
   handleKey,
   isComposing: () => isComposing.value,
-  containsFocus: () => !!panel.value?.contains(document.activeElement),
 });
 </script>
 
 <template>
-  <div :class="appCenter ? 'app-center-search' : 'quick-search-backdrop'" @click.self.stop="dismiss">
+  <div class="quick-search-backdrop" @click.self.stop="dismiss">
     <section
       id="quick-search-panel"
-      ref="panel"
       class="quick-search-panel"
-      :class="{ 'quick-search-panel-filter': appCenter }"
       role="dialog"
       :aria-label="t('shortcut.search')"
     >
@@ -144,16 +129,16 @@ defineExpose({
         <Search class="size-4 shrink-0 text-slate-500" aria-hidden="true" />
         <input
           ref="input"
-          v-model="inputValue"
+          v-model="query"
           type="text"
           class="min-w-0 flex-1 bg-transparent text-sm text-slate-950 placeholder:text-slate-500"
-          :placeholder="placeholder"
-          :aria-label="placeholder"
-          :role="appCenter ? undefined : 'combobox'"
-          :aria-autocomplete="appCenter ? undefined : 'list'"
-          :aria-expanded="appCenter ? undefined : true"
-          :aria-controls="appCenter ? undefined : 'quick-search-results'"
-          :aria-activedescendant="!appCenter && selectedIndex >= 0 ? optionId(selectedIndex) : undefined"
+          :placeholder="t('topBar.searchPlaceholder')"
+          :aria-label="t('topBar.searchPlaceholder')"
+          role="combobox"
+          aria-autocomplete="list"
+          aria-expanded="true"
+          aria-controls="quick-search-results"
+          :aria-activedescendant="selectedIndex >= 0 ? optionId(selectedIndex) : undefined"
           :readonly="isRevealing"
           spellcheck="false"
           autocomplete="off"
@@ -166,33 +151,31 @@ defineExpose({
         </button>
       </div>
 
-      <template v-if="!appCenter">
-        <div ref="resultList" class="quick-search-results" @scroll="loadNearEnd">
-          <div id="quick-search-results" role="listbox" :aria-label="t('shortcut.search')" :aria-busy="isSearching">
-            <div
-              v-for="(item, index) in results"
-              :id="optionId(index)"
-              :key="item.id"
-              class="quick-search-result"
-              role="option"
-              :aria-selected="index === selectedIndex"
-              @mousedown.prevent
-              @click="choose(index)"
-            >
-              <span class="quick-search-result-icon" :class="`quick-search-result-${item.clipType}`">
-                <component :is="icons[item.clipType]" class="size-3.5" :aria-label="typeLabel(item.clipType)" />
-              </span>
-              <span class="min-w-0 truncate">{{ resultLabel(item) }}</span>
-            </div>
+      <div ref="resultList" class="quick-search-results" @scroll="loadNearEnd">
+        <div id="quick-search-results" role="listbox" :aria-label="t('shortcut.search')" :aria-busy="isSearching">
+          <div
+            v-for="(item, index) in results"
+            :id="optionId(index)"
+            :key="item.id"
+            class="quick-search-result"
+            role="option"
+            :aria-selected="index === selectedIndex"
+            @mousedown.prevent
+            @click="choose(index)"
+          >
+            <span class="quick-search-result-icon" :class="`quick-search-result-${item.clipType}`">
+              <component :is="icons[item.clipType]" class="size-3.5" :aria-label="typeLabel(item.clipType)" />
+            </span>
+            <span class="min-w-0 truncate">{{ resultLabel(item) }}</span>
           </div>
         </div>
+      </div>
 
-        <p v-if="status" class="quick-search-status" role="status">{{ status }}</p>
-        <footer v-else-if="results.length" class="quick-search-footer">
-          <span><kbd>↑</kbd> <kbd>↓</kbd> {{ t('quickSearch.move') }}</span>
-          <span><kbd>Enter</kbd> {{ t('quickSearch.reveal') }}</span>
-        </footer>
-      </template>
+      <p v-if="status" class="quick-search-status" role="status">{{ status }}</p>
+      <footer v-else-if="results.length" class="quick-search-footer">
+        <span><kbd>↑</kbd> <kbd>↓</kbd> {{ t('quickSearch.move') }}</span>
+        <span><kbd>Enter</kbd> {{ t('quickSearch.reveal') }}</span>
+      </footer>
     </section>
   </div>
 </template>
@@ -221,20 +204,6 @@ defineExpose({
   background: #fff;
   padding: 0.625rem;
   box-shadow: 0 12px 32px rgba(15, 23, 42, 0.16);
-}
-
-.app-center-search {
-  flex: none;
-  border-bottom: 1px solid #e2e8f0;
-  background: var(--theme-topbar-background);
-  padding: 0.625rem 1rem;
-}
-
-.quick-search-panel-filter {
-  border: 0;
-  background: transparent;
-  padding: 0;
-  box-shadow: none;
 }
 
 .quick-search-field {

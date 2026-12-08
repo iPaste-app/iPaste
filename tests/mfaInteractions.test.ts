@@ -13,14 +13,16 @@ const fixtureAccounts = [
 const flush = () => new Promise(resolve => setImmediate(resolve));
 class HostNode {
   props = {};
+  value = "";
+  listeners = new Map<string, Function>();
   children: HostNode[] = [];
   parent: HostNode | null = null;
   constructor(public tag = "", public text = "") { markRaw(this); }
   get tagName() { return this.tag.toUpperCase(); }
   get options() { return this.children.filter(child => child.tag === "option"); }
   getBoundingClientRect() { return { width: state.listWidth ?? 300 }; }
-  addEventListener() {}
-  removeEventListener() {}
+  addEventListener(type, listener) { this.listeners.set(type, listener); }
+  removeEventListener(type) { this.listeners.delete(type); }
   setAttribute(key, value) { this.props[key] = value; }
   removeAttribute(key) { delete this.props[key]; }
   matches(selector) {
@@ -62,19 +64,17 @@ async function fixture(accounts = fixtureAccounts) {
     applyTextEphemeral: async code => { writes.push(["paste", code]); },
     touchMfaAccount: async id => accounts.find(account => account.id === id),
   };
-  const props = reactive({ search: "" });
   const root = new HostNode("root");
   const navigation = { backCount: 0 };
   let manager;
   const app = renderer.createApp({ render: () => h(MfaManagerApp, {
-    ...props,
     ref: value => { manager = value; },
     onBack: () => { navigation.backCount++; },
   }) });
   app.mount(root);
   for (let i = 0; i < 20 && all(root, el => el.tag === "article").length < 2; i++) await flush();
   await nextTick();
-  return { root, props, writes, app, manager, navigation, rows: () => all(root, el => el.tag === "article") };
+  return { root, writes, app, manager, navigation, rows: () => all(root, el => el.tag === "article") };
 }
 
 test("native panel keys select and paste MFA accounts without browser focus", async () => {
@@ -133,7 +133,12 @@ test("MFA keyboard navigation uses filtered accounts and ignores IME, forms and 
     key(f.rows()[1], "Enter");
     for (let i = 0; i < 20 && !f.writes.length; i++) await flush();
     assert.deepEqual(f.writes[0], ["paste", await generateTotp(fixtureAccounts[1])]);
-    f.props.search = "github work";
+    assert.equal(all(f.root, el => el.props.type === "search").length, 0);
+    all(f.root, el => el.props["aria-label"] === "apps.mfa.searchAccounts")[0].props.onClick();
+    await nextTick();
+    const filter = all(f.root, el => el.props.type === "search")[0];
+    filter.value = "github work";
+    filter.listeners.get("input")({ target: filter });
     await nextTick();
     assert.equal(f.rows().length, 1);
     assert.equal(f.rows()[0].props.tabindex, 0);

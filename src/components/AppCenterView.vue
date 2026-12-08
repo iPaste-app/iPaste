@@ -5,14 +5,9 @@ import { builtinApps, type AppDefinition, type BuiltinAppId } from "../lib/appCe
 import { t } from "../i18n";
 import MfaManagerApp from "./MfaManagerApp.vue";
 
-const props = withDefaults(defineProps<{ search?: string }>(), { search: "" });
-const emit = defineEmits<{ clearSearch: [] }>();
 const activeAppId = ref<BuiltinAppId | null>(null);
 const mfaManager = ref<InstanceType<typeof MfaManagerApp> | null>(null);
 const activeApp = computed(() => builtinApps.find((app) => app.id === activeAppId.value) ?? null);
-const visibleApps = computed(() => builtinApps.filter((app) =>
-  `${t(app.nameKey)} ${t(app.descriptionKey)}`.toLocaleLowerCase().includes(props.search.trim().toLocaleLowerCase()),
-));
 
 const openError = ref("");
 const openingLibrary = ref(false);
@@ -33,17 +28,16 @@ async function openApp(app: AppDefinition) {
     }
     return;
   }
-  emit("clearSearch");
   activeAppId.value = app.id;
 }
 
 function closeApp() {
-  emit("clearSearch");
   activeAppId.value = null;
 }
 
 defineExpose({
   handleNativePanelKey: (key: string) => mfaManager.value?.handleNativePanelKey(key) ?? false,
+  focusAppSearch: () => mfaManager.value?.focusAccountFilter(),
 });
 </script>
 
@@ -59,29 +53,33 @@ defineExpose({
 
       <div class="app-center-grid">
         <button
-          v-for="app in visibleApps"
+          v-for="app in builtinApps"
           :key="app.id"
           type="button"
           class="app-card"
           :disabled="app.id === 'documents' && openingLibrary"
           :aria-busy="app.id === 'documents' && openingLibrary"
+          :aria-labelledby="`app-title-${app.id}`"
+          :aria-describedby="`app-description-${app.id} app-tags-${app.id}`"
           @click="openApp(app)"
         >
           <span class="app-card-icon" aria-hidden="true">
             <img :src="app.iconSrc" class="size-6" alt="" draggable="false" />
           </span>
+          <span :id="`app-title-${app.id}`" class="app-card-title">{{ t(app.nameKey) }}</span>
           <span class="app-card-body">
-            <span class="app-card-title">{{ t(app.nameKey) }}</span>
-            <span class="app-card-description">{{ t(app.descriptionKey) }}</span>
+            <span :id="`app-description-${app.id}`" class="app-card-description">{{ t(app.descriptionKey) }}</span>
+            <span :id="`app-tags-${app.id}`" class="app-card-tags">
+              <span v-for="tagKey in app.tagKeys" :key="tagKey" class="app-card-tag">{{ t(tagKey) }}</span>
+            </span>
           </span>
         </button>
       </div>
       <p v-if="openError" role="alert">{{openError}}</p>
-      <div v-if="!visibleApps.length" class="mfa-empty" role="status">{{ t('apps.mfa.noMatches') }}</div>
     </template>
 
     <template v-else>
-      <MfaManagerApp v-if="activeApp.id === 'mfa-manager'" ref="mfaManager" :search="search" @back="closeApp" />
+      <MfaManagerApp v-if="activeApp.id === 'mfa-manager'" ref="mfaManager" @back="closeApp" />
     </template>
   </section>
 </template>

@@ -10,6 +10,7 @@ export type AppDefinition = {
   kind: AppKind;
   nameKey: I18nKey;
   descriptionKey: I18nKey;
+  tagKeys: readonly I18nKey[];
   statusKey: I18nKey;
   iconSrc: string;
 };
@@ -20,6 +21,12 @@ export const builtinApps: AppDefinition[] = [
     kind: "builtin",
     nameKey: "apps.docs.name",
     descriptionKey: "apps.docs.description",
+    tagKeys: [
+      "apps.docs.tag.documents",
+      "apps.docs.name",
+      "apps.docs.tag.quickNotes",
+      "apps.docs.tag.dockedDocs",
+    ],
     statusKey: "appCenter.builtin",
     iconSrc: lightDocsIcon,
   },
@@ -28,6 +35,12 @@ export const builtinApps: AppDefinition[] = [
     kind: "builtin",
     nameKey: "apps.mfa.name",
     descriptionKey: "apps.mfa.description",
+    tagKeys: [
+      "apps.mfa.tag.2fa",
+      "apps.mfa.tag.mfa",
+      "apps.mfa.tag.twoFactor",
+      "apps.mfa.tag.oneTimeCodes",
+    ],
     statusKey: "appCenter.builtin",
     iconSrc: authenticatorIcon,
   },

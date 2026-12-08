@@ -40,7 +40,6 @@ export const docApi = {
   trash: (id: string, deleted: boolean) =>
     invoke<void>("doc_trash", { id, deleted }),
   purge: (id: string) => invoke<void>("doc_purge", { id }),
-  shortcutSettings: () => invoke<void>("show_settings", { tab: "document-shortcut" }),
   image: (id: string) => invoke<string>("doc_image", { id }),
   addImage: (data: string) => invoke<string>("doc_add_image", { data }),
   export: (name: string, extension: string, data: string) =>

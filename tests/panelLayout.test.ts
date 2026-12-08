@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { computed, createRenderer, effectScope, nextTick, shallowRef } from "vue";
-import { clipColumnCount, selectionDelta, submenuPlacement } from "../src/lib/panelLayout";
+import { clipColumnCount, placeContextMenu, selectionDelta } from "../src/lib/panelLayout";
 import { usePanelViewport } from "../src/composables/usePanelViewport";
 import { useElementWidth } from "../src/composables/useElementWidth";
 
@@ -65,12 +65,21 @@ test("arrow navigation follows one or two columns without skipping narrow rows",
   assert.equal(selectionDelta("Enter", 2), null);
 });
 
-test("submenus expand inline when neither edge has enough space", () => {
-  assert.deepEqual(submenuPlacement({ left: 20, right: 166 }, 168, 280), { inline: true, alignLeft: false });
-  assert.deepEqual(submenuPlacement({ left: 20, right: 166 }, 168, 319), { inline: true, alignLeft: false });
-  assert.deepEqual(submenuPlacement({ left: 20, right: 166 }, 168, 560), { inline: false, alignLeft: false });
-  assert.deepEqual(submenuPlacement({ left: 390, right: 536 }, 168, 560), { inline: false, alignLeft: true });
-  assert.deepEqual(submenuPlacement({ left: 130, right: 276 }, 168, 400), { inline: true, alignLeft: false });
+test("context menus reserve submenu space by moving as little as possible from the pointer", () => {
+  assert.deepEqual(placeContextMenu(20, 146, 168, 400), { x: 20, submenu: "right" });
+  assert.deepEqual(placeContextMenu(120, 146, 168, 400), { x: 70, submenu: "right" });
+  assert.deepEqual(placeContextMenu(127, 146, 168, 400), { x: 70, submenu: "right" });
+  assert.deepEqual(placeContextMenu(130, 146, 168, 400), { x: 184, submenu: "left" });
+  assert.deepEqual(placeContextMenu(200, 146, 168, 400), { x: 200, submenu: "left" });
+  assert.deepEqual(placeContextMenu(200, 146, 168, 560), { x: 200, submenu: "right" });
+});
+
+test("context menus use a replacement page only when the measured widths cannot fit side by side", () => {
+  assert.deepEqual(placeContextMenu(20, 146, 168, 337), { x: 20, submenu: "page" });
+  assert.deepEqual(placeContextMenu(20, 146, 168, 338), { x: 8, submenu: "right" });
+  assert.deepEqual(placeContextMenu(337, 146, 168, 338), { x: 184, submenu: "left" });
+  assert.deepEqual(placeContextMenu(337, 146, 169, 338), { x: 184, submenu: "page" });
+  assert.deepEqual(placeContextMenu(370, 146, null, 400), { x: 246, submenu: "page" });
 });
 
 test("resize persistence coalesces changes, flushes before hide and removes listeners", async () => {

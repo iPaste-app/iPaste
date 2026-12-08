@@ -16,6 +16,7 @@ import {
   Share2,
   ImagePlus,
   MoreHorizontal,
+  NotebookPen,
   FileCode2,
   FileText,
   Maximize2,
@@ -40,6 +41,7 @@ import { d } from "./labels";
 import { useNoteSession } from "./useNoteSession";
 import { useDock } from "./useDock";
 import DocumentShare from "./DocumentShare.vue";
+import DocumentShortcutDialog from "./DocumentShortcutDialog.vue";
 import "./documents.css";
 const titleControl = ref<InstanceType<typeof NoteTitle>>();
 const writing = ref<HTMLElement>();
@@ -54,6 +56,7 @@ const win = getCurrentWindow(),
   moreOpen = ref(false);
 let imageWrites = Promise.resolve();
 const drawerOpen = ref(false);
+const shortcutOpen = ref(false);
 const libraryTrigger = ref<HTMLButtonElement>();
 const closeDrawer = () => {
   drawerOpen.value = false;
@@ -155,6 +158,7 @@ const {
 } = useNoteSession(
   () => editor.value,
   async (focus) => {
+    shortcutOpen.value = false;
     closeDrawer();
     if (dock.collapsed.value) await dock.expand();
     if (focus === "folder") {
@@ -167,7 +171,10 @@ const {
     }
   },
   () => imageWrites,
-  closeDrawer,
+  () => {
+    shortcutOpen.value = false;
+    closeDrawer();
+  },
 );
 async function run(job: () => Promise<unknown>) {
   try {
@@ -216,6 +223,7 @@ async function openDrawerNote(request: OpenRequest) {
 }
 const actions = computed<NoteAction[]>(() => [
   { label: d("new"), icon: Plus, run: fresh },
+  { label: d("shortcut"), icon: NotebookPen, run: () => { shortcutOpen.value = true; } },
   {
     label: d("appearance"),
     icon: Palette,
@@ -264,6 +272,7 @@ async function togglePin() {
   pin.value = !pin.value;
 }
 function closeShortcut(e: KeyboardEvent) {
+  if (shortcutOpen.value) return;
   if (!(e.ctrlKey || e.metaKey) || e.shiftKey || e.altKey || e.isComposing || e.key.toLowerCase() !== "w") return;
   e.preventDefault();
   e.stopPropagation();
@@ -452,4 +461,5 @@ onUnmounted(() => window.removeEventListener("keydown", closeShortcut, true));
     />
     <DocumentShare ref="sharing" />
   </main>
+  <DocumentShortcutDialog v-if="shortcutOpen" @close="shortcutOpen = false" />
 </template>
