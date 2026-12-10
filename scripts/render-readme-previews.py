@@ -3,6 +3,7 @@
 Install Pillow, beautifulsoup4, playwright and qrcode, then run
 `playwright install chromium` and `python scripts/render-readme-previews.py`.
 Use --browser to select an existing Chromium executable or --locale to export one language.
+Use --clipboard-menu to export the clipboard preview with the image context menu.
 """
 
 import argparse
@@ -64,7 +65,7 @@ def character_metric(locale):
     return json.loads(match[1])
 
 
-def render_locale(page, site, locale, css, qr, copy):
+def render_locale(page, site, locale, css, qr, copy, clipboard_menu):
     public = site / "public"
     source = public / ("" if locale == "en" else locale) / "index.html"
     home = BeautifulSoup(source.read_text(encoding="utf-8"), "html.parser")
@@ -87,12 +88,15 @@ def render_locale(page, site, locale, css, qr, copy):
     page.set_content(f'<!doctype html><html lang="{locale}"><meta charset="utf-8">'
                      f'<style>{css}</style><body>{sprite}{"".join(panels)}</body></html>')
     page.add_script_tag(path=LAYOUT / "scenes.js")
-    page.evaluate("renderReadmePreviews", {"locale": locale, "messages": messages, "copy": copy})
+    page.evaluate("renderReadmePreviews", {
+        "locale": locale, "messages": messages, "copy": copy, "clipboardMenu": clipboard_menu,
+    })
     page.evaluate("document.fonts.ready")
     page.evaluate("Promise.all([...document.images].map(image => image.decode()))")
     directory = OUTPUT / locale
     directory.mkdir(parents=True, exist_ok=True)
-    for name in frames:
+    filenames = {"clipboard": "clipboard-menu"} if clipboard_menu else {name: name for name in frames}
+    for name, filename in filenames.items():
         page.locator(".capture").evaluate_all(
             "(frames, id) => frames.forEach(frame => { frame.hidden = frame.id !== id; })", name)
         frame = page.locator(f"#{name}")
@@ -101,7 +105,7 @@ def render_locale(page, site, locale, css, qr, copy):
         frame.evaluate("checkPreviewGeometry")
         capture = frame.screenshot(omit_background=True, animations="disabled")
         with Image.open(BytesIO(capture)) as image:
-            image.save(directory / f"{name}.webp", quality=94, method=5)
+            image.save(directory / f"{filename}.webp", quality=94, method=5)
 
 
 def main():
@@ -110,6 +114,7 @@ def main():
     parser.add_argument("--browser", type=Path)
     locales = sorted(path.stem for path in (ROOT / "src/i18n/locales").glob("*.ts"))
     parser.add_argument("--locale", choices=locales)
+    parser.add_argument("--clipboard-menu", action="store_true")
     args = parser.parse_args()
     css = stylesheet(args.site / "public")
     copy = json.loads((LAYOUT / "content.json").read_text(encoding="utf-8"))
@@ -124,7 +129,7 @@ def main():
                                 reduced_motion="reduce", offline=True)
         selected = [args.locale] if args.locale else locales
         for locale in selected:
-            render_locale(page, args.site, locale, css, qr, copy[locale])
+            render_locale(page, args.site, locale, css, qr, copy[locale], args.clipboard_menu)
         browser.close()
 
 

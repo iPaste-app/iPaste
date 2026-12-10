@@ -93,12 +93,26 @@ function populateAccounts(frame, messages) {
   frame.querySelector("[data-count]").textContent = messages["auth.count"].replace("{count}", list.children.length);
 }
 
+function showImageContextMenu(panel, shareFrame) {
+  const grid = panel.querySelector(".aw__grid");
+  grid.insertBefore(grid.querySelector('[data-clip="file"]'), grid.querySelector('[data-clip="color"]'));
+  grid.querySelector(".is-selected").classList.remove("is-selected");
+  const imageCard = grid.querySelector('[data-clip="image"]');
+  imageCard.classList.add("is-selected");
+  const menu = shareFrame.querySelector(".demo-menu:not(.demo-submenu)").cloneNode(true);
+  menu.hidden = false;
+  menu.classList.add("readme-image-menu");
+  imageCard.append(menu);
+}
+
 function renderReadmePreviews(options) {
   const panel = document.querySelector("#clipboard .aw__topbar").parentElement;
   panel.setAttribute("data-panel", "");
   panel.querySelector(".aw__search span").textContent = options.messages["demo.search"];
   populateHistory(panel, options);
-  document.querySelector("#lan-share [data-panel]").replaceWith(panel.cloneNode(true));
+  const shareFrame = document.querySelector("#lan-share");
+  shareFrame.querySelector("[data-panel]").replaceWith(panel.cloneNode(true));
+  if (options.clipboardMenu) showImageContextMenu(panel, shareFrame);
   populateAccounts(document.querySelector("#authenticator"), options.messages);
 }
 
@@ -124,6 +138,12 @@ function checkPreviewGeometry(frame) {
   const rail = frame.querySelector(".aw__rail");
   if (rail && rail.getBoundingClientRect().bottom > cards[0].top) {
     throw new Error(`${frame.id}: the category bar overlaps the first row`);
+  }
+  const menu = frame.querySelector(".readme-image-menu")?.getBoundingClientRect();
+  if (menu && (menu.left < stage.left + stage.width / 2 || menu.right >= stage.right
+      || menu.top <= stage.top || menu.bottom >= stage.bottom)) {
+    throw new Error(`${frame.id}: image context menu must fit in the right half of the window. `
+      + JSON.stringify({ menu, stage }));
   }
   const labels = frame.querySelectorAll(".aw__cat > span, .aw__card header strong, .aw__card time, .aw__tag > span");
   const clipped = [...labels].filter(label => label.scrollWidth > label.clientWidth + 1);
