@@ -2,6 +2,7 @@ export const shortcutDefaults = {
   panel: "CommandOrControl+Shift+V",
   appCenter: "CommandOrControl+Shift+A",
   document: "CommandOrControl+Alt+N",
+  authenticator: "CommandOrControl+Alt+A",
 } as const;
 
 export type ShortcutTarget = keyof typeof shortcutDefaults;

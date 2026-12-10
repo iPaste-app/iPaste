@@ -23,6 +23,7 @@ import {
   useFileReferencePreview,
 } from "./composables/useFileReferencePreview";
 import { cleanLanguage, currentLanguage, setLanguage, t } from "./i18n";
+import type { BuiltinAppId } from "./lib/appCenter";
 import { clipImageSrc } from "./lib/clipMedia";
 import { clipFileName, fileIconSrc } from "./lib/clipFile";
 import { categoryDisplayName, clipMetricText, formatTime, typeLabel } from "./lib/format";
@@ -105,6 +106,7 @@ let itemDragState: {
 } | null = null;
 let unlistenShortcutOpened: UnlistenFn | null = null;
 let unlistenAppCenterShortcutOpened: UnlistenFn | null = null;
+let unlistenAuthenticatorShortcutOpened: UnlistenFn | null = null;
 let unlistenPanelVisibilityChanged: UnlistenFn | null = null;
 let unlistenPanelKey: UnlistenFn | null = null;
 let moveSubmenuCloseTimer: number | null = null;
@@ -256,12 +258,13 @@ function handlePanelShortcutOpened() {
   refreshFileReferencePreviews();
 }
 
-function handleAppCenterShortcutOpened() {
+function openAppCenterFromShortcut(appId: BuiltinAppId | null) {
   closeSearch(false);
   isAppCenterOpen.value = true;
   closeFloatingLayers();
   scheduleClipListScrollReset();
   blurActiveElement();
+  void nextTick(() => appCenterElement.value?.selectApp(appId));
 }
 
 onMounted(async () => {
@@ -286,7 +289,11 @@ onMounted(async () => {
     unlistenShortcutOpened = await listen("ipaste://shortcut-opened", handlePanelShortcutOpened);
     unlistenAppCenterShortcutOpened = await listen(
       "ipaste://app-center-shortcut-opened",
-      handleAppCenterShortcutOpened,
+      () => openAppCenterFromShortcut(null),
+    );
+    unlistenAuthenticatorShortcutOpened = await listen(
+      "ipaste://authenticator-shortcut-opened",
+      () => openAppCenterFromShortcut("mfa-manager"),
     );
     unlistenPanelKey = await listen<{ key: PanelKey }>("ipaste://panel-key", (event) => {
       handlePanelKey(event.payload.key);
@@ -324,6 +331,7 @@ onUnmounted(() => {
   cleanupItemDrag();
   unlistenShortcutOpened?.();
   unlistenAppCenterShortcutOpened?.();
+  unlistenAuthenticatorShortcutOpened?.();
   unlistenPanelKey?.();
   unlistenPanelVisibilityChanged?.();
   unlistenShortcutOpened = null;
@@ -1004,6 +1012,7 @@ async function openClipViewer(item: ClipViewItem) {
 
 function handleKeydown(event: KeyboardEvent) {
   if (event.defaultPrevented || event.isComposing || event.keyCode === 229) return;
+  if (event.target instanceof Element && event.target.closest("dialog[open]")) return;
 
   if (shareItem.value) {
     if (event.key === "Escape") {

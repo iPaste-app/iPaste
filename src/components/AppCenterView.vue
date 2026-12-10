@@ -31,11 +31,12 @@ async function openApp(app: AppDefinition) {
   activeAppId.value = app.id;
 }
 
-function closeApp() {
-  activeAppId.value = null;
+function selectApp(id: BuiltinAppId | null) {
+  activeAppId.value = id;
 }
 
 defineExpose({
+  selectApp,
   handleNativePanelKey: (key: string) => mfaManager.value?.handleNativePanelKey(key) ?? false,
   focusAppSearch: () => mfaManager.value?.focusAccountFilter(),
 });
@@ -79,7 +80,7 @@ defineExpose({
     </template>
 
     <template v-else>
-      <MfaManagerApp v-if="activeApp.id === 'mfa-manager'" ref="mfaManager" @back="closeApp" />
+      <MfaManagerApp v-if="activeApp.id === 'mfa-manager'" ref="mfaManager" @back="selectApp(null)" />
     </template>
   </section>
 </template>

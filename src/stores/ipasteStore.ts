@@ -43,6 +43,7 @@ export const useIpasteStore = defineStore("ipaste", () => {
   const shortcut = ref<string>(shortcutDefaults.panel);
   const documentShortcut = ref<string>(shortcutDefaults.document);
   const appCenterShortcut = ref<string>(shortcutDefaults.appCenter);
+  const authenticatorShortcut = ref<string>(shortcutDefaults.authenticator);
   const isListening = ref(true);
   const isAppendCopyEnabled = ref(false);
   const isLoading = ref(false);
@@ -111,6 +112,7 @@ export const useIpasteStore = defineStore("ipaste", () => {
       shortcut.value = snapshot.shortcut;
       appCenterShortcut.value = snapshot.settings.appCenterShortcut;
       documentShortcut.value = snapshot.settings.documentShortcut ?? shortcutDefaults.document;
+      authenticatorShortcut.value = snapshot.settings.authenticatorShortcut ?? shortcutDefaults.authenticator;
       isListening.value = snapshot.isListening;
       isAppendCopyEnabled.value = snapshot.isAppendCopyEnabled;
       retentionDays.value = snapshot.settings.retentionDays;
@@ -553,6 +555,10 @@ export const useIpasteStore = defineStore("ipaste", () => {
     applySettings(settings);
   }
 
+  async function updateAuthenticatorShortcut(value: string) {
+    applySettings(await ipasteApi.updateAuthenticatorShortcut(value));
+  }
+
   async function setAppShortcutEnabled(enabled: boolean) {
     if (!isTauri) return;
     applySettings(await ipasteApi.setAppShortcutEnabled(enabled));
@@ -666,6 +672,7 @@ export const useIpasteStore = defineStore("ipaste", () => {
     shortcut.value = snapshot.shortcut;
     appCenterShortcut.value = snapshot.settings.appCenterShortcut;
     documentShortcut.value = snapshot.settings.documentShortcut ?? shortcutDefaults.document;
+    authenticatorShortcut.value = snapshot.settings.authenticatorShortcut ?? shortcutDefaults.authenticator;
     isListening.value = snapshot.isListening;
     isAppendCopyEnabled.value = snapshot.isAppendCopyEnabled;
     retentionDays.value = snapshot.settings.retentionDays;
@@ -689,6 +696,7 @@ export const useIpasteStore = defineStore("ipaste", () => {
     shortcut: string;
     appCenterShortcut: string;
     documentShortcut?: string;
+    authenticatorShortcut?: string;
     retentionDays: number;
     appendCopyTimeoutMinutes?: number;
     panelOpenBehavior: PanelOpenBehavior;
@@ -700,6 +708,7 @@ export const useIpasteStore = defineStore("ipaste", () => {
     shortcut.value = settings.shortcut;
     appCenterShortcut.value = settings.appCenterShortcut;
     if (settings.documentShortcut !== undefined) documentShortcut.value = settings.documentShortcut;
+    if (settings.authenticatorShortcut !== undefined) authenticatorShortcut.value = settings.authenticatorShortcut;
     retentionDays.value = settings.retentionDays;
     appendCopyTimeoutMinutes.value = cleanAppendCopyTimeoutMinutes(settings.appendCopyTimeoutMinutes);
     panelOpenBehavior.value = settings.panelOpenBehavior;
@@ -875,6 +884,8 @@ export const useIpasteStore = defineStore("ipaste", () => {
     search,
     shortcut,
     appCenterShortcut,
+    authenticatorShortcut,
+    updateAuthenticatorShortcut,
     documentShortcut,
     async updateDocumentShortcut(binding: string) {
       documentShortcut.value = await ipasteApi.updateDocumentShortcut(binding);

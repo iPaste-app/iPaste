@@ -507,7 +507,7 @@ async function updateLanguage(language: Language) {
 
         <div v-else-if="activeTab === 'shortcuts'" class="settings-section">
           <div class="settings-panel settings-shortcuts-panel">
-            <ShortcutBindings v-if="!isWayland" :targets="['panel', 'appCenter']" :disabled="!preferencesLoaded" />
+            <ShortcutBindings v-if="!isWayland" :targets="['panel', 'appCenter', 'authenticator']" :disabled="!preferencesLoaded" />
 
             <section class="settings-shortcuts-item settings-shortcuts-item-column">
               <div class="settings-panel-heading">

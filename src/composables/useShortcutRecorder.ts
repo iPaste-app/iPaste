@@ -1,7 +1,7 @@
 import { onScopeDispose, reactive, ref } from "vue";
 import { d } from "../documents/labels";
 import { t } from "../i18n";
-import { getShortcutErrorMessage } from "../lib/shortcutError";
+import { getShortcutErrorMessage, shortcutConflictMessage } from "../lib/shortcutError";
 import { desktopPlatform } from "../lib/platform";
 import { shortcutDefaults, shortcutFromKeyboardEvent, shortcutsEqual, type ShortcutTarget } from "../lib/shortcuts";
 import { useIpasteStore } from "../stores/ipasteStore";
@@ -16,6 +16,7 @@ export function useShortcutRecorder() {
     panel: { read: () => store.shortcut, write: (value: string) => store.updateShortcut(value) },
     appCenter: { read: () => store.appCenterShortcut, write: (value: string) => store.updateAppCenterShortcut(value) },
     document: { read: () => store.documentShortcut, write: (value: string) => store.updateDocumentShortcut(value) },
+    authenticator: { read: () => store.authenticatorShortcut, write: (value: string) => store.updateAuthenticatorShortcut(value) },
   };
   const targets = Object.keys(bindings) as ShortcutTarget[];
   const drafts = reactive<Partial<Record<ShortcutTarget, string>>>({});
@@ -35,6 +36,7 @@ export function useShortcutRecorder() {
   function conflict(target: ShortcutTarget, value: string) {
     const other = targets.find(id => id !== target && shortcutsEqual(value, bindings[id].read(), isMac));
     if (!other) return "";
+    if (target === "authenticator" || other === "authenticator") return shortcutConflictMessage(value);
     return target === "document" || other === "document" ? d("duplicateShortcut") : t("settings.shortcuts.duplicate");
   }
 

@@ -7,6 +7,7 @@ import {
   CornerDownLeft,
   History,
   KeyRound,
+  Keyboard,
   Pencil,
   Plus,
   QrCode,
@@ -20,10 +21,12 @@ import {
 } from "lucide-vue-next";
 import { t } from "../i18n";
 import MfaAccountRow from "./MfaAccountRow.vue";
+import ShortcutBindingDialog from "./ShortcutBindingDialog.vue";
 import { useElementWidth } from "../composables/useElementWidth";
 import { clipColumnCount, selectionDelta } from "../lib/panelLayout";
 import { filterMfaAccounts } from "../lib/mfaList";
 import { ipasteApi } from "../lib/ipasteApi";
+import { formatShortcut } from "../lib/format";
 import { desktopPlatform } from "../lib/platform";
 import {
   generateTotp,
@@ -101,6 +104,10 @@ const columnCount = computed(() => clipColumnCount(listWidth.value));
 const selectedAccountId = ref<string | null>(null);
 const codeActionPending = ref(false);
 const accountFilter = ref<string | null>(null);
+const shortcutDialogOpen = ref(false);
+const shortcutLabel = computed(() =>
+  store.authenticatorShortcut ? formatShortcut(store.authenticatorShortcut) : t("settings.shortcuts.unset"),
+);
 const filterInput = ref<HTMLInputElement>();
 const filterButton = ref<HTMLButtonElement>();
 const visibleAccounts = computed(() => filterMfaAccounts(accounts.value, accountFilter.value ?? ""));
@@ -118,7 +125,6 @@ let errorTimer: number | null = null;
 
 const scanLimitOptions: HistoryScanLimit[] = [10, 20, 30, 50];
 const algorithmOptions: MfaAlgorithm[] = ["SHA1", "SHA256", "SHA512"];
-const accountCountLabel = computed(() => t("apps.mfa.accountCount", { count: accounts.value.length }));
 const parsedDraftUri = computed(() => parseOtpAuthUri(draft.secret) ?? parseOtpAuthUri(draft.sourceUri));
 const saveDisabled = computed(() =>
   isSaving.value || !(draft.name.trim() || parsedDraftUri.value?.name) || !isValidMfaSecret(normalizedDraftSecret.value),
@@ -257,7 +263,7 @@ function closeAccountFilter() {
 }
 
 function handleDocumentKeydown(event: KeyboardEvent) {
-  if (event.isComposing || event.keyCode === 229) return;
+  if (shortcutDialogOpen.value || event.isComposing || event.keyCode === 229) return;
   if (!formOpen.value && !accountContextMenu.value) handleListKeydown(event);
   if (event.key !== "Escape") return;
 
@@ -313,6 +319,7 @@ function moveSelection(delta: number) {
 
 // macOS forwards these keys while the panel leaves the destination app active.
 function handleNativePanelKey(key: string): boolean {
+  if (shortcutDialogOpen.value) return true;
   if (key === "Escape") {
     if (accountContextMenu.value) closeAccountContextMenu({ restoreFocus: true });
     else if (formOpen.value) cancelForm();
@@ -939,14 +946,27 @@ function emptyDraft(): MfaDraft {
       </aside>
     </div>
 
-    <footer v-if="!formOpen" class="mfa-list-footer">
+    <footer v-if="!formOpen && (!isWayland || visibleAccounts.length)" class="mfa-list-footer">
       <div v-if="visibleAccounts.length" class="mfa-list-shortcuts">
         <span><kbd>↑ ↓ ← →</kbd> {{ t('apps.mfa.selectAccount') }}</span>
         <span><kbd>Enter</kbd> {{ t(isWayland ? 'common.copy' : 'common.paste') }}</span>
         <span v-if="!isWayland">{{ t('apps.mfa.doubleClickPaste') }}</span>
       </div>
-      <span class="mfa-account-count">{{ accountCountLabel }}</span>
+      <button
+        v-if="!isWayland"
+        type="button"
+        class="mfa-shortcut-button"
+        :aria-label="`${t('settings.shortcuts.authenticator.title')} · ${shortcutLabel}`"
+        :data-tooltip="t('settings.tabs.shortcuts')"
+        aria-haspopup="dialog"
+        @click="shortcutDialogOpen = true"
+      >
+        <Keyboard class="size-3.5 shrink-0" aria-hidden="true" />
+        <kbd>{{ shortcutLabel }}</kbd>
+      </button>
     </footer>
+
+    <ShortcutBindingDialog v-if="shortcutDialogOpen" target="authenticator" @close="shortcutDialogOpen = false" />
 
     <div
       v-if="accountContextMenu"

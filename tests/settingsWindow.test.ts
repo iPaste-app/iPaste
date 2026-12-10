@@ -3,7 +3,7 @@ import { test } from "node:test";
 import { computed, createRenderer, markRaw, nextTick, reactive, ref } from "vue";
 import SettingsWindow from "../src/components/SettingsWindow.vue";
 import DocumentLibrary from "../src/documents/DocumentLibrary.vue";
-import DocumentShortcutDialog from "../src/documents/DocumentShortcutDialog.vue";
+import ShortcutBindingDialog from "../src/components/ShortcutBindingDialog.vue";
 import OcrSetupGuide from "../src/components/OcrSetupGuide.vue";
 import { getOcrErrorMessage, getOcrModelIssue } from "../src/lib/ocrError";
 
@@ -146,7 +146,7 @@ test("the document library edits the quick note shortcut in its own dialog and p
     assert.deepEqual(state.shortcutToggles, [false, true, false, true, false, true]);
     assert.equal(state.store.shortcut, "CommandOrControl+Shift+V");
     assert.equal(state.store.appCenterShortcut, "CommandOrControl+Shift+A");
-    button(dialog, "Close").props.onClick();
+    button(dialog, "common.close").props.onClick();
     await nextTick();
     assert.equal(all(f.root, el => el.tag === "dialog").length, 0);
   } finally { f.app.unmount(); }
@@ -180,7 +180,7 @@ test("hiding the library while the recorder is starting restores native bindings
 test("moving from settings to a document waits for the first window to restore the shared shortcuts", async () => {
   const f = fixture({ initialTab: "shortcuts" });
   const docRoot = node("root");
-  const doc = renderer.createApp(DocumentShortcutDialog);
+  const doc = renderer.createApp(ShortcutBindingDialog, { target: "document" });
   const restored = deferred();
   let queue = Promise.resolve();
   Object.defineProperty(navigator, "locks", { configurable: true, value: {
@@ -225,7 +225,7 @@ for (const navigation of [{ initialTab: "shortcuts" }, { queuedTarget: "shortcut
       await flush();
       assert.equal(text(all(f.root, el => hasClass(el, "settings-tab-active"))[0]), "settings.tabs.shortcuts");
       const recorders = all(f.root, el => hasClass(el, "shortcut-capture-button"));
-      assert.deepEqual(recorders.map(text), ["settings.shortcuts.unset", "settings.shortcuts.unset"]);
+      assert.deepEqual(recorders.map(text), ["settings.shortcuts.unset", "settings.shortcuts.unset", "CommandOrControl+Alt+A"]);
       assert.ok(!text(f.root).includes("Quick note shortcut"));
       assert.equal(state.ocrMounts, 0);
       assert.deepEqual(state.shortcutWrites, [], "loading an unset binding must not save defaults");
@@ -244,7 +244,7 @@ test("shortcut recovery navigates an existing settings window and clears only th
     state.settingsListener();
     await flush();
     const recorders = all(f.root, el => hasClass(el, "shortcut-capture-button"));
-    assert.deepEqual(recorders.map(text), ["CommandOrControl+Shift+V", "settings.shortcuts.unset"]);
+    assert.deepEqual(recorders.map(text), ["CommandOrControl+Shift+V", "settings.shortcuts.unset", "CommandOrControl+Alt+A"]);
     assert.equal(state.settingsTarget, null);
   } finally { f.preferences.resolve(); f.autostart.resolve(false); f.app.unmount(); }
 });
@@ -373,6 +373,45 @@ test("application center rejects the panel shortcut even when modifier aliases d
   } finally { f.preferences.resolve(); f.app.unmount(); }
 });
 
+test("authenticator settings reject existing bindings and retain the saved value on native rejection", async (context) => {
+  context.mock.method(console, "error", () => {});
+  const f = fixture({ initialTab: "shortcuts" });
+  try {
+    f.preferences.resolve();
+    await flush();
+    const section = all(f.root, el => hasClass(el, "settings-shortcuts-item") && text(el).includes("settings.shortcuts.authenticator.title"))[0];
+    const capture = all(section, el => hasClass(el, "shortcut-capture-button"))[0];
+    assert.equal(text(capture), "CommandOrControl+Alt+A");
+    await capture.props.onClick();
+    state.keyListeners.get("keydown")({
+      key: "n", code: "KeyN", ctrlKey: true, altKey: true,
+      preventDefault() {}, stopImmediatePropagation() {},
+    });
+    await flush();
+    assert.equal(button(section, "common.save").props.disabled, true);
+    assert.match(text(section), /Ctrl \+ Alt \+ N 已被占用/);
+    assert.deepEqual(state.shortcutWrites, []);
+
+    await capture.props.onClick();
+    state.keyListeners.get("keydown")({
+      key: "m", code: "KeyM", ctrlKey: true, altKey: true,
+      preventDefault() {}, stopImmediatePropagation() {},
+    });
+    await flush();
+    const save = button(section, "common.save");
+    for (const [nativeError, expected] of [
+      ["无法注册快捷键 Control+Alt+M：HotKey already registered: HotKey { id: 123 }", "Ctrl + Alt + M 已被占用，请尝试其他组合。"],
+      ["无法注册快捷键 Control+Alt+M：Unable to register hotkey: RegisterEventHotKey failed for KeyM", "无法注册 Ctrl + Alt + M，请尝试其他组合。"],
+    ]) {
+      state.store.updateAuthenticatorShortcut = async () => { throw nativeError; };
+      await save.props.onClick();
+      await nextTick();
+      assert.equal(text(all(section, el => el.props.role === "alert")[0]), expected);
+      assert.equal(state.store.authenticatorShortcut, "CommandOrControl+Alt+A");
+    }
+  } finally { f.preferences.resolve(); f.autostart.resolve(false); f.app.unmount(); }
+});
+
 function fixture(options: { library?: boolean; initialTab?: "ocr" | "shortcuts"; queuedTarget?: "ocr" | "shortcuts" } = {}) {
   const preferences = deferred(), autostart = deferred<boolean>();
   let preferenceReads = 0, autostartReads = 0, snapshotReads = 0;
@@ -409,9 +448,11 @@ function fixture(options: { library?: boolean; initialTab?: "ocr" | "shortcuts";
     shortcut: "CommandOrControl+Shift+V", cloud: { enabled: false, apiAddress: "", apiKey: "" },
     appCenterShortcut: "CommandOrControl+Shift+A",
     documentShortcut: "CommandOrControl+Alt+N",
+    authenticatorShortcut: "CommandOrControl+Alt+A",
     async updateDocumentShortcut(value) { state.shortcutWrites.push(["document", value]); this.documentShortcut = value; },
     async updateShortcut(value) { state.shortcutWrites.push(["panel", value]); this.shortcut = value; },
     async updateAppCenterShortcut(value) { state.shortcutWrites.push(["appCenter", value]); this.appCenterShortcut = value; },
+    async updateAuthenticatorShortcut(value) { state.shortcutWrites.push(["authenticator", value]); this.authenticatorShortcut = value; },
     async setAppShortcutEnabled(enabled) { await state.api.setAppShortcutEnabled(enabled); },
     async loadSettings() { preferenceReads++; await preferences.promise; },
     async listenForSettings() { return () => {}; },

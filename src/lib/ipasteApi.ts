@@ -3,6 +3,7 @@ import appPackage from "../../package.json";
 import { localizeFileError } from "./fileError";
 import { categoryOrderByIds, compareCategoryItemOrder, compareClipOrder } from "./clipOrder";
 import { matchesClipQuery } from "./clipSearch";
+import { shortcutDefaults } from "./shortcuts";
 import type {
   AppInfo,
   AppSettings,
@@ -147,6 +148,7 @@ const mockSnapshot: AppSnapshot = {
   settings: {
     shortcut: "CommandOrControl+Shift+V",
     appCenterShortcut: "CommandOrControl+Shift+A",
+    authenticatorShortcut: shortcutDefaults.authenticator,
     retentionDays: 30,
     appendCopyTimeoutMinutes: 1,
     panelOpenBehavior: "history",
@@ -530,6 +532,10 @@ export const ipasteApi = {
   },
   updateDocumentShortcut(binding: string) {
     return call<string>("doc_shortcut", { binding }, binding);
+  },
+  updateAuthenticatorShortcut(shortcut: string) {
+    if (!isTauri) mockSnapshot.settings.authenticatorShortcut = shortcut;
+    return call<AppSettings>("update_authenticator_shortcut", { shortcut }, mockSnapshot.settings);
   },
   setAppShortcutEnabled(enabled: boolean) {
     return call<AppSettings>("set_app_shortcut_enabled", { enabled }, mockSnapshot.settings);

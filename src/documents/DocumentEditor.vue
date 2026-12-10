@@ -41,7 +41,7 @@ import { d } from "./labels";
 import { useNoteSession } from "./useNoteSession";
 import { useDock } from "./useDock";
 import DocumentShare from "./DocumentShare.vue";
-import DocumentShortcutDialog from "./DocumentShortcutDialog.vue";
+import ShortcutBindingDialog from "../components/ShortcutBindingDialog.vue";
 import "./documents.css";
 const titleControl = ref<InstanceType<typeof NoteTitle>>();
 const writing = ref<HTMLElement>();
@@ -461,5 +461,5 @@ onUnmounted(() => window.removeEventListener("keydown", closeShortcut, true));
     />
     <DocumentShare ref="sharing" />
   </main>
-  <DocumentShortcutDialog v-if="shortcutOpen" @close="shortcutOpen = false" />
+  <ShortcutBindingDialog v-if="shortcutOpen" target="document" @close="shortcutOpen = false" />
 </template>

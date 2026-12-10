@@ -1,8 +1,9 @@
+use std::sync::Mutex;
 use tauri::Manager;
 use tauri_plugin_global_shortcut::{Error as RegistrationError, GlobalShortcutExt, Shortcut};
 
 use super::{
-    clean_shortcut, emit_settings_changed, ensure_shortcuts_differ, show_settings_window,
+    clean_shortcut, emit_settings_changed, ensure_shortcuts_differ, shortcut_matches, show_settings_window,
     AppSettings, AppState, Store,
 };
 
@@ -11,16 +12,18 @@ pub(super) enum ShortcutTarget {
     Panel,
     AppCenter,
     Document,
+    Authenticator,
 }
 
 impl ShortcutTarget {
-    const ALL: [Self; 3] = [Self::Panel, Self::AppCenter, Self::Document];
+    const ALL: [Self; 4] = [Self::Panel, Self::AppCenter, Self::Document, Self::Authenticator];
 
     fn configured(self, settings: &AppSettings) -> &str {
         match self {
             Self::Panel => &settings.shortcut,
             Self::Document => &settings.document_shortcut,
             Self::AppCenter => &settings.app_center_shortcut,
+            Self::Authenticator => &settings.authenticator_shortcut,
         }
     }
 
@@ -29,12 +32,14 @@ impl ShortcutTarget {
             Self::Panel => store.update_shortcut(shortcut),
             Self::Document => store.update_shortcut_settings(&[("document_shortcut", &shortcut)]),
             Self::AppCenter => store.update_app_center_shortcut(shortcut),
+            Self::Authenticator => store.update_shortcut_settings(&[("authenticator_shortcut", &shortcut)]),
         }
     }
 
     fn clear(self, store: &Store, settings: &AppSettings) -> Result<AppSettings, String> {
         let (panel, app_center) = match self {
             Self::Document => return store.update_shortcut_settings(&[("document_shortcut", "")]),
+            Self::Authenticator => return store.update_shortcut_settings(&[("authenticator_shortcut", "")]),
             Self::Panel => ("", settings.app_center_shortcut.as_str()),
             Self::AppCenter => (settings.shortcut.as_str(), ""),
         };
@@ -44,18 +49,30 @@ impl ShortcutTarget {
             ("shortcut", panel),
             ("app_center_shortcut", app_center),
             ("document_shortcut", &settings.document_shortcut),
+            ("authenticator_shortcut", &settings.authenticator_shortcut),
         ])
     }
 
-    fn set_active(self, state: &AppState, shortcut: &str) -> Result<(), String> {
-        let active = match self {
+    fn active(self, state: &AppState) -> &Mutex<String> {
+        match self {
             Self::Panel => &state.active_shortcut,
             Self::Document => &state.active_document_shortcut,
             Self::AppCenter => &state.active_app_center_shortcut,
-        };
-        *active.lock().map_err(|error| error.to_string())? = shortcut.to_string();
+            Self::Authenticator => &state.active_authenticator_shortcut,
+        }
+    }
+
+    fn set_active(self, state: &AppState, shortcut: &str) -> Result<(), String> {
+        *self.active(state).lock().map_err(|error| error.to_string())? = shortcut.to_string();
         Ok(())
     }
+}
+
+pub(super) fn active_binding(state: &AppState, shortcut: &Shortcut) -> Option<(ShortcutTarget, String)> {
+    ShortcutTarget::ALL.into_iter().find_map(|target| {
+        let binding = target.active(state).lock().ok()?;
+        shortcut_matches(shortcut, &binding).then(|| (target, binding.clone()))
+    })
 }
 
 struct RegistrationOutcome {
@@ -175,10 +192,9 @@ pub(super) fn set_enabled(
         }
     } else {
         let settings = state.store.settings()?;
-        unregister(app, &settings.shortcut)?;
-        if let Err(error) = unregister(app, &settings.app_center_shortcut)
-            .and_then(|_| unregister(app, &settings.document_shortcut))
-        {
+        let result = ShortcutTarget::ALL.into_iter()
+            .try_for_each(|target| unregister(app, target.configured(&settings)));
+        if let Err(error) = result {
             if restore(app, state)? {
                 open_shortcut_settings(app);
             }
@@ -216,7 +232,9 @@ pub(super) fn update(
         if target != other {
             ensure_shortcuts_differ(&shortcut, other.configured(&previous_settings)).map_err(
                 |error| {
-                    if target == ShortcutTarget::Document || other == ShortcutTarget::Document {
+                    if target == ShortcutTarget::Authenticator || other == ShortcutTarget::Authenticator {
+                        "SHORTCUT_CONFLICT".to_string()
+                    } else if target == ShortcutTarget::Document || other == ShortcutTarget::Document {
                         "速记快捷键不能与其他快捷键相同。".to_string()
                     } else {
                         error

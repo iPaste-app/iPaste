@@ -108,15 +108,12 @@ function pasteRow() {
 }
 
 .mfa-account-row.is-selected,
-.mfa-account-row.is-menu-open {
+.mfa-account-row.is-menu-open,
+.mfa-account-row:focus-visible {
   border-color: var(--theme-accent-hover);
+  outline: none;
   background: #fff;
   box-shadow: 0 0 0 3px rgba(var(--theme-accent-rgb), 0.2), 0 10px 24px rgba(var(--theme-accent-rgb), 0.12);
-}
-
-.mfa-account-row:focus-visible {
-  outline: 2px solid var(--theme-accent-hover);
-  outline-offset: 2px;
 }
 
 .mfa-account-identity {

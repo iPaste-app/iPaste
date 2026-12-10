@@ -3,7 +3,9 @@ import { test } from "node:test";
 import { createRenderer, h, markRaw, nextTick, reactive } from "vue";
 import MfaManagerApp from "../src/components/MfaManagerApp.vue";
 import MfaAccountRow from "../src/components/MfaAccountRow.vue";
+import { formatShortcut } from "../src/lib/format";
 import { generateTotp } from "../src/lib/mfa";
+import { shortcutDefaults } from "../src/lib/shortcuts";
 
 const state = globalThis.__mfaTest;
 const fixtureAccounts = [
@@ -14,6 +16,7 @@ const flush = () => new Promise(resolve => setImmediate(resolve));
 class HostNode {
   props = {};
   value = "";
+  open = false;
   listeners = new Map<string, Function>();
   children: HostNode[] = [];
   parent: HostNode | null = null;
@@ -36,6 +39,12 @@ class HostNode {
   querySelector(selector) { return this.children.flatMap(child => all(child, el => el.matches(selector)))[0] ?? null; }
   focus() { document.activeElement = this; }
   scrollIntoView() {}
+  showModal() { this.open = true; }
+  close() {
+    if (!this.open) return;
+    this.open = false;
+    this.props.onClose?.();
+  }
 }
 globalThis.HTMLElement = HostNode;
 const renderer = createRenderer({
@@ -58,6 +67,20 @@ function key(target, value, extras = {}) { state.listeners.get("keydown")(event(
 
 async function fixture(accounts = fixtureAccounts) {
   const writes = [];
+  state.store = reactive({
+    clips: [],
+    shortcut: shortcutDefaults.panel,
+    appCenterShortcut: shortcutDefaults.appCenter,
+    documentShortcut: shortcutDefaults.document,
+    authenticatorShortcut: shortcutDefaults.authenticator,
+    async loadSettings() {},
+    async listenForSettings() { return () => {}; },
+    async setAppShortcutEnabled() {},
+    async updateAuthenticatorShortcut(value) {
+      writes.push(["shortcut", value]);
+      this.authenticatorShortcut = value;
+    },
+  });
   state.api = {
     listMfaAccounts: async () => accounts,
     copyTextEphemeral: async code => { writes.push(["copy", code]); },
@@ -96,8 +119,9 @@ test("native panel keys select and paste MFA accounts without browser focus", as
     assert.equal(f.manager.handleNativePanelKey("Escape"), true);
     await nextTick();
     assert.equal(f.rows().length, 2);
-    const count = all(f.root, el => el.matches(".mfa-account-count"))[0];
-    assert.ok(count.parent.matches(".mfa-list-footer"));
+    assert.equal(all(f.root, el => el.matches(".mfa-account-count")).length, 0);
+    const shortcut = all(f.root, el => el.matches(".mfa-shortcut-button"))[0];
+    assert.ok(shortcut.parent.matches(".mfa-list-footer"));
     assert.equal(all(f.root, el => el.matches(".mfa-toolbar-icon")).length, 0);
     all(f.root, el => el.tag === "button" && text(el).includes("apps.mfa.add"))[0].props.onClick();
     await nextTick();
@@ -115,6 +139,33 @@ test("native panel keys select and paste MFA accounts without browser focus", as
     assert.equal(f.navigation.backCount, 0);
     back.props.onClick(event(back));
     assert.equal(f.navigation.backCount, 1);
+  } finally { f.app.unmount(); }
+});
+
+test("the MFA footer opens the shared recorder and reflects the saved shortcut", async () => {
+  const f = await fixture();
+  try {
+    const shortcut = all(f.root, el => el.matches(".mfa-shortcut-button"))[0];
+    shortcut.props.onClick();
+    await flush();
+    const dialog = all(f.root, el => el.tag === "dialog")[0];
+    assert.equal(dialog.open, true);
+    assert.equal(dialog.props["aria-labelledby"], "shortcut-title-authenticator");
+    assert.equal(f.manager.handleNativePanelKey("Enter"), true);
+    const capture = all(dialog, el => el.matches(".shortcut-capture-button"))[0];
+    await capture.props.onClick();
+    state.windowListeners.get("keydown")({
+      key: "b", code: "KeyB", ctrlKey: true, altKey: true,
+      preventDefault() {}, stopImmediatePropagation() {},
+    });
+    await flush();
+    await all(dialog, el => el.tag === "button" && text(el) === "common.save")[0].props.onClick();
+    await nextTick();
+    assert.deepEqual(f.writes, [["shortcut", "Control+Alt+B"]]);
+    assert.equal(text(shortcut), formatShortcut("Control+Alt+B"));
+    all(dialog, el => el.props["aria-label"] === "common.close")[0].props.onClick();
+    await nextTick();
+    assert.equal(all(f.root, el => el.tag === "dialog").length, 0);
   } finally { f.app.unmount(); }
 });
 
@@ -217,11 +268,13 @@ test("two-column selection follows the grid for DOM and native keys", async () =
     f.manager.handleNativePanelKey("ArrowRight");
     await nextTick();
     assert.equal(f.rows()[3].props.tabindex, 0);
+    assert.equal(document.activeElement, f.rows()[3]);
     key(f.rows()[3], "ArrowUp");
     await nextTick();
     assert.equal(f.rows()[1].props.tabindex, 0);
     f.manager.handleNativePanelKey("ArrowLeft");
     await nextTick();
     assert.equal(f.rows()[0].props.tabindex, 0);
+    assert.equal(document.activeElement, f.rows()[0]);
   } finally { f.app.unmount(); state.listWidth = 300; }
 });

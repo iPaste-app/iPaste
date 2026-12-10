@@ -1,11 +1,12 @@
 <script setup lang="ts">
 import { onBeforeUnmount, onMounted, ref } from "vue";
 import { X } from "lucide-vue-next";
-import ShortcutBindings from "../components/ShortcutBindings.vue";
+import ShortcutBindings from "./ShortcutBindings.vue";
 import { t } from "../i18n";
+import type { ShortcutTarget } from "../lib/shortcuts";
 import { useIpasteStore } from "../stores/ipasteStore";
-import { d } from "./labels";
 
+defineProps<{ target: ShortcutTarget }>();
 defineEmits<{ close: [] }>();
 const store = useIpasteStore();
 const dialog = ref<HTMLDialogElement>();
@@ -30,11 +31,18 @@ onBeforeUnmount(() => dialog.value?.close());
 </script>
 
 <template>
-  <dialog ref="dialog" class="document-shortcut-dialog" aria-labelledby="shortcut-title-document" @close="$emit('close')" @click.self="dialog?.close()">
+  <dialog
+    ref="dialog"
+    class="shortcut-binding-dialog"
+    :aria-labelledby="`shortcut-title-${target}`"
+    aria-modal="true"
+    @close="$emit('close')"
+    @click.self="dialog?.close()"
+  >
     <div class="dialog-content">
-      <ShortcutBindings :targets="['document']" :disabled="!ready">
+      <ShortcutBindings :targets="[target]" :disabled="!ready">
         <template #heading-action>
-          <button type="button" class="icon-button" :aria-label="d('dismiss')" @click="dialog?.close()">
+          <button type="button" class="icon-button" :aria-label="t('common.close')" @click="dialog?.close()">
             <X class="size-4" aria-hidden="true" />
           </button>
         </template>
@@ -48,7 +56,7 @@ onBeforeUnmount(() => dialog.value?.close());
 </template>
 
 <style scoped>
-.document-shortcut-dialog {
+.shortcut-binding-dialog {
   width: min(32rem, calc(100% - 2rem));
   max-height: calc(100% - 2rem);
   margin: auto;
@@ -58,7 +66,7 @@ onBeforeUnmount(() => dialog.value?.close());
   padding: 0;
   box-shadow: 0 8px 28px #142c3426;
 }
-.document-shortcut-dialog::backdrop {
+.shortcut-binding-dialog::backdrop {
   background: #142c3440;
 }
 .dialog-content {

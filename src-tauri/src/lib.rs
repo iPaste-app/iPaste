@@ -123,6 +123,7 @@ const CLIP_VIEWER_WINDOW_PREFIX: &str = "clip-viewer-";
 const DEFAULT_SHORTCUT: &str = "CommandOrControl+Shift+V";
 const DEFAULT_DOCUMENT_SHORTCUT: &str = "CommandOrControl+Alt+N";
 const DEFAULT_APP_CENTER_SHORTCUT: &str = "CommandOrControl+Shift+A";
+const DEFAULT_AUTHENTICATOR_SHORTCUT: &str = "CommandOrControl+Alt+A";
 const FALLBACK_APP_CENTER_SHORTCUT: &str = "CommandOrControl+Alt+Shift+A";
 #[cfg(target_os = "windows")]
 const OCR_DIR: &str = "ocr";
@@ -540,6 +541,7 @@ struct AppSettings {
     shortcut: String,
     app_center_shortcut: String,
     document_shortcut: String,
+    authenticator_shortcut: String,
     retention_days: i64,
     append_copy_timeout_minutes: i64,
     panel_open_behavior: String,
@@ -814,6 +816,7 @@ struct AppState {
     active_shortcut: Arc<Mutex<String>>,
     active_app_center_shortcut: Arc<Mutex<String>>,
     active_document_shortcut: Arc<Mutex<String>>,
+    active_authenticator_shortcut: Arc<Mutex<String>>,
     is_app_shortcut_enabled: Arc<Mutex<bool>>,
     shortcut_operation: Mutex<()>,
     #[cfg(target_os = "macos")]
@@ -943,6 +946,16 @@ impl Store {
         )?;
 
         pinning::migrate(conn)?;
+
+        if self.setting_value_with_conn(conn, "authenticator_shortcut")?.is_none() {
+            // Keep older bindings if one already uses the new default.
+            let settings = self.settings_with_conn(conn)?;
+            conn.execute(
+                "INSERT OR IGNORE INTO settings (key, value) VALUES ('authenticator_shortcut', ?1)",
+                [&settings.authenticator_shortcut],
+            )
+            .map_err(|error| error.to_string())?;
+        }
 
         self.migrate_image_data_urls(conn)?;
         self.remove_empty_default_categories(conn)
@@ -1212,10 +1225,21 @@ impl Store {
             .all(|other| ensure_shortcuts_differ(other, &document_shortcut).is_ok()) {
             document_shortcut
         } else { String::new() };
+        let mut authenticator_shortcut = self
+            .setting_value_with_conn(conn, "authenticator_shortcut")?
+            .and_then(|value| clean_shortcut(value).ok())
+            .unwrap_or_else(|| DEFAULT_AUTHENTICATOR_SHORTCUT.into());
+        if [&shortcut, &app_center_shortcut, &document_shortcut]
+            .into_iter()
+            .any(|other| ensure_shortcuts_differ(other, &authenticator_shortcut).is_err())
+        {
+            authenticator_shortcut.clear();
+        }
         Ok(AppSettings {
             shortcut,
             document_shortcut,
             app_center_shortcut,
+            authenticator_shortcut,
             retention_days,
             append_copy_timeout_minutes,
             panel_open_behavior,
@@ -3062,6 +3086,15 @@ async fn update_app_center_shortcut(
 }
 
 #[tauri::command]
+async fn update_authenticator_shortcut(
+    app: tauri::AppHandle,
+    state: tauri::State<'_, AppState>,
+    shortcut: String,
+) -> Result<AppSettings, String> {
+    app_shortcuts::update(&app, &state, app_shortcuts::ShortcutTarget::Authenticator, shortcut)
+}
+
+#[tauri::command]
 async fn set_app_shortcut_enabled(
     app: tauri::AppHandle,
     state: tauri::State<'_, AppState>,
@@ -3653,47 +3686,31 @@ pub fn run() {
                     let Some(state) = app.try_state::<AppState>() else {
                         return;
                     };
-                    let Ok(active_shortcut) =
-                        state.active_shortcut.lock().map(|value| value.clone())
-                    else {
+                    let Some((target, binding)) = app_shortcuts::active_binding(&state, shortcut) else {
                         return;
                     };
-                    let Ok(active_app_center_shortcut) = state
-                        .active_app_center_shortcut
-                        .lock()
-                        .map(|value| value.clone())
-                    else {
-                        return;
+                    use app_shortcuts::ShortcutTarget;
+                    let panel_event = match target {
+                        ShortcutTarget::Panel => "ipaste://shortcut-opened",
+                        ShortcutTarget::AppCenter => "ipaste://app-center-shortcut-opened",
+                        ShortcutTarget::Authenticator => "ipaste://authenticator-shortcut-opened",
+                        ShortcutTarget::Document => {
+                            let app = app.clone();
+                            thread::spawn(move || {
+                                if let Err(error) = documents::windows::open(&app, false, None) {
+                                    eprintln!("Open document: {error}");
+                                }
+                            });
+                            return;
+                        }
                     };
-                    if state.active_document_shortcut.lock().is_ok_and(|s| shortcut_matches(shortcut, &s)) {
-                        let app = app.clone();
-                        thread::spawn(move || {
-                            if let Err(error) = documents::windows::open(&app, false, None) {
-                                eprintln!("Open document: {error}");
-                            }
-                        });
-                        return;
-                    }
-                    let opens_app_center = shortcut_matches(shortcut, &active_app_center_shortcut);
-                    if !opens_app_center && !shortcut_matches(shortcut, &active_shortcut) {
-                        return;
-                    }
 
                     remember_target_app_for_paste(app);
                     let app = app.clone();
-                    let opened_shortcut = if opens_app_center {
-                        active_app_center_shortcut
-                    } else {
-                        active_shortcut
-                    };
                     thread::spawn(move || {
-                        let _ = show_main_window(&app, MainWindowActivation::PreserveCurrentApp);
-                        let event_name = if opens_app_center {
-                            "ipaste://app-center-shortcut-opened"
-                        } else {
-                            "ipaste://shortcut-opened"
-                        };
-                        let _ = app.emit(event_name, opened_shortcut);
+                        if show_main_window(&app, MainWindowActivation::PreserveCurrentApp).is_ok() {
+                            let _ = app.emit(panel_event, binding);
+                        }
                     });
                 })
                 .build(),
@@ -3754,6 +3771,7 @@ pub fn run() {
             mark_star_prompt_starred,
             update_append_copy_timeout,
             update_shortcut,
+            update_authenticator_shortcut,
             update_app_center_shortcut,
             set_app_shortcut_enabled,
             update_panel_open_behavior,
@@ -3855,6 +3873,9 @@ pub fn run() {
                 main_window_activation: Arc::new(Mutex::new(MainWindowActivation::Activate)),
                 active_shortcut: Arc::new(Mutex::new(settings.shortcut.clone())),
                 active_document_shortcut: Arc::new(Mutex::new(settings.document_shortcut.clone())),
+                active_authenticator_shortcut: Arc::new(Mutex::new(
+                    settings.authenticator_shortcut.clone(),
+                )),
                 active_app_center_shortcut: Arc::new(Mutex::new(
                     settings.app_center_shortcut.clone(),
                 )),

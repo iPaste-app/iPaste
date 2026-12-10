@@ -19,7 +19,7 @@ import { docApi, type Entry, type Folder } from "./api";
 import { d } from "./labels";
 import { currentLocale } from "../i18n";
 import DocumentDeleteItem from "./DocumentDeleteItem.vue";
-import DocumentShortcutDialog from "./DocumentShortcutDialog.vue";
+import ShortcutBindingDialog from "../components/ShortcutBindingDialog.vue";
 import { desktopPlatform } from "../lib/platform";
 import DocumentShare from "./DocumentShare.vue";
 import "./documents.css";
@@ -338,5 +338,5 @@ async function act(
     </div>
     <DocumentShare :key="shareKey" ref="sharing" />
   </main>
-  <DocumentShortcutDialog v-if="shortcutOpen" @close="shortcutOpen = false" />
+  <ShortcutBindingDialog v-if="shortcutOpen" target="document" @close="shortcutOpen = false" />
 </template>

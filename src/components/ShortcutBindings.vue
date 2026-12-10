@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed } from "vue";
-import { AlertCircle, AppWindow, CheckCircle2, Grid2X2, Keyboard, NotebookPen, RotateCcw, Save } from "lucide-vue-next";
+import { AlertCircle, AppWindow, CheckCircle2, Grid2X2, Keyboard, NotebookPen, RotateCcw, Save, ShieldCheck } from "lucide-vue-next";
 import { useShortcutRecorder } from "../composables/useShortcutRecorder";
 import { d } from "../documents/labels";
 import { t } from "../i18n";
@@ -10,9 +10,10 @@ import type { ShortcutTarget } from "../lib/shortcuts";
 const props = defineProps<{ targets: readonly ShortcutTarget[]; disabled?: boolean }>();
 const { recording, saving, feedback, valueFor, canSave, startRecording, restoreDefault, save } = useShortcutRecorder();
 const actions = computed(() => ({
-  panel: { icon: AppWindow, title: t("settings.shortcuts.global.title"), description: t("settings.shortcuts.global.description") },
-  appCenter: { icon: Grid2X2, title: t("settings.shortcuts.appCenter.title"), description: t("settings.shortcuts.appCenter.description") },
-  document: { icon: NotebookPen, title: d("shortcut"), description: "" },
+  panel: { icon: AppWindow, title: t("settings.shortcuts.global.title") },
+  appCenter: { icon: Grid2X2, title: t("settings.shortcuts.appCenter.title") },
+  document: { icon: NotebookPen, title: d("shortcut") },
+  authenticator: { icon: ShieldCheck, title: t("settings.shortcuts.authenticator.title") },
 }));
 
 function keyLabel(target: ShortcutTarget) {
@@ -31,7 +32,6 @@ function keyLabel(target: ShortcutTarget) {
       </div>
       <div class="min-w-0 flex-1">
         <h2 :id="`shortcut-title-${id}`" class="text-sm font-semibold text-slate-950">{{ actions[id].title }}</h2>
-        <p v-if="actions[id].description" class="mt-1 text-sm text-slate-500">{{ actions[id].description }}</p>
       </div>
       <slot name="heading-action" />
     </div>

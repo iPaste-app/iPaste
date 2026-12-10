@@ -1,8 +1,15 @@
 use super::*;
 use crate::{
-    new_id, DEFAULT_APP_CENTER_SHORTCUT, DEFAULT_DOCUMENT_SHORTCUT, DEFAULT_SHORTCUT,
-    FALLBACK_APP_CENTER_SHORTCUT,
+    new_id, DEFAULT_APP_CENTER_SHORTCUT, DEFAULT_AUTHENTICATOR_SHORTCUT,
+    DEFAULT_DOCUMENT_SHORTCUT, DEFAULT_SHORTCUT, FALLBACK_APP_CENTER_SHORTCUT,
 };
+
+const DEFAULT_BINDINGS: [&str; 4] = [
+    DEFAULT_SHORTCUT,
+    DEFAULT_APP_CENTER_SHORTCUT,
+    DEFAULT_DOCUMENT_SHORTCUT,
+    DEFAULT_AUTHENTICATOR_SHORTCUT,
+];
 
 struct Fixture(Store);
 
@@ -38,23 +45,12 @@ fn shortcuts_without_saved_values_keep_the_defaults() {
     })
     .unwrap();
     assert!(outcome.errors.is_empty());
-    assert_eq!(
-        attempted,
-        [
-            DEFAULT_SHORTCUT,
-            DEFAULT_APP_CENTER_SHORTCUT,
-            DEFAULT_DOCUMENT_SHORTCUT
-        ]
-    );
+    assert_eq!(attempted, DEFAULT_BINDINGS);
 }
 
 #[test]
 fn shortcuts_clear_only_the_conflicting_binding_and_stay_unset_after_restart() {
-    for conflicting in [
-        DEFAULT_SHORTCUT,
-        DEFAULT_APP_CENTER_SHORTCUT,
-        DEFAULT_DOCUMENT_SHORTCUT,
-    ] {
+    for conflicting in DEFAULT_BINDINGS {
         let fixture = Fixture::new();
         let mut attempted = Vec::new();
         let outcome = register_configured_shortcuts(&fixture.0, |shortcut| {
@@ -67,26 +63,13 @@ fn shortcuts_clear_only_the_conflicting_binding_and_stay_unset_after_restart() {
         })
         .unwrap();
         assert_eq!(outcome.errors.len(), 1);
-        assert_eq!(
-            attempted,
-            [
-                DEFAULT_SHORTCUT,
-                DEFAULT_APP_CENTER_SHORTCUT,
-                DEFAULT_DOCUMENT_SHORTCUT
-            ]
-        );
-        let expected_panel = if conflicting == DEFAULT_SHORTCUT {
-            ""
-        } else {
-            DEFAULT_SHORTCUT
-        };
-        let expected_center = if conflicting == DEFAULT_APP_CENTER_SHORTCUT {
-            ""
-        } else {
-            DEFAULT_APP_CENTER_SHORTCUT
-        };
-        assert_eq!(outcome.settings.shortcut, expected_panel);
-        assert_eq!(outcome.settings.app_center_shortcut, expected_center);
+        assert_eq!(attempted, DEFAULT_BINDINGS);
+        for (target, default) in ShortcutTarget::ALL.into_iter().zip(DEFAULT_BINDINGS) {
+            assert_eq!(
+                target.configured(&outcome.settings),
+                if conflicting == default { "" } else { default },
+            );
+        }
 
         let reopened = Store {
             db_path: fixture.0.db_path.clone(),
@@ -99,20 +82,24 @@ fn shortcuts_clear_only_the_conflicting_binding_and_stay_unset_after_restart() {
         })
         .unwrap();
         assert!(restored.errors.is_empty());
-        assert_eq!(restored.settings.shortcut, expected_panel);
-        assert_eq!(restored.settings.app_center_shortcut, expected_center);
-        assert_eq!(attempted.len(), 2);
-        assert!(!attempted.iter().any(|shortcut| shortcut == conflicting));
+        assert_eq!(
+            attempted,
+            DEFAULT_BINDINGS
+                .into_iter()
+                .filter(|binding| *binding != conflicting)
+                .collect::<Vec<_>>(),
+        );
     }
 }
 
 #[test]
-fn shortcuts_can_both_be_unset_and_later_configured_independently() {
+fn shortcuts_can_all_be_unset_and_later_configured_independently() {
     let fixture = Fixture::new();
     let outcome = register_configured_shortcuts(&fixture.0, |_| Err(conflict())).unwrap();
-    assert_eq!(outcome.errors.len(), 3);
-    assert!(outcome.settings.shortcut.is_empty());
-    assert!(outcome.settings.app_center_shortcut.is_empty());
+    assert_eq!(outcome.errors.len(), DEFAULT_BINDINGS.len());
+    for target in ShortcutTarget::ALL {
+        assert!(target.configured(&outcome.settings).is_empty());
+    }
     assert!(ensure_shortcuts_differ("", "").is_ok());
     register_configured_shortcuts(&fixture.0, |_| {
         panic!("unset shortcuts must not be registered")
@@ -132,6 +119,34 @@ fn shortcuts_can_both_be_unset_and_later_configured_independently() {
     assert!(restored.settings.shortcut.is_empty());
     assert_eq!(restored.settings.app_center_shortcut, "Control+Alt+M");
     assert_eq!(attempted, ["Control+Alt+M"]);
+}
+
+#[test]
+fn migration_preserves_existing_bindings_that_use_the_authenticator_default() {
+    for (key, target) in [
+        ("shortcut", ShortcutTarget::Panel),
+        ("app_center_shortcut", ShortcutTarget::AppCenter),
+        ("document_shortcut", ShortcutTarget::Document),
+    ] {
+        let fixture = Fixture::new();
+        let conn = fixture.0.connect().unwrap();
+        conn.execute("DELETE FROM settings WHERE key = 'authenticator_shortcut'", [])
+            .unwrap();
+        conn.execute(
+            "INSERT OR REPLACE INTO settings (key, value) VALUES (?1, ?2)",
+            (key, DEFAULT_AUTHENTICATOR_SHORTCUT),
+        )
+        .unwrap();
+
+        fixture.0.migrate(&conn).unwrap();
+        let settings = fixture.0.settings().unwrap();
+        assert_eq!(target.configured(&settings), DEFAULT_AUTHENTICATOR_SHORTCUT);
+        assert_eq!(settings.authenticator_shortcut, "");
+        assert_eq!(
+            fixture.0.setting_value_with_conn(&conn, "authenticator_shortcut").unwrap(),
+            Some(String::new()),
+        );
+    }
 }
 
 #[test]
@@ -160,7 +175,8 @@ fn shortcuts_preserve_the_other_legacy_binding_when_clearing_a_conflict() {
         [
             DEFAULT_APP_CENTER_SHORTCUT,
             FALLBACK_APP_CENTER_SHORTCUT,
-            DEFAULT_DOCUMENT_SHORTCUT
+            DEFAULT_DOCUMENT_SHORTCUT,
+            DEFAULT_AUTHENTICATOR_SHORTCUT,
         ]
     );
     assert!(outcome.settings.shortcut.is_empty());
@@ -183,7 +199,7 @@ fn shortcuts_do_not_erase_configuration_for_unrelated_registration_errors() {
         ))
     })
     .unwrap();
-    assert_eq!(outcome.errors.len(), 3);
+    assert_eq!(outcome.errors.len(), DEFAULT_BINDINGS.len());
     assert_eq!(outcome.settings.shortcut, DEFAULT_SHORTCUT);
     assert_eq!(
         outcome.settings.app_center_shortcut,
@@ -213,14 +229,7 @@ fn shortcuts_still_try_the_other_binding_when_clearing_a_conflict_cannot_be_save
         }
     })
     .unwrap();
-    assert_eq!(
-        attempted,
-        [
-            DEFAULT_SHORTCUT,
-            DEFAULT_APP_CENTER_SHORTCUT,
-            DEFAULT_DOCUMENT_SHORTCUT
-        ]
-    );
+    assert_eq!(attempted, DEFAULT_BINDINGS);
     assert_eq!(outcome.errors.len(), 2);
     assert_eq!(fixture.0.settings().unwrap().shortcut, DEFAULT_SHORTCUT);
 }

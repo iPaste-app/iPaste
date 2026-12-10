@@ -112,6 +112,7 @@ export type AppSettings = {
   shortcut: string;
   appCenterShortcut: string;
   documentShortcut?: string;
+  authenticatorShortcut?: string;
   retentionDays: number;
   appendCopyTimeoutMinutes: number;
   panelOpenBehavior: PanelOpenBehavior;

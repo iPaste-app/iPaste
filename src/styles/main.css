@@ -787,14 +787,6 @@ body.ipaste-preserve-current-app .global-tooltip,
   border-color: var(--theme-accent);
 }
 
-.mfa-account-count {
-  flex: 0 0 auto;
-  margin-left: auto;
-  color: #64748b;
-  font-size: 0.75rem;
-  font-variant-numeric: tabular-nums;
-}
-
 .mfa-list-footer {
   display: flex;
   flex: 0 0 auto;
@@ -805,6 +797,21 @@ body.ipaste-preserve-current-app .global-tooltip,
   padding: 0.5rem 1rem;
   color: #64748b;
   font-size: 0.6875rem;
+}
+
+.mfa-shortcut-button {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 0.375rem;
+  margin-inline-start: auto;
+  border-radius: 0.375rem;
+  padding: 0.125rem 0.25rem;
+}
+
+.mfa-shortcut-button:hover {
+  background: var(--theme-accent-soft);
+  color: var(--theme-accent-hover);
 }
 
 .mfa-list-shortcuts {
@@ -821,7 +828,7 @@ body.ipaste-preserve-current-app .global-tooltip,
   gap: 0.375rem;
 }
 
-.mfa-list-shortcuts kbd {
+.mfa-list-footer kbd {
   border: 1px solid #e2e8f0;
   border-radius: 0.25rem;
   padding: 0.0625rem 0.25rem;
