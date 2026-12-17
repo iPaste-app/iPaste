@@ -2,6 +2,10 @@ use crate::{position_window_near_cursor, AppState, WindowGeometry};
 use serde::{Deserialize, Serialize};
 use std::sync::Mutex;
 use tauri::{Emitter, Manager, State, WebviewUrl, WebviewWindowBuilder};
+
+#[cfg(target_os = "windows")]
+mod dock;
+
 const EDITOR: &str = "doc-editor";
 const LIBRARY: &str = "doc-library";
 const GEOMETRY: WindowGeometry = WindowGeometry {
@@ -44,6 +48,26 @@ fn library_window(app: &tauri::AppHandle) -> Result<tauri::WebviewWindow, String
     .disable_drag_drop_handler()
     .build()
     .map_err(super::err)
+}
+
+#[tauri::command]
+pub(crate) fn doc_set_docked(window: tauri::WebviewWindow, docked: bool) -> Result<(), String> {
+    if window.label() != EDITOR {
+        return Err("Only the document editor can dock".into());
+    }
+
+    // Tao rebuilds the extended styles when resizability changes. Apply the tool
+    // style last on collapse, and remove it before restoring the editor frame.
+    #[cfg(target_os = "windows")]
+    if !docked {
+        dock::set_tool_window(&window, false)?;
+    }
+    window.set_resizable(!docked).map_err(super::err)?;
+    #[cfg(target_os = "windows")]
+    if docked {
+        dock::set_tool_window(&window, true)?;
+    }
+    Ok(())
 }
 
 #[tauri::command]

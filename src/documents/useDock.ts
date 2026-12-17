@@ -6,6 +6,7 @@ import {
   PhysicalPosition,
   PhysicalSize,
 } from "@tauri-apps/api/window";
+import { docApi } from "./api";
 import {
   edgeAt,
   tabBounds,
@@ -60,11 +61,12 @@ export function useDock(closeDrawer: () => void) {
       try {
         await min(true);
         await apply(tab);
-        await win.setResizable(false);
         if (!wasPinned) await win.setAlwaysOnTop(true);
+        await docApi.setDocked(true);
         collapsed.value = true;
       } catch (e) {
-        await win.setResizable(true);
+        await docApi.setDocked(false);
+        if (!wasPinned) await win.setAlwaysOnTop(false);
         await min(false);
         await apply(rect);
         throw e;
@@ -81,7 +83,7 @@ export function useDock(closeDrawer: () => void) {
       if (!m) return;
       const tab = await bounds();
       try {
-        await win.setResizable(true);
+        await docApi.setDocked(false);
         await min(false);
         // A cross-monitor shortcut or library request may already have placed the full native window.
         if (tab.width <= Math.ceil(TAB.width * m.scaleFactor) + 2) {
@@ -94,7 +96,8 @@ export function useDock(closeDrawer: () => void) {
       } catch (e) {
         await min(true);
         await apply(tab);
-        await win.setResizable(false);
+        if (!wasPinned) await win.setAlwaysOnTop(true);
+        await docApi.setDocked(true);
         throw e;
       }
     } finally {

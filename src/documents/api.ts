@@ -26,6 +26,7 @@ export interface OpenRequest {
 }
 export const docApi = {
   prepareLibrary: () => invoke<void>("doc_prepare_library"),
+  setDocked: (docked: boolean) => invoke<void>("doc_set_docked", { docked }),
   openLibrary: () => invoke<void>("doc_open", { library: true }),
   open: (request?: OpenRequest) =>
     invoke<void>("doc_open", { library: false, request }),

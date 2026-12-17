@@ -3439,6 +3439,7 @@ pub fn run() {
             documents::doc_add_image,
             documents::doc_export,
             documents::windows::doc_open,
+            documents::windows::doc_set_docked,
             documents::windows::doc_take_request,
             documents::windows::doc_shortcut,
             lan_share::start_document_share,

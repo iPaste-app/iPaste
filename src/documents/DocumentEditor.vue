@@ -294,7 +294,7 @@ onUnmounted(() => window.removeEventListener("keydown", closeShortcut, true));
     :class="dock.edge.value"
     :title="d('tabHint')"
     :aria-label="d('expand')"
-    @pointerdown="drag.start"
+    @pointerdown.prevent="drag.start"
     @click="
       (e) => {
         if (!e.detail || !drag.wasDrag()) run(reopen);
