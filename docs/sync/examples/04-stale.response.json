@@ -1,0 +1,40 @@
+{
+  "ok": true,
+  "workspaceId": "ws-notes",
+  "cursor": 3,
+  "acknowledged": [],
+  "changes": [
+    {
+      "revision": 3,
+      "entity": "category",
+      "action": "upsert",
+      "id": "cat-1",
+      "data": {
+        "name": "Greetings",
+        "color": "#0D9488",
+        "sortOrder": 0,
+        "createdAt": "2026-01-01T08:00:00.000Z",
+        "updatedAt": "2026-01-01T08:01:00.000Z"
+      }
+    }
+  ],
+  "conflicts": [
+    {
+      "operationId": "op-stale",
+      "current": {
+        "revision": 3,
+        "entity": "category",
+        "action": "upsert",
+        "id": "cat-1",
+        "data": {
+          "name": "Greetings",
+          "color": "#0D9488",
+          "sortOrder": 0,
+          "createdAt": "2026-01-01T08:00:00.000Z",
+          "updatedAt": "2026-01-01T08:01:00.000Z"
+        }
+      }
+    }
+  ],
+  "hasMore": false
+}

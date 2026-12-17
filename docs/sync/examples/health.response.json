@@ -1,0 +1,7 @@
+{
+  "ok": true,
+  "service": "ipaste-cloud",
+  "protocolVersion": 1,
+  "workspaceId": "ws-notes",
+  "capabilities": {"incrementalSync": true}
+}

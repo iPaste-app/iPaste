@@ -1,0 +1,14 @@
+{
+  "workspaceId": "ws-notes",
+  "deviceId": "device-c",
+  "cursor": 2,
+  "changes": [
+    {
+      "operationId": "op-delete",
+      "entity": "category",
+      "action": "delete",
+      "id": "cat-1",
+      "baseRevision": 1
+    }
+  ]
+}

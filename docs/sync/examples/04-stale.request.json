@@ -1,0 +1,21 @@
+{
+  "workspaceId": "ws-notes",
+  "deviceId": "device-b",
+  "cursor": 2,
+  "changes": [
+    {
+      "operationId": "op-stale",
+      "entity": "category",
+      "action": "upsert",
+      "id": "cat-1",
+      "baseRevision": 1,
+      "data": {
+        "name": "Messages",
+        "color": "#0D9488",
+        "sortOrder": 0,
+        "createdAt": "2026-01-01T08:00:00.000Z",
+        "updatedAt": "2026-01-01T08:02:00.000Z"
+      }
+    }
+  ]
+}

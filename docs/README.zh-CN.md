@@ -7,7 +7,7 @@
 
 iPaste 是一款免费、开源、好用的跨平台剪贴板管理应用。支持 macOS、Windows 和 Linux。
 
-**[下载 iPaste](https://github.com/iPaste-app/iPaste/releases)** · [官网与使用指南](https://ipaste.app/zh-CN/)
+**[下载 iPaste](https://github.com/iPaste-app/iPaste/releases)** · [官网与使用指南](https://ipaste.app/zh-CN/) · [自部署分类同步](sync/README.zh-CN.md)
 
 <details>
 <summary>其他语言</summary>

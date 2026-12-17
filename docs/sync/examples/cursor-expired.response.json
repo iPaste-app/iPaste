@@ -1,0 +1,4 @@
+{
+  "ok": false,
+  "error": {"code": "CURSOR_EXPIRED", "message": "Replay this workspace from cursor 0."}
+}

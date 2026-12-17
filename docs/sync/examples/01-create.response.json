@@ -1,0 +1,26 @@
+{
+  "ok": true,
+  "workspaceId": "ws-notes",
+  "cursor": 1,
+  "acknowledged": [
+    {"operationId": "op-create", "revision": 1},
+    {"operationId": "op-save", "revision": 2}
+  ],
+  "changes": [
+    {
+      "revision": 1,
+      "entity": "category",
+      "action": "upsert",
+      "id": "cat-1",
+      "data": {
+        "name": "Notes",
+        "color": "#0D9488",
+        "sortOrder": 0,
+        "createdAt": "2026-01-01T08:00:00.000Z",
+        "updatedAt": "2026-01-01T08:00:00.000Z"
+      }
+    }
+  ],
+  "conflicts": [],
+  "hasMore": true
+}

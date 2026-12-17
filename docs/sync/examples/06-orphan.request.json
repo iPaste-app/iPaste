@@ -1,0 +1,42 @@
+{
+  "workspaceId": "ws-notes",
+  "deviceId": "device-a",
+  "cursor": 3,
+  "changes": [
+    {
+      "operationId": "op-revive",
+      "entity": "category",
+      "action": "upsert",
+      "id": "cat-1",
+      "baseRevision": 3,
+      "data": {
+        "name": "Replies",
+        "color": "#0D9488",
+        "sortOrder": 0,
+        "createdAt": "2026-01-01T08:00:00.000Z",
+        "updatedAt": "2026-01-01T08:03:00.000Z"
+      }
+    },
+    {
+      "operationId": "op-orphan",
+      "entity": "categoryItem",
+      "action": "upsert",
+      "id": "item-3",
+      "baseRevision": 0,
+      "data": {
+        "categoryId": "cat-1",
+        "clipSnapshotId": "clip-3",
+        "clipType": "text",
+        "contentHash": "bb47b8ff5f623996f8f46b80933095a90e29a5bb4442ac09498c9e9e8fc1cbf4",
+        "displayName": null,
+        "previewText": "Thanks",
+        "text": "Thanks",
+        "sortOrder": -1,
+        "createdAt": "2026-01-01T08:03:00.000Z",
+        "updatedAt": "2026-01-01T08:03:00.000Z",
+        "isPinned": false,
+        "pinOrder": null
+      }
+    }
+  ]
+}

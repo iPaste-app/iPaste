@@ -1,0 +1,21 @@
+{
+  "ok": true,
+  "workspaceId": "ws-notes",
+  "cursor": 5,
+  "acknowledged": [],
+  "changes": [
+    {"revision": 4, "entity": "category", "action": "delete", "id": "cat-1"},
+    {"revision": 5, "entity": "categoryItem", "action": "delete", "id": "item-1"}
+  ],
+  "conflicts": [
+    {
+      "operationId": "op-revive",
+      "current": {"revision": 4, "entity": "category", "action": "delete", "id": "cat-1"}
+    },
+    {
+      "operationId": "op-orphan",
+      "current": {"revision": 4, "entity": "category", "action": "delete", "id": "cat-1"}
+    }
+  ],
+  "hasMore": false
+}

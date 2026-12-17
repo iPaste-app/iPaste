@@ -1,0 +1,374 @@
+openapi: 3.1.0
+info:
+  title: iPaste category sync
+  version: '1.0.0'
+  description: |
+    Sync categories and saved text, links, colors, and HTML. See protocol-v1.md for transaction
+    and replay rules. Use UTF-8 JSON, direct responses, Cache-Control: no-store, and redacted logs.
+servers:
+  - url: https://sync.example.com
+    description: Replace with your HTTPS base URL, including any path prefix. HTTP is only for literal localhost, 127.0.0.1 or [::1].
+  - url: https://sync.example.com/team
+    description: Example with a reverse-proxy prefix. The client appends the paths below.
+security:
+  - bearerAuth: []
+paths:
+  /api/v1/health:
+    get:
+      operationId: getHealth
+      summary: Authenticate the key and check storage readiness
+      description: Read-only check of the authorized workspace and its read/write availability.
+      responses:
+        '200':
+          description: The authorized workspace is ready for v1 sync.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HealthResponse'
+              examples:
+                ready:
+                  externalValue: ./examples/health.response.json
+        '401':
+          $ref: '#/components/responses/AuthError'
+        '403':
+          $ref: '#/components/responses/AuthError'
+        default:
+          $ref: '#/components/responses/ServiceError'
+  /api/v1/sync:
+    post:
+      operationId: sync
+      summary: Submit changes and read the next page in the same workspace
+      description: |
+        Authenticate, validate the workspace and cursor, then serialize transactions per workspace.
+        Commit records, revisions, tombstones and operation results atomically. A stale upsert
+        conflicts; deletion wins even with a stale base. Deleting a category emits a tombstone
+        per live child. Tombstoned IDs stay retired. Include the writer's own events.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SyncRequest'
+            examples:
+              create:
+                externalValue: ./examples/01-create.request.json
+              pull:
+                externalValue: ./examples/02-pull.request.json
+              merge:
+                externalValue: ./examples/03-merge.request.json
+              stale:
+                externalValue: ./examples/04-stale.request.json
+              delete:
+                externalValue: ./examples/05-delete.request.json
+              orphan:
+                externalValue: ./examples/06-orphan.request.json
+              replay:
+                externalValue: ./examples/07-replay.request.json
+      responses:
+        '200':
+          description: Acknowledgements, conflicts, and one page of the ordered feed.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SyncResponse'
+              examples:
+                create:
+                  externalValue: ./examples/01-create.response.json
+                pull:
+                  externalValue: ./examples/02-pull.response.json
+                merge:
+                  externalValue: ./examples/03-merge.response.json
+                stale:
+                  externalValue: ./examples/04-stale.response.json
+                delete:
+                  externalValue: ./examples/05-delete.response.json
+                orphan:
+                  externalValue: ./examples/06-orphan.response.json
+                replay:
+                  externalValue: ./examples/07-replay.response.json
+        '400':
+          $ref: '#/components/responses/InvalidRequest'
+        '401':
+          $ref: '#/components/responses/AuthError'
+        '403':
+          $ref: '#/components/responses/AuthError'
+        '409':
+          description: |
+            Rejected before writing. On CURSOR_EXPIRED replay from zero, including tombstones.
+            On WORKSPACE_MISMATCH stop, probe again and require consent before switching.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SyncError'
+              examples:
+                cursorExpired:
+                  externalValue: ./examples/cursor-expired.response.json
+                workspaceMismatch:
+                  externalValue: ./examples/workspace-mismatch.response.json
+        '422':
+          $ref: '#/components/responses/InvalidRequest'
+        default:
+          $ref: '#/components/responses/ServiceError'
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      description: A key of visible ASCII characters (0x21–0x7E) selects one workspace. Rotation preserves its identity and history.
+  responses:
+    AuthError:
+      description: Missing, invalid or unauthorized Bearer key.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    InvalidRequest:
+      description: Entire batch rejected for invalid input or a reused operation ID with different content.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    ServiceError:
+      description: Sanitized service or storage error.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+  schemas:
+    NonBlank:
+      type: string
+      minLength: 1
+      pattern: '\S'
+    EntityId:
+      $ref: '#/components/schemas/NonBlank'
+      description: Up to 256 UTF-8 bytes, excluding control characters.
+      maxLength: 256
+      pattern: '^[^\u0000-\u001F\u007F-\u009F]+$'
+    WorkspaceId:
+      $ref: '#/components/schemas/NonBlank'
+      description: Permanently unique at this base URL, independent of the key.
+    Position:
+      type: integer
+      minimum: 0
+      maximum: 9007199254740991
+    Revision:
+      type: integer
+      minimum: 1
+      maximum: 9007199254740991
+      description: Strictly increasing across all committed events in this workspace, including tombstones.
+    SortOrder:
+      type: integer
+      minimum: -9007199254740991
+      maximum: 9007199254740991
+    Timestamp:
+      type: string
+      format: date-time
+      pattern: '^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}(Z|\+00:00)$'
+      description: RFC 3339 UTC with three fractional digits. Revisions determine conflict outcomes.
+    HealthResponse:
+      type: object
+      additionalProperties: false
+      required: [ok, service, protocolVersion, workspaceId, capabilities]
+      properties:
+        ok: { type: boolean, const: true }
+        service: { type: string, const: ipaste-cloud }
+        protocolVersion: { type: integer, const: 1 }
+        workspaceId:
+          $ref: '#/components/schemas/WorkspaceId'
+        capabilities:
+          type: object
+          additionalProperties: false
+          required: [incrementalSync]
+          properties:
+            incrementalSync: { type: boolean, const: true }
+    SyncRequest:
+      type: object
+      additionalProperties: false
+      required: [workspaceId, deviceId, cursor, changes]
+      properties:
+        workspaceId:
+          $ref: '#/components/schemas/WorkspaceId'
+        deviceId:
+          $ref: '#/components/schemas/NonBlank'
+          description: Identifies the submitting device.
+        cursor:
+          $ref: '#/components/schemas/Position'
+          description: Last fully applied feed position. Zero always starts full replay, including tombstones.
+        changes:
+          type: array
+          maxItems: 100
+          description: Process in order, with unique operation IDs per batch. An empty array requests a read-only pull.
+          items:
+            $ref: '#/components/schemas/Operation'
+    SyncResponse:
+      type: object
+      additionalProperties: false
+      required: [ok, workspaceId, cursor, acknowledged, changes, conflicts, hasMore]
+      description: Each submitted operation ID appears exactly once across acknowledged and conflicts.
+      properties:
+        ok: { type: boolean, const: true }
+        workspaceId:
+          $ref: '#/components/schemas/WorkspaceId'
+        cursor:
+          $ref: '#/components/schemas/Position'
+          description: Last revision in changes, or the request cursor for an empty page.
+        acknowledged:
+          type: array
+          maxItems: 100
+          items:
+            $ref: '#/components/schemas/Acknowledgement'
+        changes:
+          type: array
+          maxItems: 200
+          description: Complete ordered prefix after the request cursor. Strictly increasing, including this device's writes.
+          items:
+            $ref: '#/components/schemas/ServerChange'
+        conflicts:
+          type: array
+          maxItems: 100
+          items:
+            $ref: '#/components/schemas/Conflict'
+        hasMore:
+          type: boolean
+          description: If true, pull again with this page's cursor and an empty changes array.
+      if:
+        properties:
+          hasMore: { const: true }
+      then:
+        properties:
+          changes: { minItems: 1 }
+    Operation:
+      type: object
+      allOf:
+        - $ref: '#/components/schemas/Mutation'
+      unevaluatedProperties: false
+      required: [operationId, baseRevision]
+      properties:
+        operationId:
+          $ref: '#/components/schemas/NonBlank'
+          description: Deduplicate by workspaceId and operationId. Compare the full operation; identical retries reuse the original outcome even across devices.
+        baseRevision:
+          $ref: '#/components/schemas/Position'
+          description: Revision of this entity when edited, or zero for creation.
+    ServerChange:
+      type: object
+      allOf:
+        - $ref: '#/components/schemas/Mutation'
+      unevaluatedProperties: false
+      required: [revision]
+      properties:
+        revision:
+          $ref: '#/components/schemas/Revision'
+    Mutation:
+      type: object
+      required: [entity, action, id]
+      properties:
+        entity: { type: string, enum: [category, categoryItem] }
+        action: { type: string, enum: [upsert, delete] }
+        id:
+          $ref: '#/components/schemas/EntityId'
+      oneOf:
+        - title: Category upsert
+          required: [data]
+          properties:
+            entity: { const: category }
+            action: { const: upsert }
+            data:
+              $ref: '#/components/schemas/CategoryData'
+        - title: Saved item upsert
+          required: [data]
+          properties:
+            entity: { const: categoryItem }
+            action: { const: upsert }
+            data:
+              $ref: '#/components/schemas/CategoryItemData'
+        - title: Deletion (omit data)
+          properties:
+            action: { const: delete }
+          not:
+            required: [data]
+    CategoryData:
+      type: object
+      additionalProperties: false
+      required: [name, color, sortOrder, createdAt, updatedAt]
+      properties:
+        name:
+          $ref: '#/components/schemas/NonBlank'
+        color: { type: string }
+        sortOrder:
+          $ref: '#/components/schemas/SortOrder'
+        createdAt:
+          $ref: '#/components/schemas/Timestamp'
+        updatedAt:
+          $ref: '#/components/schemas/Timestamp'
+    CategoryItemData:
+      type: object
+      additionalProperties: false
+      required: [categoryId, clipSnapshotId, clipType, contentHash, displayName, previewText, text, sortOrder, createdAt, updatedAt, isPinned, pinOrder]
+      properties:
+        categoryId:
+          $ref: '#/components/schemas/EntityId'
+        clipSnapshotId:
+          $ref: '#/components/schemas/EntityId'
+          description: Preserve the original client reference.
+        clipType: { type: string, enum: [text, link, color, html] }
+        contentHash:
+          $ref: '#/components/schemas/NonBlank'
+          description: Preserve the client hash verbatim. Unique among live items in a category.
+        displayName: { type: [string, 'null'] }
+        previewText: { type: string }
+        text: { type: string }
+        sortOrder:
+          $ref: '#/components/schemas/SortOrder'
+        createdAt:
+          $ref: '#/components/schemas/Timestamp'
+        updatedAt:
+          $ref: '#/components/schemas/Timestamp'
+        isPinned: { type: boolean }
+        pinOrder:
+          oneOf:
+            - $ref: '#/components/schemas/SortOrder'
+            - type: 'null'
+    Acknowledgement:
+      type: object
+      additionalProperties: false
+      required: [operationId, revision]
+      properties:
+        operationId:
+          $ref: '#/components/schemas/NonBlank'
+        revision:
+          $ref: '#/components/schemas/Revision'
+    Conflict:
+      type: object
+      additionalProperties: false
+      required: [operationId, current]
+      properties:
+        operationId:
+          $ref: '#/components/schemas/NonBlank'
+        current:
+          $ref: '#/components/schemas/ServerChange'
+          description: Current entity, its tombstone, a same-category hash match, or the parent category's tombstone.
+    ErrorResponse:
+      type: object
+      additionalProperties: false
+      required: [ok, error]
+      properties:
+        ok: { type: boolean, const: false }
+        error:
+          type: object
+          additionalProperties: false
+          required: [code, message]
+          properties:
+            code:
+              $ref: '#/components/schemas/NonBlank'
+            message:
+              $ref: '#/components/schemas/NonBlank'
+    SyncError:
+      allOf:
+        - $ref: '#/components/schemas/ErrorResponse'
+        - type: object
+          properties:
+            error:
+              type: object
+              properties:
+                code: { type: string, enum: [CURSOR_EXPIRED, WORKSPACE_MISMATCH] }

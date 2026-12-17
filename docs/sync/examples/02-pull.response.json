@@ -1,0 +1,30 @@
+{
+  "ok": true,
+  "workspaceId": "ws-notes",
+  "cursor": 2,
+  "acknowledged": [],
+  "changes": [
+    {
+      "revision": 2,
+      "entity": "categoryItem",
+      "action": "upsert",
+      "id": "item-1",
+      "data": {
+        "categoryId": "cat-1",
+        "clipSnapshotId": "clip-1",
+        "clipType": "text",
+        "contentHash": "2ed51af1946b329fe714ae540484de69090e603c339d95a50986291766283b1a",
+        "displayName": null,
+        "previewText": "Hello",
+        "text": "Hello",
+        "sortOrder": -1,
+        "createdAt": "2026-01-01T08:00:00.000Z",
+        "updatedAt": "2026-01-01T08:00:00.000Z",
+        "isPinned": false,
+        "pinOrder": null
+      }
+    }
+  ],
+  "conflicts": [],
+  "hasMore": false
+}

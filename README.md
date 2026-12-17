@@ -7,7 +7,7 @@
 
 iPaste is a free, open-source clipboard manager for macOS, Windows, and Linux.
 
-**[Download iPaste](https://github.com/iPaste-app/iPaste/releases)** · [Website and guides](https://ipaste.app/)
+**[Download iPaste](https://github.com/iPaste-app/iPaste/releases)** · [Website and guides](https://ipaste.app/) · [Self-host category sync](docs/sync/README.md)
 
 <details>
 <summary>Other languages</summary>

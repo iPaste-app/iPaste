@@ -1,0 +1,47 @@
+{
+  "ok": true,
+  "workspaceId": "ws-notes",
+  "cursor": 3,
+  "acknowledged": [{"operationId": "op-rename", "revision": 3}],
+  "changes": [
+    {
+      "revision": 3,
+      "entity": "category",
+      "action": "upsert",
+      "id": "cat-1",
+      "data": {
+        "name": "Greetings",
+        "color": "#0D9488",
+        "sortOrder": 0,
+        "createdAt": "2026-01-01T08:00:00.000Z",
+        "updatedAt": "2026-01-01T08:01:00.000Z"
+      }
+    }
+  ],
+  "conflicts": [
+    {
+      "operationId": "op-duplicate",
+      "current": {
+        "revision": 2,
+        "entity": "categoryItem",
+        "action": "upsert",
+        "id": "item-1",
+        "data": {
+          "categoryId": "cat-1",
+          "clipSnapshotId": "clip-1",
+          "clipType": "text",
+          "contentHash": "2ed51af1946b329fe714ae540484de69090e603c339d95a50986291766283b1a",
+          "displayName": null,
+          "previewText": "Hello",
+          "text": "Hello",
+          "sortOrder": -1,
+          "createdAt": "2026-01-01T08:00:00.000Z",
+          "updatedAt": "2026-01-01T08:00:00.000Z",
+          "isPinned": false,
+          "pinOrder": null
+        }
+      }
+    }
+  ],
+  "hasMore": false
+}
