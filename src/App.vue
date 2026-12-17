@@ -35,7 +35,6 @@ import { dismissTooltipWithin } from "./lib/tooltips";
 import { useIpasteStore } from "./stores/ipasteStore";
 import type { Category, ClipViewItem } from "./types";
 
-const CATEGORY_COLORS = ["#0D9488", "#2563EB", "#7C3AED", "#D97706", "#DC2626", "#475569"];
 const store = useIpasteStore();
 const updater = useUpdater();
 const shareItem = ref<ClipViewItem | null>(null);
@@ -104,6 +103,7 @@ let itemDragState: {
   targetId: string | null;
   side: "before" | "after" | null;
 } | null = null;
+let stopCloudEvents: UnlistenFn | undefined;
 let unlistenShortcutOpened: UnlistenFn | null = null;
 let unlistenAppCenterShortcutOpened: UnlistenFn | null = null;
 let unlistenAuthenticatorShortcutOpened: UnlistenFn | null = null;
@@ -281,7 +281,8 @@ onMounted(async () => {
   if (isStarPromptPreview && starPromptPreviewLanguage) {
     setLanguage(cleanLanguage(starPromptPreviewLanguage), { persist: false });
   }
-  await store.bindEvents();
+  stopCloudEvents = await store.bindEvents();
+  window.addEventListener("online", store.wakeCloudSync);
   if (isTauri) {
     scheduleSilentUpdateCheck();
   }
@@ -306,6 +307,7 @@ onMounted(async () => {
     );
   }
   if (!isTauri || (await getCurrentWindow().isVisible().catch(() => false))) {
+    store.wakeCloudOnPanelOpen();
     scheduleStarPromptForPanelOpen();
   }
 });
@@ -320,6 +322,8 @@ onUnmounted(() => {
   document.removeEventListener("keyup", handleKeyup, true);
   document.removeEventListener("selectionchange", handleSelectionChange);
   window.removeEventListener("blur", handleWindowBlur);
+  window.removeEventListener("online", store.wakeCloudSync);
+  stopCloudEvents?.();
   document.removeEventListener("visibilitychange", handleVisibilityChange);
   clearMoveSubmenuCloseTimer();
   clearClipListScrollTimer();
@@ -341,7 +345,11 @@ onUnmounted(() => {
   document.body.classList.remove("ipaste-preserve-current-app");
 });
 
-watch([isAppCenterOpen, () => store.selectedCategoryId], () => closeSearch(false));
+watch([isAppCenterOpen, () => store.selectedCategoryId], ([open, id], [wasOpen, previous]) => {
+  // If sync removed the active category, keep the query open on the history fallback.
+  if (open === wasOpen && id === "history" && !categoryById.value[previous]) return;
+  closeSearch(false);
+});
 watch(updater.updateDialogOpen, (open) => { if (open) closeSearch(false); });
 watch([currentLanguage, contextMenuWidth, moveSubmenuWidth], async () => {
   const context = contextMenu.value;
@@ -524,16 +532,7 @@ async function createCategoryForContextItem() {
   if (!item) return;
 
   closeFloatingLayers();
-  const clipId = item.collection === "history" ? item.id : item.clipSnapshotId;
-  const color = CATEGORY_COLORS[store.categories.length % CATEGORY_COLORS.length];
-  const { category, item: categoryItem } = await ipasteApi.createCategoryWithClip(t("category.newCategory"), color, clipId);
-  store.categories.push(category);
-  store.categoryItems.push(categoryItem);
-  store.clips = store.clips.map((clip) =>
-    clip.id === clipId ? { ...clip, favoriteCount: clip.favoriteCount + 1 } : clip,
-  );
-  store.selectCategory(category.id);
-  store.syncCloudInBackground();
+  const { category } = await store.createCategoryWithClip(t("category.newCategory"), item);
   editingCategoryId.value = category.id;
 }
 
@@ -655,7 +654,7 @@ async function addContextItemToCategory(categoryId: string) {
   const item = contextMenu.value?.item;
   if (!item) return;
   closeFloatingLayers();
-  await addItemToCategory(item, categoryId);
+  await store.addToCategory(item, categoryId);
 }
 
 async function toggleContextItemPinned() {
@@ -665,11 +664,6 @@ async function toggleContextItemPinned() {
   cancelItemDrag();
   await store.togglePinned(item);
   scheduleSelectedClipScroll();
-}
-
-async function addItemToCategory(item: ClipViewItem, categoryId: string) {
-  const clipId = item.collection === "history" ? item.id : item.clipSnapshotId;
-  await store.addToCategory(clipId, categoryId);
 }
 
 function startItemDrag(payload: { item: ClipViewItem; index: number; event: PointerEvent }) {

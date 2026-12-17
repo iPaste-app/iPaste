@@ -14,7 +14,9 @@ const stubs = {
     return new Promise((resolve, reject) => globalThis.__searchTest.pinRequests.push({args, resolve, reject}));
   }, reorderCategoryItems(...args) {
     return new Promise((resolve, reject) => globalThis.__searchTest.reorderRequests.push({args, resolve, reject}));
-  }, async syncCloudInBackground() { globalThis.__searchTest.syncCount += 1; } };`,
+  }, async syncCloudInBackground() { globalThis.__searchTest.syncCount += 1; },
+  async getCloudCategories() { return { categories: [], categoryItems: [] }; },
+  async settings() { return { cloud: { enabled: false, status: "disconnected" } }; } };`,
   i18n: `import {ref} from 'vue'; export const currentLocale = ref('en');
     export const t = (key, args) => args ? key + ':' + JSON.stringify(args) : key;
     export const cleanLanguage = value => value; export const setLanguage = () => {};`,

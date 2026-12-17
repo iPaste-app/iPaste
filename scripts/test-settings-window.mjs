@@ -12,6 +12,8 @@ globalThis.window = {
   addEventListener(name, handler) { keyListeners.set(name, handler); },
   removeEventListener(name, handler) { if (keyListeners.get(name) === handler) keyListeners.delete(name); },
 };
+globalThis.Document = class {};
+globalThis.ShadowRoot = class {};
 globalThis.document = { activeElement: null, createElement() { return {}; }, addEventListener() {}, removeEventListener() {} };
 Object.defineProperty(globalThis, "navigator", { configurable: true, value: { platform: "Win32", userAgent: "Windows" } });
 globalThis.__settingsTest = {};
@@ -22,14 +24,16 @@ const stubs = {
   api: "export const ipasteApi = new Proxy({}, {get: (_, key) => (...args) => globalThis.__settingsTest.api[key](...args)});",
   autostart: "export const isEnabled = () => globalThis.__settingsTest.readAutostart(); export const enable = () => {globalThis.__settingsTest.writes++}; export const disable = enable;",
   i18n: `
+    import {ref} from 'vue';
     import {zhCN} from './src/i18n/locales/zh-CN';
     export const t = (key, params = {}) => params.shortcut ? zhCN[key].replace('{shortcut}', params.shortcut) : key;
     export const languageOptions = [];
     export const useI18n = () => ({ language: { value: 'en' } });
-    export const currentLocale = { value: 'zh-CN' };
+    export const currentLocale = ref('zh-CN');
+    globalThis.__settingsTest.locale = currentLocale;
   `,
   format: "export const formatShortcut = key => key; export const formatFileSize = bytes => bytes == null ? '' : bytes + ' B';",
-  star: "export const IPASTE_GITHUB_REPOSITORY_URL = 'https://github.com/iPaste-app/iPaste'; export const openGitHubRepository = async () => {};",
+  star: "export const IPASTE_GITHUB_REPOSITORY_URL = 'https://github.com/iPaste-app/iPaste'; export const openGitHubRepository = async () => {}; export const openExternalUrl = async url => {globalThis.__settingsTest.openedUrls.push(url)};",
   updater: "import {ref} from 'vue'; export const useUpdater = () => new Proxy({}, {get: (_, key) => key.startsWith('open') || key.startsWith('dismiss') ? () => {} : ref(null)});",
   child: "export default {render: () => null};",
   opener: "export const openPath = async path => {globalThis.__settingsTest.openedPaths.push(path)}; export const openUrl = async url => {globalThis.__settingsTest.openedUrls.push(url)};",
@@ -50,7 +54,7 @@ const stubs = {
   `,
 };
 const components = new Map(await Promise.all([
-  "components/StorageSettingsPanel.vue", "components/SettingsWindow.vue", "components/ShortcutBindings.vue", "components/OcrSettingsPanel.vue",
+  "components/CloudSettingsPanel.vue", "components/StorageSettingsPanel.vue", "components/SettingsWindow.vue", "components/ShortcutBindings.vue", "components/OcrSettingsPanel.vue",
   "components/OcrSetupGuide.vue", "documents/DocumentLibrary.vue", "components/ShortcutBindingDialog.vue",
 ].map(async name => {
   const filename = path.resolve("src", name);

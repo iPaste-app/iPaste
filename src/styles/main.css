@@ -3053,14 +3053,6 @@ body.ipaste-preserve-current-app .global-tooltip,
   flex: 0 0 auto;
 }
 
-.data-management-grid {
-  display: flex;
-  min-width: 0;
-  width: 100%;
-  flex-direction: column;
-  gap: 1rem;
-}
-
 .settings-column-panel {
   min-width: 0;
   flex-direction: column;
@@ -3186,17 +3178,6 @@ body.ipaste-preserve-current-app .global-tooltip,
   font-size: 0.8125rem;
   font-weight: 700;
   line-height: 1;
-}
-
-.sync-hint {
-  margin: 0;
-  border: 1px solid var(--theme-accent-border);
-  border-radius: 0.75rem;
-  background: var(--theme-accent-soft);
-  padding: 0.75rem 0.875rem;
-  color: #475569;
-  font-size: 0.8125rem;
-  line-height: 1.55;
 }
 
 .settings-icon-button {

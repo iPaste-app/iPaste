@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { computed, createRenderer, markRaw, nextTick, reactive, ref } from "vue";
+import { disconnectedCloudSettings } from "../src/lib/cloudApi";
 import SettingsWindow from "../src/components/SettingsWindow.vue";
 import DocumentLibrary from "../src/documents/DocumentLibrary.vue";
 import ShortcutBindingDialog from "../src/components/ShortcutBindingDialog.vue";
@@ -23,6 +24,7 @@ function node(tag = "", text = "") {
     style: {}, value: "", addEventListener() {}, removeEventListener() {},
     setAttribute(key, value) { this.props[key] = value; },
     removeAttribute(key) { delete this.props[key]; },
+    getRootNode() { return globalThis.document; },
     focus() { globalThis.document.activeElement = this; },
     showModal() { this.open = true; },
     close() { if (this.open) { this.open = false; this.props.onClose?.(); } },
@@ -445,7 +447,7 @@ function fixture(options: { library?: boolean; initialTab?: "ocr" | "shortcuts";
   state.store = reactive({
     language: "en", retentionDays: 30, appendCopyTimeoutMinutes: 1,
     panelOpenBehavior: "history", panelLayout: "top", ocrMode: "fast",
-    shortcut: "CommandOrControl+Shift+V", cloud: { enabled: false, apiAddress: "", apiKey: "" },
+    shortcut: "CommandOrControl+Shift+V", cloud: disconnectedCloudSettings(),
     appCenterShortcut: "CommandOrControl+Shift+A",
     documentShortcut: "CommandOrControl+Alt+N",
     authenticatorShortcut: "CommandOrControl+Alt+A",
@@ -456,6 +458,7 @@ function fixture(options: { library?: boolean; initialTab?: "ocr" | "shortcuts";
     async setAppShortcutEnabled(enabled) { await state.api.setAppShortcutEnabled(enabled); },
     async loadSettings() { preferenceReads++; await preferences.promise; },
     async listenForSettings() { return () => {}; },
+    async listenForCloudStatus() { return () => {}; },
     async load() { snapshotReads++; },
   });
   state.ocr = ocrFixture();
@@ -927,5 +930,126 @@ test("storage refresh recovers from failure and disables destructive actions whe
     assert.ok(!text(f.root).includes("storage.ocr"));
     assert.ok(button(f.root, "storage.cleanAll").props.disabled);
     assert.ok(button(f.root, "storage.clearHistory").props.disabled);
+  } finally { f.preferences.resolve(); f.autostart.resolve(false); f.app.unmount(); }
+});
+
+test("cloud setup starts off, verifies the workspace and requires explicit merge approval", async () => {
+  const f = fixture();
+  try {
+    state.openedUrls = [];
+    state.store.setCloudSyncEnabled = async enabled => { state.store.cloud = { ...state.store.cloud, enabled }; };
+    const saves = [];
+    state.store.testCloudSettings = async () => ({ workspaceId: "office", localCount: 6 });
+    state.store.saveCloudSettings = async (...args) => { saves.push(args); };
+    await f.select("dataManagement");
+    assert.equal(all(f.root, el => el.tag === "input").length, 0, "wait for preferences");
+    f.preferences.resolve();
+    await flush();
+    const panel = all(f.root, el => hasClass(el, "cloud"))[0];
+    const toggle = button(panel, "settings.cloud.toggle");
+    assert.equal(toggle.props.role, "switch");
+    assert.equal(toggle.props["aria-checked"], false);
+    assert.equal(all(panel, el => el.tag === "input").length, 0);
+    assert.ok(!text(panel).includes("settings.tabs.dataManagement"));
+    await button(panel, "settings.cloud.guide").props.onClick();
+    assert.deepEqual(state.openedUrls, ["https://github.com/iPaste-app/iPaste/blob/main/docs/sync/README.zh-CN.md"]);
+    state.locale.value = "en-US";
+    await button(panel, "settings.cloud.guide").props.onClick();
+    assert.equal(state.openedUrls.at(-1), "https://github.com/iPaste-app/iPaste/blob/main/docs/sync/README.md");
+    state.locale.value = "zh-CN";
+    await toggle.props.onClick();
+    await nextTick();
+    assert.equal(toggle.props["aria-checked"], true);
+    const input = type => all(panel, el => el.props.type === type)[0];
+    toggle.props.onClick();
+    await nextTick();
+    assert.ok(text(panel).includes("settings.cloud.disableSetupPrompt"));
+    button(panel, "common.cancel").props.onClick();
+    await nextTick();
+    assert.equal(input("password").value, "");
+    assert.equal(input("url").props.placeholder, "https://sync.example.com");
+    assert.equal(button(panel, "settings.cloud.test").props.disabled, true);
+    input("url").props["onUpdate:modelValue"]("https://example.org");
+    input("password").props["onUpdate:modelValue"]("one-time-input");
+    await nextTick();
+    await button(panel, "settings.cloud.test").props.onClick();
+    await nextTick();
+    assert.ok(!text(panel).includes("settings.cloud.protocol"));
+    assert.ok(text(panel).includes("settings.cloud.workspaceoffice"));
+    assert.ok(text(panel).includes("settings.cloud.localCount6"));
+    assert.ok(text(panel).includes("settings.cloud.merge"));
+    assert.equal(button(panel, "settings.cloud.connect").props.disabled, true);
+    input("checkbox").props["onUpdate:modelValue"](true);
+    await nextTick();
+    assert.equal(button(panel, "settings.cloud.connect").props.disabled, false);
+    await button(panel, "settings.cloud.connect").props.onClick();
+    assert.deepEqual(saves, [["https://example.org", "one-time-input", "office"]]);
+    assert.equal(input("password").value, "");
+    assert.equal(f.reads().snapshotReads, 0);
+  } finally { f.preferences.resolve(); f.autostart.resolve(false); f.app.unmount(); }
+});
+
+test("cloud status supports retry, editing without revealing the key, and confirmed disconnect", async () => {
+  const f = fixture();
+  try {
+    state.store.cloud = {
+      ...disconnectedCloudSettings(), enabled: true, apiAddress: "https://sync.example.org", hasApiKey: true,
+      status: "retrying", error: "AUTH_FAILED", workspaceId: "team", pendingCount: 8,
+    };
+    let syncs = 0, disconnects = 0;
+    state.store.syncCloudNow = async () => { syncs++; };
+    state.store.setCloudSyncEnabled = async enabled => { state.store.cloud = { ...state.store.cloud, enabled }; };
+    state.store.disconnectCloudSync = async () => { disconnects++; state.store.cloud = disconnectedCloudSettings(); };
+    f.preferences.resolve();
+    await f.select("dataManagement");
+    await flush();
+    const panel = all(f.root, el => hasClass(el, "cloud"))[0];
+    assert.ok(text(panel).includes("settings.cloud.status.retrying"));
+    assert.ok(!text(panel).includes("settings.cloud.workspace"));
+    assert.ok(!text(panel).includes("settings.cloud.protocol"));
+    assert.ok(text(panel).includes("settings.cloud.pending8"));
+    assert.ok(text(panel).includes("settings.cloud.error.key"));
+    assert.ok(text(panel).includes("settings.cloud.never"));
+    await button(panel, "settings.retry").props.onClick();
+    assert.equal(syncs, 1);
+    state.store.cloud = { ...state.store.cloud, status: "syncing", error: null };
+    await nextTick();
+    assert.equal(button(panel, "settings.cloud.syncNow").props.disabled, true);
+    state.store.cloud = { ...state.store.cloud, status: "idle", lastSyncedAt: "2026-12-01T10:00:00Z" };
+    await nextTick();
+    assert.ok(!text(panel).includes("settings.cloud.never"));
+    button(panel, "common.edit").props.onClick();
+    await nextTick();
+    assert.equal(all(panel, el => el.props.type === "password")[0].value, "");
+    assert.ok(text(panel).includes("settings.cloud.reuse"));
+    assert.equal(button(panel, "settings.cloud.test").props.disabled, false);
+    button(panel, "common.cancel").props.onClick();
+    await nextTick();
+    const toggle = button(panel, "settings.cloud.toggle");
+    toggle.props.onClick();
+    await nextTick();
+    assert.equal(toggle.props["aria-checked"], true);
+    assert.ok(text(panel).includes("settings.cloud.disablePrompt"));
+    button(panel, "common.cancel").props.onClick();
+    await nextTick();
+    assert.equal(toggle.props["aria-checked"], true);
+    assert.ok(!text(panel).includes("settings.cloud.disablePrompt"));
+    toggle.props.onClick();
+    await nextTick();
+    await button(panel, "settings.cloud.disable").props.onClick();
+    await nextTick();
+    assert.equal(toggle.props["aria-checked"], false);
+    assert.equal(state.store.cloud.hasApiKey, true);
+    assert.ok(!text(panel).includes("settings.cloud.syncNow"));
+    assert.ok(text(panel).includes("https://sync.example.org"));
+    button(panel, "settings.cloud.disconnect").props.onClick();
+    await nextTick();
+    assert.equal(disconnects, 0);
+    assert.ok(text(panel).includes("settings.cloud.disconnectPrompt"));
+    await button(panel, "settings.cloud.disconnect").props.onClick();
+    await nextTick();
+    assert.equal(disconnects, 1);
+    assert.equal(toggle.props["aria-checked"], false);
+    assert.ok(!text(panel).includes("https://sync.example.org"));
   } finally { f.preferences.resolve(); f.autostart.resolve(false); f.app.unmount(); }
 });

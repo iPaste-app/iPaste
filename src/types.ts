@@ -182,11 +182,22 @@ export type ImageOcrWord = {
 };
 
 export type CloudSettings = {
-  apiAddress: string;
-  apiKey: string;
   enabled: boolean;
-  lastConnectedAt?: string | null;
+  apiAddress: string;
+  hasApiKey: boolean;
+  workspaceId: string | null;
+  lastSyncedAt: string | null;
+  pendingCount: number;
+  status: "disconnected" | "idle" | "syncing" | "error" | "retrying";
+  error: string | null;
 };
+
+export type CloudTestResult = {
+  workspaceId: string;
+  localCount: number;
+};
+
+export type CloudCategories = Pick<AppSnapshot, "categories" | "categoryItems">;
 
 export type CapturedEvent = {
   clip: ClipItem;

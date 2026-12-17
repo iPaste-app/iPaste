@@ -1,5 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import appPackage from "../../package.json";
+import { cloudApi, disconnectedCloudSettings } from "./cloudApi";
 import { localizeFileError } from "./fileError";
 import { categoryOrderByIds, compareCategoryItemOrder, compareClipOrder } from "./clipOrder";
 import { matchesClipQuery } from "./clipSearch";
@@ -157,12 +158,7 @@ const mockSnapshot: AppSnapshot = {
     panelLayout: "top",
     ocrMode: "fast",
     language: "en",
-    cloud: {
-      apiAddress: "",
-      apiKey: "",
-      enabled: false,
-      lastConnectedAt: null,
-    },
+    cloud: disconnectedCloudSettings(),
   },
 };
 
@@ -170,6 +166,11 @@ async function call<T>(command: string, args?: Record<string, unknown>, fallback
   if (isTauri) return invoke<T>(command, args);
   if (fallback !== undefined) return structuredClone(fallback);
   return undefined as T;
+}
+
+// A synced favorite may have no matching record in this device's history.
+function clipSource(item: ClipViewItem) {
+  return item.collection === "category" ? { clipId: item.id, sourceCollection: "category" } : { clipId: item.id };
 }
 
 export const ipasteApi = {
@@ -243,44 +244,19 @@ export const ipasteApi = {
       updatedAt: new Date().toISOString(),
     });
   },
-  async createCategoryWithClip(name: string, color: string, clipId: string) {
-    const clip = mockClips.find((item) => item.id === clipId) ?? mockClips[0];
-    const category: Category = {
-      id: crypto.randomUUID(),
-      name,
-      color,
-      sortOrder: mockCategories.length,
-      createdAt: new Date().toISOString(),
-      updatedAt: new Date().toISOString(),
-    };
-    const fallback: CategoryWithItem = {
-      category,
-      item: {
-        id: crypto.randomUUID(),
-        categoryId: category.id,
-        clipSnapshotId: clip.id,
-        clipType: clip.clipType,
-        contentHash: clip.contentHash,
-        displayName: clip.displayName,
-        previewText: clip.previewText,
-        text: clip.text,
-        sortOrder: 0,
-        createdAt: new Date().toISOString(),
-        updatedAt: new Date().toISOString(),
-        syncState: "local",
-        isPinned: false,
-      },
-    };
-
-    if (!isTauri) return structuredClone(fallback);
+  async createCategoryWithClip(name: string, color: string, source: ClipViewItem): Promise<CategoryWithItem> {
+    if (!isTauri) {
+      const category = await ipasteApi.createCategory(name, color);
+      return { category, item: await ipasteApi.addClipToCategory(source, category.id) };
+    }
 
     try {
-      return await invoke<CategoryWithItem>("create_category_with_clip", { name, color, clipId });
+      return await invoke<CategoryWithItem>("create_category_with_clip", { name, color, ...clipSource(source) });
     } catch (unknownError) {
       if (!isMissingCommandError(unknownError, "create_category_with_clip")) throw unknownError;
 
       const category = await invoke<Category>("create_category", { name, color });
-      const item = await invoke<CategoryItem>("add_clip_to_category", { clipId, categoryId: category.id });
+      const item = await ipasteApi.addClipToCategory(source, category.id);
       return { category, item };
     }
   },
@@ -297,12 +273,11 @@ export const ipasteApi = {
   deleteCategory(id: string) {
     return call<void>("delete_category", { id });
   },
-  addClipToCategory(clipId: string, categoryId: string) {
-    const clip = mockClips.find((item) => item.id === clipId) ?? mockClips[0];
-    return call<CategoryItem>("add_clip_to_category", { clipId, categoryId }, {
+  addClipToCategory(clip: ClipViewItem, categoryId: string) {
+    return call<CategoryItem>("add_clip_to_category", { ...clipSource(clip), categoryId }, {
       id: crypto.randomUUID(),
       categoryId,
-      clipSnapshotId: clip.id,
+      clipSnapshotId: clip.collection === "category" ? clip.clipSnapshotId : clip.id,
       clipType: clip.clipType,
       contentHash: clip.contentHash,
       displayName: clip.displayName,
@@ -622,51 +597,7 @@ export const ipasteApi = {
       cloud: mockSnapshot.settings.cloud,
     });
   },
-  updateCloudSettings(apiAddress: string, apiKey: string) {
-    return call<AppSettings>("update_cloud_settings", { apiAddress, apiKey }, {
-      shortcut: mockSnapshot.settings.shortcut,
-      appCenterShortcut: mockSnapshot.settings.appCenterShortcut,
-      retentionDays: 30,
-      appendCopyTimeoutMinutes: mockSnapshot.settings.appendCopyTimeoutMinutes,
-      panelOpenBehavior: mockSnapshot.settings.panelOpenBehavior,
-      panelLayout: mockSnapshot.settings.panelLayout,
-      ocrMode: mockSnapshot.settings.ocrMode,
-      language: mockSnapshot.settings.language,
-      cloud: {
-        apiAddress,
-        apiKey,
-        enabled: Boolean(apiAddress && apiKey),
-        lastConnectedAt: new Date().toISOString(),
-      },
-    });
-  },
-  disableCloudSync() {
-    return call<AppSettings>("disable_cloud_sync", undefined, {
-      shortcut: mockSnapshot.settings.shortcut,
-      appCenterShortcut: mockSnapshot.settings.appCenterShortcut,
-      retentionDays: 30,
-      appendCopyTimeoutMinutes: mockSnapshot.settings.appendCopyTimeoutMinutes,
-      panelOpenBehavior: mockSnapshot.settings.panelOpenBehavior,
-      panelLayout: mockSnapshot.settings.panelLayout,
-      ocrMode: mockSnapshot.settings.ocrMode,
-      language: mockSnapshot.settings.language,
-      cloud: {
-        apiAddress: "",
-        apiKey: "",
-        enabled: false,
-        lastConnectedAt: null,
-      },
-    });
-  },
-  syncCloudNow() {
-    return call<AppSnapshot>("sync_cloud_now", undefined, mockSnapshot);
-  },
-  syncCloudInBackground() {
-    return call<void>("sync_cloud_in_background");
-  },
-  testCloudSettings(apiAddress: string, apiKey: string) {
-    return call<boolean>("test_cloud_settings", { apiAddress, apiKey }, true);
-  },
+  ...cloudApi,
   appInfo() {
     return call<AppInfo>("get_app_info", undefined, fallbackAppInfo);
   },

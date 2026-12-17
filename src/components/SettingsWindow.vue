@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { disable as disableAutostart, enable as enableAutostart, isEnabled as isAutostartEnabledBySystem } from "@tauri-apps/plugin-autostart";
-import { computed, onMounted, ref, watch } from "vue";
+import { computed, onMounted, onScopeDispose, ref, watch } from "vue";
 import {
   AlertCircle,
   AppWindow,
@@ -34,10 +34,10 @@ import {
   Sparkles,
   SquareCode,
   Tags,
-  Unplug,
   X,
   Zap,
 } from "lucide-vue-next";
+import CloudSettingsPanel from "./CloudSettingsPanel.vue";
 import LanguageSelect from "./LanguageSelect.vue";
 import ShortcutBindings from "./ShortcutBindings.vue";
 import StorageSettingsPanel from "./StorageSettingsPanel.vue";
@@ -66,12 +66,6 @@ const ocrNavigationRevision = ref(0);
 const settingsLoadError = ref<string | null>(null);
 const preferencesLoaded = ref(false);
 const showPermissionGuide = ref(false);
-const cloudApiAddress = ref("");
-const cloudApiKey = ref("");
-const cloudMessage = ref<string | null>(null);
-const cloudError = ref<string | null>(null);
-const isTestingCloud = ref(false);
-const isSavingCloud = ref(false);
 const appInfo = ref<AppInfo | null>(null);
 const isTauri = "__TAURI_INTERNALS__" in window;
 const { isMacOs, hasOcrSettings, isWayland } = desktopPlatform();
@@ -152,9 +146,6 @@ const appendCopyTimeoutText = computed(() => {
   return t("common.minutes", { value: label });
 });
 
-const cloudStatusText = computed(() => {
-  return store.cloud.enabled ? t("settings.cloud.enabled") : t("settings.cloud.disabled");
-});
 const fixedShortcuts = computed(() => [
   { icon: Search, keys: [formatShortcut("CommandOrControl+F")], action: t("settings.shortcuts.focusSearch") },
   { icon: Move, keys: ["↑", "↓", "←", "→"], action: t("settings.shortcuts.moveCards") },
@@ -170,6 +161,12 @@ watch(activeTab, (tab) => {
   if (tab === "ocr") hasOpenedOcr.value = true;
 });
 
+// Keep status up to date even while another settings tab is active.
+const cloudSubscription = store.listenForCloudStatus().catch(() => {
+  console.warn("[iPaste] Could not listen for cloud status");
+});
+onScopeDispose(() => { void cloudSubscription.then(stop => stop?.()); });
+
 onMounted(() => {
   void loadPreferences();
   void loadAutostartStatus();
@@ -181,7 +178,6 @@ async function loadPreferences() {
   try {
     await store.loadSettings();
     preferencesLoaded.value = true;
-    resetCloudForm();
   } catch (error) {
     settingsLoadError.value = t("settings.loadError", { error: String(error) });
   }
@@ -229,57 +225,6 @@ async function toggleAutostart() {
     autostartError.value = t("settings.autostart.updateError", { error: String(unknownError) });
   } finally {
     isUpdatingAutostart.value = false;
-  }
-}
-
-function resetCloudForm() {
-  cloudApiAddress.value = store.cloud.apiAddress;
-  cloudApiKey.value = store.cloud.apiKey;
-  cloudMessage.value = null;
-  cloudError.value = null;
-}
-
-async function testCloud() {
-  cloudMessage.value = null;
-  cloudError.value = null;
-  isTestingCloud.value = true;
-  try {
-    await store.testCloudSettings(cloudApiAddress.value, cloudApiKey.value);
-    cloudMessage.value = t("settings.cloud.connected");
-  } catch (unknownError) {
-    cloudError.value = String(unknownError);
-  } finally {
-    isTestingCloud.value = false;
-  }
-}
-
-async function saveCloud() {
-  cloudMessage.value = null;
-  cloudError.value = null;
-  isSavingCloud.value = true;
-  try {
-    await store.saveCloudSettings(cloudApiAddress.value, cloudApiKey.value);
-    resetCloudForm();
-    cloudMessage.value = t("settings.cloud.saved");
-  } catch (unknownError) {
-    cloudError.value = String(unknownError);
-  } finally {
-    isSavingCloud.value = false;
-  }
-}
-
-async function disableCloud() {
-  cloudMessage.value = null;
-  cloudError.value = null;
-  isSavingCloud.value = true;
-  try {
-    await store.disableCloudSync();
-    resetCloudForm();
-    cloudMessage.value = t("settings.cloud.disabledMessage");
-  } catch (unknownError) {
-    cloudError.value = String(unknownError);
-  } finally {
-    isSavingCloud.value = false;
   }
 }
 
@@ -505,57 +450,7 @@ async function updateLanguage(language: Language) {
         </div>
 
         <StorageSettingsPanel v-else-if="activeTab === 'storage'" :preferences-loaded="preferencesLoaded" @open-ocr="activeTab = 'ocr'" />
-        <div v-else-if="activeTab === 'dataManagement'" class="settings-section">
-          <div class="data-management-grid">
-            <section class="settings-panel settings-column-panel">
-              <div class="settings-panel-heading">
-                <div class="settings-icon">
-                  <Cloud class="size-5" />
-                </div>
-                <div class="min-w-0">
-                  <h2 class="text-sm font-semibold text-slate-950">{{ t("settings.cloud.title") }}</h2>
-                  <p class="mt-1 text-sm text-slate-500">{{ cloudStatusText }}</p>
-                </div>
-              </div>
-
-              <p class="sync-hint">
-                {{ t("settings.cloud.description") }}
-              </p>
-
-              <label class="settings-field">
-                <span>{{ t("settings.cloud.apiAddress") }}</span>
-                <input v-model="cloudApiAddress" type="url" placeholder="https://your-project.pages.dev" spellcheck="false" />
-              </label>
-
-              <label class="settings-field">
-                <span>API Key</span>
-                <input v-model="cloudApiKey" type="password" autocomplete="current-password" />
-              </label>
-
-              <p v-if="cloudError || cloudMessage" class="settings-message" :class="{ 'settings-message-error': cloudError }">
-                <CheckCircle2 v-if="cloudMessage && !cloudError" class="size-4" />
-                <Unplug v-else class="size-4" />
-                <span>{{ cloudError || cloudMessage }}</span>
-              </p>
-
-              <div class="settings-action-row">
-                <button type="button" class="settings-action-button" :disabled="isTestingCloud" @click="testCloud">
-                  <CheckCircle2 class="size-4" />
-                  <span>{{ isTestingCloud ? t("settings.cloud.testing") : t("settings.cloud.test") }}</span>
-                </button>
-                <button type="button" class="settings-action-button settings-action-button-primary" :disabled="isSavingCloud" @click="saveCloud">
-                  <Cloud class="size-4" />
-                  <span>{{ isSavingCloud ? t("common.saving") : t("settings.cloud.saveAndSync") }}</span>
-                </button>
-                <button type="button" class="settings-action-button settings-action-button-danger" :disabled="isSavingCloud || !store.cloud.enabled" @click="disableCloud">
-                  <Unplug class="size-4" />
-                  <span>{{ t("settings.cloud.disable") }}</span>
-                </button>
-              </div>
-            </section>
-          </div>
-        </div>
-
+        <CloudSettingsPanel v-else-if="activeTab === 'dataManagement' && preferencesLoaded" />
         <div v-else-if="activeTab === 'permissions'" class="settings-section">
           <section class="settings-panel items-start">
             <div class="settings-icon">

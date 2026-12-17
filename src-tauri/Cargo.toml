@@ -25,6 +25,7 @@ base64 = "0.22.1"
 chrono = { version = "0.4", features = ["serde"] }
 enigo = "0.6.1"
 futures-util = { version = "0.3", default-features = false, features = ["std"] }
+keyring = { version = "3.6.3", default-features = false, features = ["windows-native", "apple-native", "sync-secret-service", "crypto-rust", "vendored"] }
 local-ip-address = "0.6"
 qrcode = { version = "0.14", default-features = false, features = ["svg"] }
 image = { version = "0.25.10", default-features = false, features = ["png", "jpeg", "webp", "gif", "ico"] }
@@ -66,10 +67,12 @@ objc2-app-kit = { version = "0.3.2", default-features = false, features = ["std"
 objc2-core-foundation = { version = "0.3.2", default-features = false, features = ["std", "CFCGTypes", "objc2"] }
 objc2-foundation = { version = "0.3.2", default-features = false, features = ["std", "NSArray", "NSData", "NSError", "NSGeometry", "NSRange", "NSString", "NSURL", "objc2-core-foundation"] }
 
-# Image decoding/encoding and pixel loops run on every paste. Keep local Tauri
-# development responsive without dropping debug symbols or optimizing all UI dependencies.
+# Limit peak rustc memory when building the Tauri library on Windows.
+# Keep source locations for backtraces and optimize image dependencies separately.
 [profile.dev.package.ipaste]
-opt-level = 2
+opt-level = 1
+debug = "line-tables-only"
+codegen-units = 4
 # Avoid unresolved generated drop symbols in optimized Windows library builds.
 incremental = false
 

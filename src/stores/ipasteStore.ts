@@ -3,12 +3,14 @@ import { defineStore } from "pinia";
 import { computed, ref } from "vue";
 import { cleanLanguage, setLanguage } from "../i18n";
 import { clearThumbnailCache } from "../composables/useImageThumbnail";
+import { disconnectedCloudSettings } from "../lib/cloudApi";
 import { ipasteApi } from "../lib/ipasteApi";
 import { categoryOrderByIds, compareCategoryItemOrder, compareClipOrder } from "../lib/clipOrder";
 import { matchesClipQuery } from "../lib/clipSearch";
 import { shortcutDefaults } from "../lib/shortcuts";
 import type {
   AppendCopyChangedEvent,
+  AppSettings,
   CapturedEvent,
   Category,
   CategoryItem,
@@ -61,12 +63,10 @@ export const useIpasteStore = defineStore("ipaste", () => {
   const panelLayout = ref<PanelLayout>(DEFAULT_PANEL_LAYOUT);
   const ocrMode = ref<OcrMode>(DEFAULT_OCR_MODE);
   const language = ref<Language>(DEFAULT_LANGUAGE);
-  const cloud = ref<CloudSettings>({
-    apiAddress: "",
-    apiKey: "",
-    enabled: false,
-    lastConnectedAt: null,
-  });
+  const cloud = ref<CloudSettings>(disconnectedCloudSettings());
+  const canSync = computed(() => cloud.value.enabled && cloud.value.hasApiKey);
+  let lastCloudWake = 0;
+  let categoryRequestId = 0;
   let backgroundSyncTimer: number | null = null;
   let clipRequestId = 0;
   let loadedClipSearch = "";
@@ -123,7 +123,7 @@ export const useIpasteStore = defineStore("ipaste", () => {
       ocrMode.value = cleanOcrMode(snapshot.settings.ocrMode);
       language.value = cleanLanguage(snapshot.settings.language);
       setLanguage(language.value);
-      cloud.value = snapshot.settings.cloud;
+      setCloudStatus(snapshot.settings.cloud);
 
       if (!categories.value.some((category) => category.id === selectedCategoryId.value)) {
         selectedCategoryId.value = "history";
@@ -137,12 +137,19 @@ export const useIpasteStore = defineStore("ipaste", () => {
   }
 
   async function loadSettings() {
-    applySettings(await ipasteApi.settings());
+    const before = cloud.value;
+    const settings = await ipasteApi.settings();
+    applySettings(cloud.value === before ? settings : { ...settings, cloud: cloud.value });
   }
 
   async function listenForSettings() {
     if (!isTauri) return;
     return listen<SettingsChangedEvent>("ipaste://settings-changed", ({ payload }) => applySettings(payload.settings));
+  }
+
+  async function listenForCloudStatus() {
+    if (!isTauri) return;
+    return listen<CloudSettings>("ipaste://cloud-status", ({ payload }) => setCloudStatus(payload));
   }
 
   async function bindEvents() {
@@ -185,12 +192,29 @@ export const useIpasteStore = defineStore("ipaste", () => {
     });
     await listen("ipaste://preview-cache-cleared", clearThumbnailCache);
     await listenForSettings();
+    const stopStatus = await listenForCloudStatus();
+    const stopCategories = await listen("ipaste://categories-changed", refreshCloudCategories);
 
-    await listen<{ visible: boolean }>("ipaste://panel-visibility-changed", (event) => {
+    const stopVisibility = await listen<{ visible: boolean }>("ipaste://panel-visibility-changed", (event) => {
       if (event.payload.visible) {
         activatePanelDefault();
+        wakeCloudOnPanelOpen();
       }
     });
+
+    // Native sync can finish between the initial snapshot and listener registration.
+    // Only an active connection can have changed categories during that gap.
+    const wasActive = canSync.value;
+    await refreshCloudStatus();
+    if (wasActive || canSync.value) await refreshCloudCategories();
+
+    return () => {
+      stopStatus?.();
+      stopCategories();
+      stopVisibility();
+      categoryRequestId++;
+      clearBackgroundSyncTimer();
+    };
   }
 
   async function createCategory(name: string, options: { select?: boolean } = {}) {
@@ -316,15 +340,11 @@ export const useIpasteStore = defineStore("ipaste", () => {
     return true;
   }
 
-  async function createCategoryWithClip(name: string, clipId: string, options: { select?: boolean } = {}) {
+  async function createCategoryWithClip(name: string, source: ClipViewItem, options: { select?: boolean } = {}) {
     const color = CATEGORY_COLORS[categories.value.length % CATEGORY_COLORS.length];
-    const { category, item } = await ipasteApi.createCategoryWithClip(name, color, clipId);
+    const { category, item } = await ipasteApi.createCategoryWithClip(name, color, source);
     categories.value = [...categories.value, category].sort(compareSortOrder);
-    categoryItems.value = [...categoryItems.value, item].sort(compareCategoryItemOrder);
-    clips.value = clips.value.map((clip) =>
-      clip.id === clipId ? { ...clip, favoriteCount: clip.favoriteCount + 1 } : clip,
-    );
-    syncCloudInBackground();
+    recordFavorite(source, item);
     if (options.select ?? true) {
       selectedCategoryId.value = category.id;
       selectedIndex.value = 0;
@@ -353,16 +373,18 @@ export const useIpasteStore = defineStore("ipaste", () => {
     syncCloudInBackground();
   }
 
-  async function addToCategory(clipId: string, categoryId: string) {
-    const item = await ipasteApi.addClipToCategory(clipId, categoryId);
-    const existing = categoryItems.value.some((categoryItem) => categoryItem.id === item.id);
-    if (!existing) {
-      categoryItems.value = [...categoryItems.value, item].sort(compareCategoryItemOrder);
-      clips.value = clips.value.map((clip) =>
-        clip.id === clipId ? { ...clip, favoriteCount: clip.favoriteCount + 1 } : clip,
-      );
-      syncCloudInBackground();
-    }
+  async function addToCategory(source: ClipViewItem, categoryId: string) {
+    recordFavorite(source, await ipasteApi.addClipToCategory(source, categoryId));
+  }
+
+  function recordFavorite(source: ClipViewItem, item: CategoryItem) {
+    if (categoryItems.value.some((entry) => entry.id === item.id)) return;
+    categoryItems.value = [...categoryItems.value, item].sort(compareCategoryItemOrder);
+    const historyId = originalClipId(source);
+    clips.value = clips.value.map((clip) =>
+      clip.id === historyId ? { ...clip, favoriteCount: clip.favoriteCount + 1 } : clip,
+    );
+    syncCloudInBackground();
   }
 
   async function removeCategoryItem(id: string) {
@@ -628,67 +650,107 @@ export const useIpasteStore = defineStore("ipaste", () => {
     }
   }
 
-  async function saveCloudSettings(apiAddress: string, apiKey: string) {
-    const settings = await ipasteApi.updateCloudSettings(apiAddress, apiKey);
-    applySettings(settings);
-    await syncCloudNow();
+  function sameCloudTarget(left: CloudSettings, right: CloudSettings) {
+    return left.enabled === right.enabled && left.apiAddress === right.apiAddress && left.workspaceId === right.workspaceId;
   }
 
-  async function disableCloudSync() {
-    const settings = await ipasteApi.disableCloudSync();
-    applySettings(settings);
+  function setCloudStatus(next: CloudSettings) {
+    if (!next.enabled || !sameCloudTarget(next, cloud.value)) {
+      clearBackgroundSyncTimer();
+      lastCloudWake = 0;
+    }
+    cloud.value = next;
   }
 
-  async function testCloudSettings(apiAddress: string, apiKey: string) {
+  async function changeCloudSettings(change: () => Promise<AppSettings>) {
+    const before = cloud.value;
+    const settings = await change();
+    // A resumed transfer may already have emitted a newer status before IPC returns.
+    const current = cloud.value;
+    const hasNewStatus = current !== before && sameCloudTarget(current, settings.cloud);
+    applySettings(hasNewStatus ? { ...settings, cloud: current } : settings);
+  }
+
+  function saveCloudSettings(apiAddress: string, apiKey: string, workspaceId: string) {
+    return changeCloudSettings(() => ipasteApi.updateCloudSettings(apiAddress, apiKey, workspaceId));
+  }
+
+  function setCloudSyncEnabled(enabled: boolean) {
+    return changeCloudSettings(() => ipasteApi.setCloudSyncEnabled(enabled));
+  }
+
+  function disconnectCloudSync() {
+    return changeCloudSettings(() => ipasteApi.disconnectCloudSync());
+  }
+
+  function testCloudSettings(apiAddress: string, apiKey: string) {
     return ipasteApi.testCloudSettings(apiAddress, apiKey);
   }
 
   async function syncCloudNow() {
-    if (!cloud.value.enabled) return;
+    const before = cloud.value;
+    if (!canSync.value || before.status === "syncing") return;
+    clearBackgroundSyncTimer();
+    const result = await ipasteApi.syncCloudNow();
+    const current = cloud.value;
+    const sameSync = current.status === "syncing" && sameCloudTarget(current, result);
+    if (current === before || sameSync) setCloudStatus(result);
+  }
 
-    try {
-      clearBackgroundSyncTimer();
-      await applyCloudSnapshot();
-    } catch (unknownError) {
-      error.value = String(unknownError);
-      throw unknownError;
-    }
+  function wakeCloudSync() {
+    if (!canSync.value) return;
+    clearBackgroundSyncTimer();
+    lastCloudWake = Date.now();
+    // Sync errors arrive via cloud-status, never replace the clipboard panel with an error.
+    void ipasteApi.syncCloudInBackground().catch(() => {});
+  }
+
+  function wakeCloudOnPanelOpen() {
+    const lastSuccess = Date.parse(cloud.value.lastSyncedAt ?? "") || 0;
+    if (Date.now() - Math.max(lastSuccess, lastCloudWake) >= 30_000) wakeCloudSync();
   }
 
   function syncCloudInBackground() {
-    if (!cloud.value.enabled) return;
+    if (!canSync.value) return;
     clearBackgroundSyncTimer();
-    backgroundSyncTimer = window.setTimeout(() => {
-      backgroundSyncTimer = null;
-      void ipasteApi.syncCloudInBackground().catch((unknownError) => {
-        error.value = String(unknownError);
-      });
-    }, 600);
+    backgroundSyncTimer = window.setTimeout(wakeCloudSync, 600);
   }
 
-  async function applyCloudSnapshot() {
-    const snapshot = await ipasteApi.syncCloudNow();
-    clips.value = snapshot.clips;
-    hasMoreClips.value = snapshot.hasMoreClips;
-    clipTotalCount.value = snapshot.clipTotalCount;
-    visibleHistoryTotalCount.value = snapshot.clipTotalCount;
-    categories.value = snapshot.categories;
-    categoryItems.value = snapshot.categoryItems;
-    shortcut.value = snapshot.shortcut;
-    appCenterShortcut.value = snapshot.settings.appCenterShortcut;
-    documentShortcut.value = snapshot.settings.documentShortcut ?? shortcutDefaults.document;
-    authenticatorShortcut.value = snapshot.settings.authenticatorShortcut ?? shortcutDefaults.authenticator;
-    isListening.value = snapshot.isListening;
-    isAppendCopyEnabled.value = snapshot.isAppendCopyEnabled;
-    retentionDays.value = snapshot.settings.retentionDays;
-    appendCopyTimeoutMinutes.value = cleanAppendCopyTimeoutMinutes(snapshot.settings.appendCopyTimeoutMinutes);
-    panelOpenBehavior.value = snapshot.settings.panelOpenBehavior;
-    panelLayout.value = cleanPanelLayout(snapshot.settings.panelLayout);
-    ocrMode.value = cleanOcrMode(snapshot.settings.ocrMode);
-    language.value = cleanLanguage(snapshot.settings.language);
-    setLanguage(language.value);
-    cloud.value = snapshot.settings.cloud;
-    clampSelection();
+  async function refreshCloudStatus() {
+    const before = cloud.value;
+    try {
+      const { cloud: current } = await ipasteApi.settings();
+      if (cloud.value === before) setCloudStatus(current);
+    } catch {
+      console.warn("[iPaste] Could not refresh cloud status");
+    }
+  }
+
+  async function refreshCloudCategories() {
+    const requestId = ++categoryRequestId;
+    const previousCategories = categories.value;
+    const previousItems = categoryItems.value;
+    try {
+      const snapshot = await ipasteApi.getCloudCategories();
+      if (requestId !== categoryRequestId) return;
+      // Don't overwrite a local edit that finished while the snapshot was in flight.
+      if (categories.value !== previousCategories || categoryItems.value !== previousItems) {
+        void refreshCloudCategories();
+        return;
+      }
+      const selection = selectedItem.value;
+      categories.value = snapshot.categories;
+      categoryItems.value = snapshot.categoryItems;
+      if (selectedCategoryId.value === "history") return;
+      if (!activeCategory.value) {
+        selectedCategoryId.value = "history";
+        selectedIndex.value = 0;
+      } else {
+        restoreSelection(selection);
+      }
+    } catch {
+      console.warn("[iPaste] Could not refresh synced categories");
+    }
   }
 
   function clearBackgroundSyncTimer() {
@@ -721,7 +783,7 @@ export const useIpasteStore = defineStore("ipaste", () => {
     ocrMode.value = cleanOcrMode(settings.ocrMode);
     language.value = cleanLanguage(settings.language);
     setLanguage(language.value);
-    cloud.value = settings.cloud;
+    setCloudStatus(settings.cloud);
   }
 
   function cleanAppendCopyTimeoutMinutes(minutes: unknown) {
@@ -918,6 +980,7 @@ export const useIpasteStore = defineStore("ipaste", () => {
     load,
     loadSettings,
     listenForSettings,
+    listenForCloudStatus,
     reloadClips,
     revealClip,
     loadMoreClips,
@@ -952,10 +1015,13 @@ export const useIpasteStore = defineStore("ipaste", () => {
     updateOcrMode,
     updateLanguage,
     saveCloudSettings,
-    disableCloudSync,
+    setCloudSyncEnabled,
+    disconnectCloudSync,
     testCloudSettings,
     syncCloudNow,
     syncCloudInBackground,
+    wakeCloudSync,
+    wakeCloudOnPanelOpen,
     selectCategory,
     clearSearch,
     activatePanelDefault,

@@ -31,7 +31,16 @@ const status = computed(() => {
 });
 const icons = { text: Type, link: Link, color: Palette, image: Image, file: File, html: Code };
 
-watch([query, () => store.selectedCategoryId], () => {
+watch([query, () => store.selectedCategoryId, results], ([term, category, items], [oldTerm, oldCategory, previous]) => {
+  if (term === oldTerm && category === oldCategory) {
+    // A sync can reorder matches while the user is navigating them with the keyboard.
+    if (category !== "history") {
+      const id = previous[activeIndex.value]?.id;
+      const index = items.findIndex(item => item.id === id);
+      if (index >= 0) activeIndex.value = index;
+    }
+    return;
+  }
   activeIndex.value = 0;
   revealFailed.value = false;
   if (resultList.value) resultList.value.scrollTop = 0;

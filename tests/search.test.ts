@@ -227,6 +227,10 @@ test("category results use their own keyboard selection and reveal the original 
     await nextTick();
     assert.equal(f.options()[1].props["aria-selected"], true);
     assert.equal(f.input.props["aria-activedescendant"], f.options()[1].props.id);
+    f.store.categoryItems = f.store.categoryItems.map(item => ({ ...item, sortOrder: 2 - item.sortOrder }));
+    await nextTick();
+    assert.equal(f.input.value, "TOPIC");
+    assert.equal(f.options()[0].props["aria-selected"], true, "follow the same match after sync reorders favorites");
     assert.equal(f.store.selectedIndex, 0);
     assert.equal(f.panel.handleKey("Enter", true), true);
     assert.equal(f.state.reveals, 0);

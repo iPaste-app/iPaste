@@ -203,6 +203,7 @@ test("category pinning schedules cloud sync and history pinning stays local", as
   window.setTimeout = ((callback: () => void) => { scheduled.push(callback); return 1; }) as typeof window.setTimeout;
   try {
     store.cloud.enabled = true;
+    store.cloud.hasApiKey = true;
     store.categoryItems = [saved("saved", 0)];
     store.selectedCategoryId = "dev";
     const savedPin = store.togglePinned(store.selectedItem!);

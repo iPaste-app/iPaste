@@ -19,6 +19,8 @@ mod clipboard_image;
 mod clipboard_access_tests;
 mod image_assets;
 mod storage;
+mod cloud;
+use cloud::CloudSettings;
 #[cfg(test)]
 mod image_capture_tests;
 #[cfg(test)]
@@ -79,9 +81,10 @@ use objc2_core_foundation::CGRect;
 use objc2_foundation::{
     NSArray, NSError, NSObjectProtocol, NSPoint, NSRange, NSRect, NSString, NSURL,
 };
-use reqwest::{blocking::Client, StatusCode};
+#[cfg(target_os = "windows")]
+use reqwest::blocking::Client;
 use rusqlite::{params, Connection, OptionalExtension};
-use serde::{de::DeserializeOwned, Deserialize, Serialize};
+use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 #[cfg(target_os = "windows")]
 use tauri::PhysicalSize;
@@ -552,15 +555,6 @@ struct AppSettings {
     cloud: CloudSettings,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct CloudSettings {
-    api_address: String,
-    api_key: String,
-    enabled: bool,
-    last_connected_at: Option<String>,
-}
-
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 struct MfaAccount {
@@ -686,46 +680,6 @@ struct OcrManifestFile {
     path: String,
     size: u64,
     sha256: String,
-}
-
-#[derive(Debug, Clone, Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct CloudSnapshot {
-    categories: Vec<Category>,
-    category_items: Vec<CategoryItem>,
-    #[serde(default)]
-    deleted_category_ids: Vec<String>,
-    #[serde(default)]
-    deleted_category_item_ids: Vec<String>,
-}
-
-#[derive(Debug, Clone, Serialize)]
-#[serde(rename_all = "camelCase")]
-struct CloudPushPayload {
-    categories: Vec<Category>,
-    category_items: Vec<CategoryItem>,
-    deleted_category_ids: Vec<String>,
-    deleted_category_item_ids: Vec<String>,
-}
-
-#[derive(Debug, Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct CloudEnvelope<T> {
-    ok: Option<bool>,
-    error: Option<String>,
-    #[serde(flatten)]
-    data: T,
-}
-
-#[derive(Debug, Deserialize)]
-struct HealthPayload {
-    service: Option<String>,
-}
-
-#[derive(Debug, Clone)]
-struct Tombstone {
-    entity: String,
-    entity_id: String,
 }
 
 #[derive(Debug, Clone)]
@@ -905,13 +859,6 @@ impl Store {
                 value TEXT NOT NULL
             );
 
-            CREATE TABLE IF NOT EXISTS sync_tombstones (
-                entity TEXT NOT NULL,
-                entity_id TEXT NOT NULL,
-                created_at TEXT NOT NULL,
-                PRIMARY KEY(entity, entity_id)
-            );
-
             CREATE TABLE IF NOT EXISTS app_mfa_accounts (
                 id TEXT PRIMARY KEY,
                 name TEXT NOT NULL,
@@ -947,6 +894,7 @@ impl Store {
         )?;
 
         pinning::migrate(conn)?;
+        cloud::migrate(conn)?;
 
         if self.setting_value_with_conn(conn, "authenticator_shortcut")?.is_none() {
             // Keep older bindings if one already uses the new default.
@@ -1356,24 +1304,6 @@ impl Store {
         self.settings_with_conn(&conn)
     }
 
-    fn cloud_settings_with_conn(&self, conn: &Connection) -> Result<CloudSettings, String> {
-        let api_address = self
-            .setting_value_with_conn(conn, "cloud_api_address")?
-            .unwrap_or_default();
-        let api_key = self
-            .setting_value_with_conn(conn, "cloud_api_key")?
-            .unwrap_or_default();
-        let last_connected_at = self.setting_value_with_conn(conn, "cloud_last_connected_at")?;
-        let enabled = !api_address.is_empty() && !api_key.is_empty();
-
-        Ok(CloudSettings {
-            api_address,
-            api_key,
-            enabled,
-            last_connected_at,
-        })
-    }
-
     fn setting_value_with_conn(
         &self,
         conn: &Connection,
@@ -1468,94 +1398,6 @@ impl Store {
             params![STAR_PROMPT_SETTING_KEY, value],
         )
         .map_err(|error| error.to_string())?;
-        Ok(())
-    }
-
-    fn update_cloud_settings(
-        &self,
-        api_address: String,
-        api_key: String,
-    ) -> Result<AppSettings, String> {
-        let api_address = clean_api_address(api_address)?;
-        let api_key = clean_api_key(api_key)?;
-        test_cloud_connection(&api_address, &api_key)?;
-
-        let conn = self.connect()?;
-        conn.execute(
-            "INSERT INTO settings (key, value) VALUES ('cloud_api_address', ?1)
-             ON CONFLICT(key) DO UPDATE SET value = excluded.value",
-            params![api_address],
-        )
-        .map_err(|error| error.to_string())?;
-        conn.execute(
-            "INSERT INTO settings (key, value) VALUES ('cloud_api_key', ?1)
-             ON CONFLICT(key) DO UPDATE SET value = excluded.value",
-            params![api_key],
-        )
-        .map_err(|error| error.to_string())?;
-        conn.execute(
-            "INSERT INTO settings (key, value) VALUES ('cloud_last_connected_at', ?1)
-             ON CONFLICT(key) DO UPDATE SET value = excluded.value",
-            params![now()],
-        )
-        .map_err(|error| error.to_string())?;
-        self.settings_with_conn(&conn)
-    }
-
-    fn disable_cloud_sync(&self) -> Result<AppSettings, String> {
-        let conn = self.connect()?;
-        conn.execute(
-            "DELETE FROM settings WHERE key IN ('cloud_api_address', 'cloud_api_key', 'cloud_last_connected_at')",
-            [],
-        )
-        .map_err(|error| error.to_string())?;
-        self.settings_with_conn(&conn)
-    }
-
-    fn sync_cloud(&self) -> Result<(), String> {
-        let conn = self.connect()?;
-        let cloud = self.cloud_settings_with_conn(&conn)?;
-        if !cloud.enabled {
-            return Ok(());
-        }
-
-        let categories = self.list_categories_with_conn(&conn)?;
-        let category_items = self.list_syncable_category_items_with_conn(&conn)?;
-        let tombstones = self.list_tombstones_with_conn(&conn)?;
-        drop(conn);
-
-        let payload = CloudPushPayload {
-            categories,
-            category_items,
-            deleted_category_ids: tombstones
-                .iter()
-                .filter(|item| item.entity == "category")
-                .map(|item| item.entity_id.clone())
-                .collect(),
-            deleted_category_item_ids: tombstones
-                .iter()
-                .filter(|item| item.entity == "category_item")
-                .map(|item| item.entity_id.clone())
-                .collect(),
-        };
-        let snapshot: CloudSnapshot = cloud_post(
-            &cloud.api_address,
-            &cloud.api_key,
-            "/api/sync/push",
-            &payload,
-        )?;
-
-        let mut conn = self.connect()?;
-        let tx = conn.transaction().map_err(|error| error.to_string())?;
-        self.merge_cloud_snapshot_with_conn(&tx, snapshot)?;
-        self.clear_tombstones_with_conn(&tx)?;
-        tx.execute(
-            "INSERT INTO settings (key, value) VALUES ('cloud_last_connected_at', ?1)
-             ON CONFLICT(key) DO UPDATE SET value = excluded.value",
-            params![now()],
-        )
-        .map_err(|error| error.to_string())?;
-        tx.commit().map_err(|error| error.to_string())?;
         Ok(())
     }
 
@@ -2116,26 +1958,6 @@ impl Store {
         Ok(items)
     }
 
-    #[allow(dead_code)]
-    fn list_syncable_category_items_with_conn(
-        &self,
-        conn: &Connection,
-    ) -> Result<Vec<CategoryItem>, String> {
-        let mut stmt = conn
-            .prepare(
-                "SELECT id, category_id, clip_snapshot_id, clip_type, content_hash, display_name, preview_text, text, sort_order, created_at, updated_at, sync_state, is_pinned, pin_order
-                 FROM category_items
-                 WHERE clip_type IN ('text', 'link', 'color', 'html')
-                 ORDER BY sort_order ASC, datetime(created_at) DESC",
-            )
-            .map_err(|error| error.to_string())?;
-
-        let rows = stmt
-            .query_map([], map_category_item)
-            .map_err(|error| error.to_string())?;
-        collect_rows(rows)
-    }
-
     fn create_category(&self, name: String, color: String) -> Result<Category, String> {
         let name = clean_category_name(name)?;
         let color = clean_color(color);
@@ -2174,11 +1996,22 @@ impl Store {
         Ok(category)
     }
 
+    #[cfg(test)]
     fn create_category_with_clip(
         &self,
         name: String,
         color: String,
         clip_id: String,
+    ) -> Result<CategoryWithItem, String> {
+        self.create_category_from(name, color, clip_id, false)
+    }
+
+    fn create_category_from(
+        &self,
+        name: String,
+        color: String,
+        clip_id: String,
+        from_category: bool,
     ) -> Result<CategoryWithItem, String> {
         let name = clean_category_name(name)?;
         let color = clean_color(color);
@@ -2215,7 +2048,7 @@ impl Store {
         )
         .map_err(|error| error.to_string())?;
 
-        let item = self.add_clip_to_category_with_conn(&tx, &clip_id, &category.id)?;
+        let item = self.add_clip_to_category_with_conn(&tx, &clip_id, &category.id, from_category)?;
         tx.commit().map_err(|error| error.to_string())?;
 
         Ok(CategoryWithItem { category, item })
@@ -2246,21 +2079,30 @@ impl Store {
     fn delete_category(&self, id: String) -> Result<(), String> {
         let mut conn = self.connect()?;
         let tx = conn.transaction().map_err(|error| error.to_string())?;
-        self.record_tombstone_with_conn(&tx, "category", &id)?;
         tx.execute("DELETE FROM categories WHERE id = ?1", params![id])
             .map_err(|error| error.to_string())?;
         tx.commit().map_err(|error| error.to_string())?;
         Ok(())
     }
 
+    #[cfg(test)]
     fn add_clip_to_category(
         &self,
         clip_id: String,
         category_id: String,
     ) -> Result<CategoryItem, String> {
+        self.add_to_category_from(clip_id, category_id, false)
+    }
+
+    fn add_to_category_from(
+        &self,
+        clip_id: String,
+        category_id: String,
+        from_category: bool,
+    ) -> Result<CategoryItem, String> {
         let mut conn = self.connect()?;
         let tx = conn.transaction().map_err(|error| error.to_string())?;
-        let item = self.add_clip_to_category_with_conn(&tx, &clip_id, &category_id)?;
+        let item = self.add_clip_to_category_with_conn(&tx, &clip_id, &category_id, from_category)?;
         tx.commit().map_err(|error| error.to_string())?;
         Ok(item)
     }
@@ -2270,17 +2112,22 @@ impl Store {
         conn: &Connection,
         clip_id: &str,
         category_id: &str,
+        from_category: bool,
     ) -> Result<CategoryItem, String> {
-        let clip: ClipItem = conn
-            .query_row(
-                "SELECT id, clip_type, content_hash, display_name, preview_text, text, source_app, last_captured_at, favorite_count, is_pinned, pin_order
-                 FROM clips WHERE id = ?1",
-                params![clip_id],
-                map_clip,
+        // A saved snapshot outlives its history row and may come from another device.
+        let (snapshot_id, clip_type, content_hash, display_name, preview_text, text) = if from_category {
+            let item = self.get_category_item_with_conn(conn, clip_id)?;
+            (
+                item.clip_snapshot_id, item.clip_type, item.content_hash,
+                item.display_name, item.preview_text, item.text,
             )
-            .optional()
-            .map_err(|error| error.to_string())?
-            .ok_or_else(|| "未找到剪贴板记录".to_string())?;
+        } else {
+            let clip = self.get_clip_with_conn(conn, clip_id)?;
+            (
+                clip.id, clip.clip_type, clip.content_hash,
+                clip.display_name, clip.preview_text, clip.text,
+            )
+        };
 
         conn.query_row(
             "SELECT id FROM categories WHERE id = ?1",
@@ -2295,7 +2142,7 @@ impl Store {
             .query_row(
                 "SELECT id, category_id, clip_snapshot_id, clip_type, content_hash, display_name, preview_text, text, sort_order, created_at, updated_at, sync_state, is_pinned, pin_order
                  FROM category_items WHERE category_id = ?1 AND content_hash = ?2",
-                params![category_id, clip.content_hash],
+                params![category_id, content_hash],
                 map_category_item,
             )
             .optional()
@@ -2315,12 +2162,12 @@ impl Store {
         let item = CategoryItem {
             id: new_id(),
             category_id: category_id.to_string(),
-            clip_snapshot_id: clip.id,
-            clip_type: clip.clip_type,
-            content_hash: clip.content_hash,
-            display_name: clip.display_name,
-            preview_text: clip.preview_text,
-            text: clip.text,
+            clip_snapshot_id: snapshot_id,
+            clip_type,
+            content_hash,
+            display_name,
+            preview_text,
+            text,
             sort_order,
             created_at: now.clone(),
             updated_at: now,
@@ -2362,7 +2209,6 @@ impl Store {
     fn remove_category_item(&self, id: String) -> Result<(), String> {
         let mut conn = self.connect()?;
         let tx = conn.transaction().map_err(|error| error.to_string())?;
-        self.record_tombstone_with_conn(&tx, "category_item", &id)?;
         tx.execute("DELETE FROM category_items WHERE id = ?1", params![id])
             .map_err(|error| error.to_string())?;
         tx.commit().map_err(|error| error.to_string())?;
@@ -2395,7 +2241,7 @@ impl Store {
             }
             "category" => {
                 conn.execute(
-                    "UPDATE category_items SET display_name = ?1, updated_at = ?2 WHERE id = ?3",
+                    "UPDATE category_items SET display_name = ?1, updated_at = ?2, sync_state = 'local' WHERE id = ?3",
                     params![display_name, now(), id],
                 )
                 .map_err(|error| error.to_string())?;
@@ -2476,7 +2322,6 @@ impl Store {
                     &content_hash,
                     Some(&id),
                 )? {
-                    self.record_tombstone_with_conn(&tx, "category_item", &id)?;
                     tx.execute("DELETE FROM category_items WHERE id = ?1", params![id])
                         .map_err(|error| error.to_string())?;
                     tx.commit().map_err(|error| error.to_string())?;
@@ -2595,127 +2440,6 @@ impl Store {
         )
         .optional()
         .map_err(|error| error.to_string())
-    }
-
-    fn list_tombstones_with_conn(&self, conn: &Connection) -> Result<Vec<Tombstone>, String> {
-        let mut stmt = conn
-            .prepare(
-                "SELECT entity, entity_id FROM sync_tombstones ORDER BY datetime(created_at) ASC",
-            )
-            .map_err(|error| error.to_string())?;
-        let rows = stmt
-            .query_map([], |row| {
-                Ok(Tombstone {
-                    entity: row.get(0)?,
-                    entity_id: row.get(1)?,
-                })
-            })
-            .map_err(|error| error.to_string())?;
-        collect_rows(rows)
-    }
-
-    fn record_tombstone_with_conn(
-        &self,
-        conn: &Connection,
-        entity: &str,
-        entity_id: &str,
-    ) -> Result<(), String> {
-        conn.execute(
-            "INSERT INTO sync_tombstones (entity, entity_id, created_at)
-             VALUES (?1, ?2, ?3)
-             ON CONFLICT(entity, entity_id) DO UPDATE SET created_at = excluded.created_at",
-            params![entity, entity_id, now()],
-        )
-        .map_err(|error| error.to_string())?;
-        Ok(())
-    }
-
-    fn clear_tombstones_with_conn(&self, conn: &Connection) -> Result<(), String> {
-        conn.execute("DELETE FROM sync_tombstones", [])
-            .map_err(|error| error.to_string())?;
-        Ok(())
-    }
-
-    fn merge_cloud_snapshot_with_conn(
-        &self,
-        conn: &Connection,
-        snapshot: CloudSnapshot,
-    ) -> Result<(), String> {
-        for id in snapshot.deleted_category_ids {
-            conn.execute("DELETE FROM categories WHERE id = ?1", params![id])
-                .map_err(|error| error.to_string())?;
-        }
-
-        for id in snapshot.deleted_category_item_ids {
-            conn.execute("DELETE FROM category_items WHERE id = ?1", params![id])
-                .map_err(|error| error.to_string())?;
-        }
-
-        for category in snapshot.categories {
-            conn.execute(
-                "INSERT INTO categories (id, name, color, sort_order, created_at, updated_at)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6)
-                 ON CONFLICT(id) DO UPDATE SET
-                   name = excluded.name,
-                   color = excluded.color,
-                   sort_order = excluded.sort_order,
-                   updated_at = excluded.updated_at
-                 WHERE julianday(excluded.updated_at) >= julianday(categories.updated_at)",
-                params![
-                    category.id,
-                    category.name,
-                    category.color,
-                    category.sort_order,
-                    category.created_at,
-                    category.updated_at,
-                ],
-            )
-            .map_err(|error| error.to_string())?;
-        }
-
-        for item in snapshot.category_items {
-            if !is_syncable_clip_type(&item.clip_type) {
-                continue;
-            }
-
-            conn.execute(
-                "INSERT INTO category_items (id, category_id, clip_snapshot_id, clip_type, content_hash, display_name, preview_text, text, sort_order, created_at, updated_at, sync_state, is_pinned, pin_order)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, 'synced', ?12, ?13)
-                 ON CONFLICT(id) DO UPDATE SET
-                   category_id = excluded.category_id,
-                   clip_snapshot_id = excluded.clip_snapshot_id,
-                   clip_type = excluded.clip_type,
-                   content_hash = excluded.content_hash,
-                   display_name = excluded.display_name,
-                   preview_text = excluded.preview_text,
-                   text = excluded.text,
-                   sort_order = excluded.sort_order,
-                   updated_at = excluded.updated_at,
-                   sync_state = 'synced',
-                   is_pinned = excluded.is_pinned,
-                   pin_order = CASE WHEN excluded.is_pinned = 0 THEN NULL
-                                    ELSE COALESCE(excluded.pin_order, category_items.pin_order) END
-                 WHERE julianday(excluded.updated_at) >= julianday(category_items.updated_at)",
-                params![
-                    item.id,
-                    item.category_id,
-                    item.clip_snapshot_id,
-                    item.clip_type,
-                    item.content_hash,
-                    item.display_name,
-                    item.preview_text,
-                    item.text,
-                    item.sort_order,
-                    item.created_at,
-                    item.updated_at,
-                    item.is_pinned,
-                    item.pin_order,
-                ],
-            )
-            .map_err(|error| error.to_string())?;
-        }
-
-        Ok(())
     }
 }
 
@@ -2848,8 +2572,11 @@ fn create_category_with_clip(
     name: String,
     color: String,
     clip_id: String,
+    source_collection: Option<String>,
 ) -> Result<CategoryWithItem, String> {
-    state.store.create_category_with_clip(name, color, clip_id)
+    state.store.create_category_from(
+        name, color, clip_id, source_collection.as_deref() == Some("category"),
+    )
 }
 
 #[tauri::command]
@@ -2872,8 +2599,11 @@ fn add_clip_to_category(
     state: tauri::State<'_, AppState>,
     clip_id: String,
     category_id: String,
+    source_collection: Option<String>,
 ) -> Result<CategoryItem, String> {
-    state.store.add_clip_to_category(clip_id, category_id)
+    state.store.add_to_category_from(
+        clip_id, category_id, source_collection.as_deref() == Some("category"),
+    )
 }
 
 #[tauri::command]
@@ -3194,36 +2924,6 @@ fn update_language(
 }
 
 #[tauri::command]
-fn update_cloud_settings(
-    app: tauri::AppHandle,
-    state: tauri::State<'_, AppState>,
-    api_address: String,
-    api_key: String,
-) -> Result<AppSettings, String> {
-    let settings = state.store.update_cloud_settings(api_address, api_key)?;
-    emit_settings_changed(&app, &settings);
-    Ok(settings)
-}
-
-#[tauri::command]
-fn disable_cloud_sync(
-    app: tauri::AppHandle,
-    state: tauri::State<'_, AppState>,
-) -> Result<AppSettings, String> {
-    let settings = state.store.disable_cloud_sync()?;
-    emit_settings_changed(&app, &settings);
-    Ok(settings)
-}
-
-#[tauri::command]
-fn test_cloud_settings(api_address: String, api_key: String) -> Result<bool, String> {
-    let api_address = clean_api_address(api_address)?;
-    let api_key = clean_api_key(api_key)?;
-    test_cloud_connection(&api_address, &api_key)?;
-    Ok(true)
-}
-
-#[tauri::command]
 fn get_app_info(app: tauri::AppHandle) -> AppInfo {
     AppInfo {
         version: app.package_info().version.to_string(),
@@ -3395,42 +3095,6 @@ fn read_clip_image_data_url(
         image::guess_format(&bytes).map_err(|error| error.to_string())?.to_mime_type(),
         general_purpose::STANDARD.encode(bytes)
     ))
-}
-
-#[tauri::command]
-fn sync_cloud_now(state: tauri::State<'_, AppState>) -> Result<AppSnapshot, String> {
-    state.store.sync_cloud()?;
-    let (clip_page, categories, category_items) = state.store.snapshot()?;
-    let settings = state.store.settings()?;
-    Ok(AppSnapshot {
-        clips: clip_page.clips,
-        has_more_clips: clip_page.has_more,
-        clip_total_count: clip_page.all_count,
-        categories,
-        category_items,
-        shortcut: settings.shortcut.clone(),
-        is_listening: *state
-            .is_listening
-            .lock()
-            .map_err(|error| error.to_string())?,
-        is_append_copy_enabled: state
-            .append_copy_state
-            .lock()
-            .map(|value| value.is_enabled)
-            .map_err(|error| error.to_string())?,
-        settings,
-    })
-}
-
-#[tauri::command]
-fn sync_cloud_in_background(state: tauri::State<'_, AppState>) -> Result<(), String> {
-    let store = state.store.clone();
-    thread::spawn(move || {
-        if let Err(error) = store.sync_cloud() {
-            eprintln!("background cloud sync failed: {error}");
-        }
-    });
-    Ok(())
 }
 
 #[tauri::command]
@@ -3799,17 +3463,19 @@ pub fn run() {
             update_panel_layout,
             update_ocr_mode,
             update_language,
-            update_cloud_settings,
-            disable_cloud_sync,
-            test_cloud_settings,
+            cloud::update_cloud_settings,
+            cloud::set_cloud_sync_enabled,
+            cloud::disconnect_cloud_sync,
+            cloud::test_cloud_settings,
             get_app_info,
             get_ocr_install_status,
             install_ocr_assets,
             remove_ocr_assets,
             recognize_image_text,
             read_clip_image_data_url,
-            sync_cloud_now,
-            sync_cloud_in_background,
+            cloud::get_cloud_categories,
+            cloud::sync_cloud_now,
+            cloud::sync_cloud_in_background,
             show_panel,
             show_settings,
             take_settings_target,
@@ -3920,6 +3586,7 @@ pub fn run() {
             );
 
             app.manage(state);
+            cloud::start(app.handle());
             build_tray(
                 app.handle(),
                 show_menu_item,
@@ -6313,99 +5980,6 @@ fn ensure_all_category_items_exist(
         .ok_or_else(|| "排序列表包含不属于该分类的条目".to_string())?;
     }
     Ok(())
-}
-
-fn clean_api_address(address: String) -> Result<String, String> {
-    let address = address.trim().trim_end_matches('/').to_string();
-    if address.is_empty() {
-        Err("请输入云同步 API 地址".to_string())
-    } else if !(address.starts_with("http://") || address.starts_with("https://")) {
-        Err("云同步 API 地址需要以 http:// 或 https:// 开头".to_string())
-    } else {
-        Ok(address)
-    }
-}
-
-fn clean_api_key(api_key: String) -> Result<String, String> {
-    let api_key = api_key.trim().to_string();
-    if api_key.is_empty() {
-        Err("请输入云同步 API Key".to_string())
-    } else {
-        Ok(api_key)
-    }
-}
-
-fn test_cloud_connection(api_address: &str, api_key: &str) -> Result<(), String> {
-    let payload: HealthPayload = cloud_get(api_address, api_key, "/api/health")?;
-    if payload.service.as_deref() == Some("ipaste-cloud") {
-        Ok(())
-    } else {
-        Err("云同步服务响应不正确".to_string())
-    }
-}
-
-fn cloud_get<T: DeserializeOwned>(
-    api_address: &str,
-    api_key: &str,
-    path: &str,
-) -> Result<T, String> {
-    let client = Client::builder()
-        .timeout(Duration::from_secs(8))
-        .build()
-        .map_err(|error| error.to_string())?;
-    let response = client
-        .get(format!("{api_address}{path}"))
-        .bearer_auth(api_key)
-        .send()
-        .map_err(|error| error.to_string())?;
-
-    parse_cloud_response(response)
-}
-
-fn cloud_post<T: DeserializeOwned, B: Serialize>(
-    api_address: &str,
-    api_key: &str,
-    path: &str,
-    body: &B,
-) -> Result<T, String> {
-    let client = Client::builder()
-        .timeout(Duration::from_secs(12))
-        .build()
-        .map_err(|error| error.to_string())?;
-    let response = client
-        .post(format!("{api_address}{path}"))
-        .bearer_auth(api_key)
-        .json(body)
-        .send()
-        .map_err(|error| error.to_string())?;
-
-    parse_cloud_response(response)
-}
-
-fn parse_cloud_response<T: DeserializeOwned>(
-    response: reqwest::blocking::Response,
-) -> Result<T, String> {
-    let status = response.status();
-    let envelope = response
-        .json::<CloudEnvelope<T>>()
-        .map_err(|error| format!("无法解析云同步响应：{error}"))?;
-
-    if !status.is_success() || envelope.ok == Some(false) {
-        return Err(envelope
-            .error
-            .unwrap_or_else(|| cloud_status_message(status)));
-    }
-
-    Ok(envelope.data)
-}
-
-fn cloud_status_message(status: StatusCode) -> String {
-    match status {
-        StatusCode::UNAUTHORIZED | StatusCode::FORBIDDEN => {
-            "云同步认证失败，请检查 API Key".to_string()
-        }
-        _ => format!("云同步请求失败：{}", status.as_u16()),
-    }
 }
 
 #[cfg(target_os = "windows")]
