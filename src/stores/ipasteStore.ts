@@ -2,6 +2,7 @@ import { listen } from "@tauri-apps/api/event";
 import { defineStore } from "pinia";
 import { computed, ref } from "vue";
 import { cleanLanguage, setLanguage } from "../i18n";
+import { clearThumbnailCache } from "../composables/useImageThumbnail";
 import { ipasteApi } from "../lib/ipasteApi";
 import { categoryOrderByIds, compareCategoryItemOrder, compareClipOrder } from "../lib/clipOrder";
 import { matchesClipQuery } from "../lib/clipSearch";
@@ -178,6 +179,11 @@ export const useIpasteStore = defineStore("ipaste", () => {
       }
     });
 
+    await listen("ipaste://history-pruned", () => {
+      historyRevision += 1;
+      void reloadClips({ preserveSelection: true, minCount: clips.value.length });
+    });
+    await listen("ipaste://preview-cache-cleared", clearThumbnailCache);
     await listenForSettings();
 
     await listen<{ visible: boolean }>("ipaste://panel-visibility-changed", (event) => {
@@ -521,10 +527,9 @@ export const useIpasteStore = defineStore("ipaste", () => {
     await ipasteApi.showSettings();
   }
 
-  async function updateRetentionDays(days: number) {
-    const settings = await ipasteApi.updateSettings(days);
+  async function updateRetentionDays(days: number, confirmedCount = 0) {
+    const settings = await ipasteApi.updateSettings(days, confirmedCount);
     applySettings(settings);
-    await load();
   }
 
   async function updateAppendCopyTimeout(minutes: number) {

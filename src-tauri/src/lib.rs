@@ -18,6 +18,7 @@ mod clipboard_image;
 #[cfg(all(test, target_os = "windows"))]
 mod clipboard_access_tests;
 mod image_assets;
+mod storage;
 #[cfg(test)]
 mod image_capture_tests;
 #[cfg(test)]
@@ -1275,17 +1276,24 @@ impl Store {
         Ok(settings)
     }
 
-    fn update_settings(&self, retention_days: i64) -> Result<AppSettings, String> {
+    fn update_settings(&self, retention_days: i64, confirmed_count: usize) -> Result<AppSettings, String> {
         let retention_days = clean_retention_days(retention_days)?;
-        let conn = self.connect()?;
+        let mut db = self.connect()?;
+        let conn = db.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
+            .map_err(|error| error.to_string())?;
+        let shortening = retention_days < self.settings_with_conn(&conn)?.retention_days;
         conn.execute(
             "INSERT INTO settings (key, value) VALUES ('retention_days', ?1)
              ON CONFLICT(key) DO UPDATE SET value = excluded.value",
             params![retention_days.to_string()],
         )
         .map_err(|error| error.to_string())?;
-        self.prune_expired_with_conn(&conn, retention_days)?;
-        self.settings_with_conn(&conn)
+        if shortening && self.prune_expired_with_conn(&conn, retention_days)? != confirmed_count {
+            return Err("STORAGE_HISTORY_CHANGED".into());
+        }
+        let settings = self.settings_with_conn(&conn)?;
+        conn.commit().map_err(|error| error.to_string())?;
+        Ok(settings)
     }
 
     fn update_append_copy_timeout_minutes(&self, minutes: i64) -> Result<AppSettings, String> {
@@ -1555,7 +1563,10 @@ impl Store {
         &self,
         item: CapturedClipboardItem,
     ) -> Result<Option<(ClipItem, usize, bool)>, String> {
-        let conn = self.connect()?;
+        // Publish the image file and its reference under the same writer lock as GC.
+        let mut db = self.connect()?;
+        let conn = db.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
+            .map_err(|error| error.to_string())?;
         let existing: Option<ClipItem> = conn
             .query_row(
                 "SELECT id, clip_type, content_hash, display_name, preview_text, text, source_app, last_captured_at, favorite_count, is_pinned, pin_order
@@ -1574,7 +1585,9 @@ impl Store {
             )
             .map_err(|error| error.to_string())?;
             let clip = self.get_clip_with_conn(&conn, &clip.id)?;
-            return Ok(Some((clip, self.clip_total_count_with_conn(&conn)?, false)));
+            let count = self.clip_total_count_with_conn(&conn)?;
+            conn.commit().map_err(|error| error.to_string())?;
+            return Ok(Some((clip, count, false)));
         }
 
         let text = if item.clip_type == "image" {
@@ -1623,7 +1636,9 @@ impl Store {
         )
         .map_err(|error| error.to_string())?;
 
-        Ok(Some((clip, self.clip_total_count_with_conn(&conn)?, true)))
+        let count = self.clip_total_count_with_conn(&conn)?;
+        conn.commit().map_err(|error| error.to_string())?;
+        Ok(Some((clip, count, true)))
     }
 
     fn upsert_append_copy_item(
@@ -1701,21 +1716,20 @@ impl Store {
     fn prune_expired(&self) -> Result<(), String> {
         let conn = self.connect()?;
         let settings = self.settings_with_conn(&conn)?;
-        self.prune_expired_with_conn(&conn, settings.retention_days)
+        self.prune_expired_with_conn(&conn, settings.retention_days).map(|_| ())
     }
 
     fn prune_expired_with_conn(
         &self,
         conn: &Connection,
         retention_days: i64,
-    ) -> Result<(), String> {
+    ) -> Result<usize, String> {
         let cutoff = (Utc::now() - ChronoDuration::days(retention_days)).to_rfc3339();
         conn.execute(
             "DELETE FROM clips WHERE is_pinned = 0 AND datetime(last_captured_at) < datetime(?1)",
             params![cutoff],
         )
-        .map_err(|error| error.to_string())?;
-        Ok(())
+        .map_err(|error| error.to_string())
     }
 
     fn list_clips(&self, offset: usize, limit: usize, search: String) -> Result<ClipPage, String> {
@@ -3029,12 +3043,16 @@ fn set_append_copy_enabled(
 }
 
 #[tauri::command]
-fn update_settings(
+async fn update_settings(
     app: tauri::AppHandle,
     state: tauri::State<'_, AppState>,
     retention_days: i64,
+    confirmed_count: usize,
 ) -> Result<AppSettings, String> {
-    let settings = state.store.update_settings(retention_days)?;
+    let store = state.store.clone();
+    let settings = tokio::task::spawn_blocking(move || store.update_settings(retention_days, confirmed_count))
+        .await.map_err(|error| error.to_string())??;
+    let _ = app.emit("ipaste://history-pruned", ());
     emit_settings_changed(&app, &settings);
     Ok(settings)
 }
@@ -3720,6 +3738,9 @@ pub fn run() {
             save_main_window_size,
             get_snapshot,
             get_app_settings,
+            storage::get_storage_usage,
+            storage::cleanup_storage,
+            storage::open_storage_directory,
             list_clips,
             list_categories,
             list_category_items,
@@ -3888,6 +3909,7 @@ pub fn run() {
             let app_handle = app.handle().clone();
             #[cfg(target_os = "linux")]
             linux::observe_clipboard_changes();
+            storage::schedule_maintenance(store.clone());
             spawn_clipboard_watcher(
                 app_handle.clone(),
                 store,

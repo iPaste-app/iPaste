@@ -24,6 +24,8 @@ import type {
   OcrInstallStatus,
   SettingsTarget,
   StarPromptState,
+  StorageCleanupTarget,
+  StorageUsage,
 } from "../types";
 
 const isTauri = "__TAURI_INTERNALS__" in window;
@@ -447,8 +449,36 @@ export const ipasteApi = {
   setAppendCopyEnabled(enabled: boolean) {
     return call<boolean>("set_append_copy_enabled", { enabled }, enabled);
   },
-  updateSettings(retentionDays: number) {
-    return call<AppSettings>("update_settings", { retentionDays }, {
+  async getStorageUsage(): Promise<StorageUsage> {
+    if (isTauri) return invoke<StorageUsage>("get_storage_usage");
+    const history = mockClips.filter(clip => !clip.isPinned);
+    return {
+      database: new Blob([JSON.stringify(mockSnapshot)]).size,
+      images: 0, cache: 0, ocr: 0, orphanImages: 0, databaseFree: 0,
+      history: { count: history.length, revision: history.map(item => item.id).join(",") },
+      expiring: Object.fromEntries([7, 14, 30, 90].map(days => [days,
+        history.filter(clip => Date.parse(clip.lastCapturedAt) < Date.now() - days * 86_400_000).length,
+      ])),
+    };
+  },
+  async cleanupStorage(target: StorageCleanupTarget, confirmed?: StorageUsage["history"]) {
+    if (isTauri) return invoke<void>("cleanup_storage", { target, confirmed });
+    if (target === "history") {
+      mockClips.splice(0, mockClips.length, ...mockClips.filter(clip => clip.isPinned));
+      mockSnapshot.clipTotalCount = mockClips.length;
+    }
+  },
+  openStorageDirectory() {
+    return call<void>("open_storage_directory");
+  },
+  updateSettings(retentionDays: number, confirmedCount: number) {
+    if (!isTauri) {
+      const cutoff = Date.now() - retentionDays * 86_400_000;
+      mockClips.splice(0, mockClips.length, ...mockClips.filter(clip => clip.isPinned || Date.parse(clip.lastCapturedAt) >= cutoff));
+      mockSnapshot.clipTotalCount = mockClips.length;
+      mockSnapshot.settings.retentionDays = retentionDays;
+    }
+    return call<AppSettings>("update_settings", { retentionDays, confirmedCount }, {
       shortcut: mockSnapshot.settings.shortcut,
       appCenterShortcut: mockSnapshot.settings.appCenterShortcut,
       retentionDays,

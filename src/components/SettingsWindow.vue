@@ -18,7 +18,9 @@ import {
   ExternalLink,
   Eye,
   Github,
+  HardDrive,
   History,
+  Info,
   Keyboard,
   ListOrdered,
   LoaderCircle,
@@ -38,6 +40,7 @@ import {
 } from "lucide-vue-next";
 import LanguageSelect from "./LanguageSelect.vue";
 import ShortcutBindings from "./ShortcutBindings.vue";
+import StorageSettingsPanel from "./StorageSettingsPanel.vue";
 import OcrSettingsPanel from "./OcrSettingsPanel.vue";
 import { desktopPlatform } from "../lib/platform";
 import UpdateDialog from "./UpdateDialog.vue";
@@ -56,7 +59,7 @@ import type { AppInfo, Language, PanelLayout, PanelOpenBehavior } from "../types
 
 const logoUrl = new URL("../../assets/branding/stack/app-source.svg", import.meta.url).href;
 const store = useIpasteStore();
-type SettingsTab = "general" | "shortcuts" | "ocr" | "dataManagement" | "permissions" | "about";
+type SettingsTab = "general" | "shortcuts" | "ocr" | "storage" | "dataManagement" | "permissions" | "about";
 const activeTab = ref<SettingsTab>("general");
 const hasOpenedOcr = ref(false);
 const ocrNavigationRevision = ref(0);
@@ -96,13 +99,6 @@ useSettingsNavigation((target) => {
   ocrNavigationRevision.value++;
 }, (error) => { settingsLoadError.value = t("settings.loadError", { error: String(error) }); });
 
-const retentionOptions = computed(() => [
-  { label: t("settings.retention.7"), value: 7 },
-  { label: t("settings.retention.14"), value: 14 },
-  { label: t("settings.retention.30"), value: 30 },
-  { label: t("settings.retention.90"), value: 90 },
-]);
-
 const appendCopyTimeoutOptions = [
   { label: "1", value: 1 },
   { label: "3", value: 3 },
@@ -124,8 +120,9 @@ const tabs = computed(() => {
   const items: Array<{ id: SettingsTab; label: string; icon: typeof SlidersHorizontal }> = [
     { id: "general", label: t("settings.tabs.general"), icon: SlidersHorizontal },
     { id: "shortcuts", label: t("settings.tabs.shortcuts"), icon: Keyboard },
-    { id: "dataManagement", label: t("settings.tabs.dataManagement"), icon: Database },
-    { id: "about", label: t("settings.tabs.about"), icon: Sparkles },
+    { id: "storage", label: t("settings.tabs.storage"), icon: HardDrive },
+    { id: "dataManagement", label: t("settings.tabs.dataManagement"), icon: Cloud },
+    { id: "about", label: t("settings.tabs.about"), icon: Info },
   ];
 
   if (hasOcrSettings) {
@@ -133,7 +130,7 @@ const tabs = computed(() => {
   }
 
   if (isMacOs) {
-    items.splice(3, 0, { id: "permissions", label: t("settings.tabs.permissions"), icon: ShieldCheck });
+    items.splice(items.length - 1, 0, { id: "permissions", label: t("settings.tabs.permissions"), icon: ShieldCheck });
   }
 
   return items;
@@ -149,10 +146,6 @@ const techStack = computed(() => [
   { name: "Vite", detail: t("settings.tech.vite"), icon: Zap, tone: "violet" },
   { name: "SQLite", detail: t("settings.tech.sqlite"), icon: Database, tone: "indigo" },
 ]);
-
-const retentionText = computed(() => {
-  return retentionOptions.value.find((option) => option.value === store.retentionDays)?.label ?? t("settings.retention.30");
-});
 
 const appendCopyTimeoutText = computed(() => {
   const label = appendCopyTimeoutOptions.find((option) => option.value === store.appendCopyTimeoutMinutes)?.label ?? "1";
@@ -319,9 +312,10 @@ async function updateLanguage(language: Language) {
             type="button"
             class="settings-tab"
             :class="{ 'settings-tab-active': activeTab === tab.id }"
+            :aria-current="activeTab === tab.id ? 'page' : undefined"
             @click="activeTab = tab.id"
           >
-            <component :is="tab.icon" class="size-4" />
+            <component :is="tab.icon" :size="16" :stroke-width="1.9" aria-hidden="true" />
             <span>{{ tab.label }}</span>
           </button>
         </nav>
@@ -477,31 +471,6 @@ async function updateLanguage(language: Language) {
                 </button>
               </div>
             </section>
-
-            <section class="settings-general-item settings-general-item-column">
-              <div class="settings-panel-heading">
-                <div class="settings-icon">
-                  <Database class="size-5" />
-                </div>
-                <div class="min-w-0">
-                  <h2 class="text-sm font-semibold text-slate-950">{{ t("settings.storage.title") }}</h2>
-                  <p class="mt-1 text-sm text-slate-500">{{ t("settings.storage.description", { duration: retentionText }) }}</p>
-                </div>
-              </div>
-
-              <div class="segmented-control settings-retention-control">
-                <button
-                  v-for="option in retentionOptions"
-                  :key="option.value"
-                  type="button"
-                  class="segmented-option"
-                  :class="{ 'segmented-option-active': store.retentionDays === option.value }"
-                  @click="store.updateRetentionDays(option.value)"
-                >
-                  {{ option.label }}
-                </button>
-              </div>
-            </section>
           </div>
         </div>
 
@@ -535,6 +504,7 @@ async function updateLanguage(language: Language) {
           </div>
         </div>
 
+        <StorageSettingsPanel v-else-if="activeTab === 'storage'" :preferences-loaded="preferencesLoaded" @open-ocr="activeTab = 'ocr'" />
         <div v-else-if="activeTab === 'dataManagement'" class="settings-section">
           <div class="data-management-grid">
             <section class="settings-panel settings-column-panel">

@@ -221,3 +221,16 @@ export type ClipUpdatedEvent = {
   item: ClipItem | CategoryItem;
   mergedFromId?: string;
 };
+
+export type StorageCleanupTarget = "cache" | "orphanImages" | "database" | "history" | "safeAll";
+
+export interface StorageUsage {
+  images: number;
+  database: number;
+  cache: number;
+  ocr: number;
+  orphanImages: number;
+  databaseFree: number;
+  history: { count: number; revision: string };
+  expiring: Record<number, number>;
+}

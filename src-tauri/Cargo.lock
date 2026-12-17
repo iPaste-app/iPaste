@@ -2542,6 +2542,7 @@ dependencies = [
  "futures-util",
  "gtk",
  "image",
+ "libc",
  "local-ip-address",
  "objc2",
  "objc2-app-kit",

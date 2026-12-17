@@ -7,6 +7,11 @@ const successfulThumbnails = new Map<string, string>();
 const pendingThumbnails = new Map<string, Promise<string>>();
 const isTauri = "__TAURI_INTERNALS__" in window;
 
+export function clearThumbnailCache() {
+  successfulThumbnails.clear();
+  pendingThumbnails.clear();
+}
+
 function readCachedThumbnail(path: string) {
   const thumbnailPath = successfulThumbnails.get(path);
   if (!thumbnailPath) return undefined;
@@ -36,11 +41,11 @@ function loadThumbnail(path: string): Promise<string> {
   const request = ipasteApi.imageThumbnail(path)
     .then((thumbnailPath) => {
       if (!thumbnailPath) throw new Error("Image thumbnail command returned an empty path");
-      cacheThumbnail(path, thumbnailPath);
+      if (pendingThumbnails.get(path) === request) cacheThumbnail(path, thumbnailPath);
       return thumbnailPath;
     })
     .finally(() => {
-      pendingThumbnails.delete(path);
+      if (pendingThumbnails.get(path) === request) pendingThumbnails.delete(path);
     });
   pendingThumbnails.set(path, request);
   return request;

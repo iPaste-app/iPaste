@@ -511,6 +511,7 @@ test("all Windows tabs can be selected while startup requests are pending", asyn
       await f.select(tab);
       const active = all(f.root, el => hasClass(el, "settings-tab-active"));
       assert.equal(active.length, 1);
+      assert.equal(active[0].props["aria-current"], "page");
       assert.equal(text(active[0]), `settings.tabs.${tab}`);
       assert.equal(all(f.root, el => hasClass(el, "settings-about-panel")).length, tab === "about" ? 1 : 0);
     }
@@ -826,4 +827,105 @@ test("the repair guide folds diagnostics and offers a fallback if opening settin
     assert.equal(action.props.disabled, false);
     assert.equal(button(root, "ocr.setup.repairAction"), action);
   } finally { opening.resolve(); app.unmount(); }
+});
+
+test("storage scans on demand, separates safe cleanup from confirmed history deletion", async () => {
+  const f = fixture();
+  try {
+    const calls = [];
+    let reads = 0;
+    const usage = { images: 100, cache: 20, database: 50, ocr: 30, orphanImages: 10, databaseFree: 5, history: { count: 4, revision: "abc" }, expiring: { 7: 3, 14: 0 } };
+    state.api.getStorageUsage = async () => { reads++; return { ...usage }; };
+    state.api.cleanupStorage = async (...args) => { calls.push(args); };
+    state.store.updateRetentionDays = async (...args) => { calls.push(args); };
+    f.preferences.resolve();
+    await flush();
+    assert.equal(reads, 0);
+    assert.ok(!text(f.root).includes("settings.retention.7"));
+    await f.select("storage");
+    await flush();
+    assert.equal(reads, 1);
+    assert.equal(text(all(f.root, el => hasClass(el, "total"))[0]), "200 B");
+    await button(f.root, "storage.cleanAll").props.onClick();
+    await flush();
+    assert.deepEqual(calls, [["safeAll"]]);
+    assert.equal(reads, 2);
+    button(f.root, "storage.clearHistory").props.onClick();
+    await nextTick();
+    const dialog = all(f.root, el => el.tag === "dialog")[0];
+    assert.ok(dialog.open);
+    button(f.root, "common.cancel").props.onClick();
+    await nextTick();
+    assert.equal(dialog.open, false);
+    assert.equal(calls.length, 1);
+    button(f.root, "settings.retention.7").props.onClick();
+    await nextTick();
+    assert.ok(dialog.open);
+    await button(f.root, "common.confirmDelete").props.onClick();
+    await flush();
+    assert.deepEqual(calls.at(-1), [7, 3]);
+    await button(f.root, "settings.retention.14").props.onClick();
+    await flush();
+    assert.deepEqual(calls.at(-1), [14, 0]);
+    button(f.root, "storage.clearHistory").props.onClick();
+    await nextTick();
+    await button(f.root, "common.confirmDelete").props.onClick();
+    await flush();
+    assert.deepEqual(calls.at(-1), ["history", usage.history]);
+    assert.equal(f.reads().snapshotReads, 0);
+    button(f.root, "storage.ocr").props.onClick();
+    await nextTick();
+    assert.equal(state.ocrMounts, 1);
+  } finally { f.preferences.resolve(); f.autostart.resolve(false); f.app.unmount(); }
+});
+
+test("storage keeps history actions separate and routes each card to its own cleanup", async () => {
+  const f = fixture();
+  try {
+    const calls = [];
+    state.api.getStorageUsage = async () => ({
+      images: 90, cache: 12, database: 50, ocr: 0, orphanImages: 7, databaseFree: 3,
+      history: { count: 2, revision: "current" }, expiring: {},
+    });
+    state.api.openStorageDirectory = async () => { calls.push("open"); };
+    state.api.cleanupStorage = async target => { calls.push(target); };
+    f.preferences.resolve();
+    await f.select("storage");
+    await flush();
+    const panel = all(f.root, el => hasClass(el, "storage"))[0];
+    const sections = panel.children.filter(el => el.tag === "section");
+    assert.ok(text(sections[0]).includes("storage.retention"));
+    assert.ok(button(sections[0], "storage.clearHistory"));
+    await button(sections[1], "storage.open").props.onClick();
+    assert.deepEqual(calls, ["open"]);
+    assert.ok(!all(panel, el => el.tag === "dialog")[0].open);
+    const cards = all(panel, el => hasClass(el, "cleanup-card"));
+    assert.equal(cards.length, 3);
+    for (const [index, size] of [12, 7, 3].entries()) {
+      assert.ok(text(cards[index]).includes(`${size} B`));
+      await button(cards[index], index === 2 ? "storage.optimize" : "storage.clean").props.onClick();
+      await flush();
+    }
+    assert.deepEqual(calls, ["open", "cache", "orphanImages", "database"]);
+  } finally { f.preferences.resolve(); f.autostart.resolve(false); f.app.unmount(); }
+});
+
+test("storage refresh recovers from failure and disables destructive actions when empty", async () => {
+  const f = fixture();
+  try {
+    const result = deferred();
+    state.api.getStorageUsage = () => result.promise;
+    await f.select("storage");
+    assert.ok(button(f.root, "storage.cleanAll").props.disabled);
+    result.reject(new Error("read failed"));
+    await flush();
+    assert.ok(text(f.root).includes("storage.failed"));
+    state.api.getStorageUsage = async () => ({ images: 0, cache: 0, database: 100, ocr: 0, orphanImages: 0, databaseFree: 0, history: { count: 0, revision: "xyz" }, expiring: {} });
+    await button(f.root, "storage.refresh").props.onClick();
+    await flush();
+    assert.ok(!text(f.root).includes("storage.failed"));
+    assert.ok(!text(f.root).includes("storage.ocr"));
+    assert.ok(button(f.root, "storage.cleanAll").props.disabled);
+    assert.ok(button(f.root, "storage.clearHistory").props.disabled);
+  } finally { f.preferences.resolve(); f.autostart.resolve(false); f.app.unmount(); }
 });

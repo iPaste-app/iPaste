@@ -28,7 +28,7 @@ const stubs = {
     export const useI18n = () => ({ language: { value: 'en' } });
     export const currentLocale = { value: 'zh-CN' };
   `,
-  format: "export const formatShortcut = key => key;",
+  format: "export const formatShortcut = key => key; export const formatFileSize = bytes => bytes == null ? '' : bytes + ' B';",
   star: "export const IPASTE_GITHUB_REPOSITORY_URL = 'https://github.com/iPaste-app/iPaste'; export const openGitHubRepository = async () => {};",
   updater: "import {ref} from 'vue'; export const useUpdater = () => new Proxy({}, {get: (_, key) => key.startsWith('open') || key.startsWith('dismiss') ? () => {} : ref(null)});",
   child: "export default {render: () => null};",
@@ -50,7 +50,7 @@ const stubs = {
   `,
 };
 const components = new Map(await Promise.all([
-  "components/SettingsWindow.vue", "components/ShortcutBindings.vue", "components/OcrSettingsPanel.vue",
+  "components/StorageSettingsPanel.vue", "components/SettingsWindow.vue", "components/ShortcutBindings.vue", "components/OcrSettingsPanel.vue",
   "components/OcrSetupGuide.vue", "documents/DocumentLibrary.vue", "components/ShortcutBindingDialog.vue",
 ].map(async name => {
   const filename = path.resolve("src", name);
