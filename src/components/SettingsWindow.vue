@@ -54,7 +54,7 @@ import {
 import { useIpasteStore } from "../stores/ipasteStore";
 import type { AppInfo, Language, PanelLayout, PanelOpenBehavior } from "../types";
 
-const logoUrl = new URL("../../src-tauri/icons/tray-icon@2x.png", import.meta.url).href;
+const logoUrl = new URL("../../assets/branding/stack/app-source.svg", import.meta.url).href;
 const store = useIpasteStore();
 type SettingsTab = "general" | "shortcuts" | "ocr" | "dataManagement" | "permissions" | "about";
 const activeTab = ref<SettingsTab>("general");

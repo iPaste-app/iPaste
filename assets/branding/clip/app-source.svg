@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 512 512"
+     role="img" aria-labelledby="ipaste-clip-title">
+  <title id="ipaste-clip-title">iPaste</title>
+  <path fill="#12151B" d="
+    M174 28H338
+    C389 28 413 31 437 46C449 54 458 63 466 75C481 99 484 123 484 174
+    V338
+    C484 389 481 413 466 437C458 449 449 458 437 466C413 481 389 484 338 484
+    H174
+    C123 484 99 481 75 466C63 458 54 449 46 437C31 413 28 389 28 338
+    V174
+    C28 123 31 99 46 75C54 63 63 54 75 46C99 31 123 28 174 28Z"/>
+  <g transform="rotate(45 256 256)">
+    <path fill="none" stroke="#FAFCFF" stroke-width="56" stroke-linecap="round" d="
+      M172 256V172A84 84 0 0 1 340 172V340A84 84 0 0 1 172 340
+      M256 256V340"/>
+    <circle cx="256" cy="172" r="28" fill="#3B82F6"/>
+  </g>
+</svg>

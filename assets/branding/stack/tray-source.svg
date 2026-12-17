@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32"
+     role="img" aria-labelledby="ipaste-stack-tray-title">
+  <title id="ipaste-stack-tray-title">iPaste</title>
+  <style>
+    @media (prefers-color-scheme: dark) {
+      #ipaste-stack-tray-page { fill: #FAFCFF; }
+    }
+  </style>
+  <path fill="#3B82F6" d="
+    M2 18V7A5 5 0 0 1 7 2H18A5 5 0 0 1 22.9 6H12
+    A6 6 0 0 0 6 12V22.9A5 5 0 0 1 2 18Z"/>
+  <path id="ipaste-stack-tray-page" fill="#12151B" d="
+    M12 8H26A4 4 0 0 1 30 12
+    V24.85A0.85 0.85 0 0 1 28.55 25.45
+    L22.56 19.46A0.45 0.45 0 0 1 22.76 18.7
+    L25.28 18.05A0.8 0.8 0 0 0 25.31 16.52
+    L14.73 13.23A1.2 1.2 0 0 0 13.23 14.73
+    L16.52 25.31A0.8 0.8 0 0 0 18.05 25.28
+    L18.7 22.76A0.45 0.45 0 0 1 19.46 22.56
+    L25.45 28.55A0.85 0.85 0 0 1 24.85 30
+    H12A4 4 0 0 1 8 26
+    V12A4 4 0 0 1 12 8Z"/>
+</svg>

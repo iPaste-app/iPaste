@@ -6,7 +6,7 @@ import { useTemplateRef } from "vue";
 import { t } from "../i18n";
 import DownloadProgressBorder from "./DownloadProgressBorder.vue";
 
-const logoUrl = new URL("../../src-tauri/icons/tray-icon@2x.png", import.meta.url).href;
+const logoUrl = new URL("../../assets/branding/stack/app-source.svg", import.meta.url).href;
 
 defineProps<{
   searchOpen: boolean;

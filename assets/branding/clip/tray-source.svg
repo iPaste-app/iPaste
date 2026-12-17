@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32"
+     role="img" aria-labelledby="ipaste-clip-tray-title">
+  <title id="ipaste-clip-tray-title">iPaste</title>
+  <style>
+    @media (prefers-color-scheme: dark) {
+      #ipaste-clip-tray-mark { stroke: #FAFCFF; }
+    }
+  </style>
+  <g transform="rotate(45 16 16)">
+    <path id="ipaste-clip-tray-mark" fill="none" stroke="#12151B" stroke-width="4.6"
+          stroke-linecap="round" d="M9 16V9A7 7 0 0 1 23 9V23A7 7 0 0 1 9 23M16 16V23"/>
+    <circle cx="16" cy="9" r="2.5" fill="#3B82F6"/>
+  </g>
+</svg>

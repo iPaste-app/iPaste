@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32"
+     role="img" aria-labelledby="ipaste-tray-title">
+  <title id="ipaste-tray-title">iPaste</title>
+  <style>
+    @media (prefers-color-scheme: dark) {
+      #ipaste-tray-mark { fill: #FAFCFF; }
+    }
+  </style>
+  <path id="ipaste-tray-mark" fill="#12151B" d="
+    M4 30V13A11 11 0 0 1 15 2H19
+    A11 11 0 0 1 19 24V26.5L13 30V24
+    A6 6 0 0 1 19 18A5 5 0 0 0 19 8H15
+    A5 5 0 0 0 10 13V26.5Z"/>
+  <circle fill="#3B82F6" cx="16" cy="13" r="3.2"/>
+</svg>
