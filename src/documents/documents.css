@@ -430,7 +430,7 @@ input.chrome-title {
   pointer-events: none;
   user-select: none;
 }
-.note-toolbar button[aria-pressed="true"] {
+.note-window :is(.note-toolbar, .note-bubble) button[aria-pressed="true"] {
   color: var(--ink);
   background: var(--field-focus);
 }
@@ -443,8 +443,8 @@ input.chrome-title {
   flex: 1;
   min-height: 0;
   overflow: hidden auto;
+  overscroll-behavior: contain;
   position: relative;
-  padding: 12px var(--page-inset) 32px;
   scrollbar-width: none;
 }
 .note-writing::-webkit-scrollbar {
@@ -455,12 +455,17 @@ input.chrome-title {
 .note-writing::before {
   content: attr(data-placeholder);
   position: absolute;
+  inset: 12px var(--page-inset) auto;
   pointer-events: none;
+  user-select: none;
   color: #94a3b8;
 }
 .note-prose {
   outline: none;
-  min-height: 64px;
+  /* The gutters and blank space below a short note are editable hit targets. */
+  min-height: 100cqh;
+  padding: 12px var(--page-inset) 32px;
+  cursor: text;
   line-height: 1.65;
   overflow-wrap: anywhere;
   user-select: text;
@@ -530,11 +535,15 @@ input.chrome-title {
 }
 .note-prose li[data-type="taskItem"] > div {
   flex: 1;
+  min-width: 0;
 }
 .note-bubble {
   display: flex;
+  font-size: 12px;
   gap: 2px;
   z-index: 2;
+  user-select: none;
+  white-space: nowrap;
 }
 .note-menu {
   position: relative;

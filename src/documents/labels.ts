@@ -125,7 +125,7 @@ const zh: typeof en = {
   ok: "保存",
   shortcut: "速记快捷键",
   share: "分享整篇",
-  selection: "分享选段",
+  selection: "分享此段",
   pin: "窗口置顶",
   unpin: "取消置顶",
   dock: "吸附到屏幕边缘",

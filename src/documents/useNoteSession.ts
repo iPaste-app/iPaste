@@ -1,6 +1,6 @@
 import { computed, onMounted, onUnmounted, ref, shallowRef } from "vue";
 import { EditorState } from "@tiptap/pm/state";
-import type { Editor } from "@tiptap/core";
+import { isNodeEmpty, type Editor } from "@tiptap/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import {
@@ -31,6 +31,20 @@ export function useNoteSession(
     loading = false;
   const off: UnlistenFn[] = [];
   const win = getCurrentWindow();
+  // Selection-only transactions reuse the document. Keep document-derived
+  // data independent from the much more frequent selection changes.
+  const body = computed(() => getEditor()?.state.doc);
+  const bodyEmpty = computed(() => !body.value || isNodeEmpty(body.value));
+  const firstLine = computed(() => {
+    let line = "";
+    body.value?.descendants((node) => {
+      if (line) return false;
+      if (!node.isTextblock) return;
+      line = node.textBetween(0, node.content.size, "", "\n").trim().split("\n", 1)[0];
+      return false;
+    });
+    return line.slice(0, 72);
+  });
   const report = (e: unknown) => {
     error.value = String(e);
   };
@@ -186,6 +200,8 @@ export function useNoteSession(
   });
   return {
     current,
+    firstLine,
+    bodyEmpty,
     title,
     folder,
     folders,
@@ -213,6 +229,6 @@ export function useNoteSession(
     hide: () => enqueue(hide),
     open: (request: OpenRequest) => enqueue(() => activate(request)),
     fresh: () => enqueue(() => activate({ fresh: true, folder: folder.value })),
-    hasContent: computed(() => !!title.value.trim() || !getEditor()?.isEmpty),
+    hasContent: computed(() => !!title.value.trim() || !bodyEmpty.value),
   };
 }

@@ -31,9 +31,10 @@ import NoteSaveStatus from "./NoteSaveStatus.vue";
 import EditorScrollRail from "./EditorScrollRail.vue";
 
 import { useWindowDrag } from "./useWindowDrag";
-import { selectedBody } from "./selection";
-import { headingLevels } from "./headingLevels";
-import { editorTools } from "./editorTools";
+import { insertPendingImages, selectedBody } from "./selection";
+import { createWritingSelection } from "./writingSelection";
+import { NoteStyleShortcuts } from "./blockFormatting";
+import { useEditorTools } from "./editorTools";
 import { importImages } from "./images";
 import { extensions } from "./schema";
 import type { OpenRequest } from "./api";
@@ -97,10 +98,14 @@ async function reopen() {
   editor.value?.commands.focus();
 }
 
+const selectionMenu = createWritingSelection(() => writing.value);
+onUnmounted(selectionMenu.cancel);
 const editor = useEditor({
-  extensions,
+  extensions: [...extensions, NoteStyleShortcuts],
   editorProps: {
     attributes: { class: "note-prose", spellcheck: "true" },
+    handleDOMEvents: selectionMenu.handleDOMEvents,
+    handleScrollToSelection: selectionMenu.handleScrollToSelection,
     handlePaste(_view, e) {
       const files = Array.from(e.clipboardData?.files || []).filter((f) =>
         f.type.startsWith("image/"),
@@ -112,19 +117,26 @@ const editor = useEditor({
     handleDrop(view, e, _slice, moved) {
       if (moved || !e.dataTransfer?.files.length) return false;
       const pos = view.posAtCoords({ left: e.clientX, top: e.clientY });
-      if (pos) editor.value?.commands.setTextSelection(pos.pos);
-      void insert([...e.dataTransfer.files]);
+      if (!pos) return false;
+      void insert([...e.dataTransfer.files], pos.pos);
       return true;
     },
-    handleKeyDown(_view, e) {
+    handleKeyDown(view, e) {
+      if (e.isComposing || view.composing) return false;
       if (e.key === "Escape" && formatOpen.value) {
         formatOpen.value = false;
         return true;
       }
+      if (e.key === "Escape" && !view.state.selection.empty) {
+        selectionMenu.hide(view);
+        return true;
+      }
       if (
         e.key === "/" &&
-        !e.isComposing &&
-        editor.value?.state.selection.$from.parent.content.size === 0
+        !e.ctrlKey && !e.metaKey && !e.altKey &&
+        view.state.selection.empty &&
+        view.state.selection.$from.parent.type.name === "paragraph" &&
+        view.state.selection.$from.parent.content.size === 0
       ) {
         formatOpen.value = true;
         e.preventDefault();
@@ -153,6 +165,8 @@ const {
   restore,
   saveCopy,
   hasContent,
+  firstLine,
+  bodyEmpty,
   current,
   open,
 } = useNoteSession(
@@ -176,6 +190,15 @@ const {
     closeDrawer();
   },
 );
+function dismissSelectionMenu() {
+  if (editor.value) selectionMenu.hide(editor.value.view);
+}
+watch([busy, dock.collapsed], ([loading, collapsed]) => {
+  if (!loading && !collapsed) return;
+  selectionMenu.cancel();
+  dismissSelectionMenu();
+  formatOpen.value = headingOpen.value = moreOpen.value = false;
+});
 async function run(job: () => Promise<unknown>) {
   try {
     await job();
@@ -183,32 +206,33 @@ async function run(job: () => Promise<unknown>) {
     report(e);
   }
 }
-function insert(files: File[]) {
-  const id = content().id;
-  imageWrites = imageWrites
-    .then(async () => {
-      const nodes = await importImages(files);
-      if (content().id === id && nodes.length)
-        editor.value?.chain().focus().insertContent(nodes).run();
-    })
+function insert(files: File[], dropPos?: number) {
+  const ed = editor.value;
+  if (!ed || !files.length) return;
+  if (!ed.view.hasFocus()) ed.view.focus();
+  const id = current.value.id;
+  const pending = imageWrites.then(async () => {
+    const nodes = await importImages(files);
+    return current.value.id === id ? nodes : [];
+  });
+  imageWrites = insertPendingImages(ed, pending, dropPos)
     .catch(report)
     .finally(() => {
       if (picker.value) picker.value.value = "";
     });
   return imageWrites;
 }
-const fallbackTitle = computed(
-  () =>
-    editor.value?.getText().trim().split("\n")[0]?.slice(0, 72) ||
-    d("untitled"),
+const { tools, inlineTools, pressed, headingActions, formats } = useEditorTools(
+  editor,
+  selectionMenu.selecting,
 );
-const tools = editorTools(() => editor.value);
 async function share(part = false) {
   const ed = editor.value;
   if (!ed || (!hasContent.value && !part)) return;
-  const id = content().id;
+  const id = current.value.id;
   const selection = part ? selectedBody(ed.state.selection) : undefined;
   if (part && !selection) return;
+  if (part) dismissSelectionMenu();
   await flush();
   await sharing.value?.open({ documentId: id, selection });
 }
@@ -250,22 +274,6 @@ const actions = computed<NoteAction[]>(() => [
     divider: true,
     run: () => run(maximize),
   },
-]);
-const headingActions = computed<NoteAction[]>(() => [
-  {
-    label: d("text"),
-    checked: editor.value?.isActive("paragraph") ?? false,
-    run: () => editor.value?.chain().focus().setParagraph().run(),
-  },
-  ...headingLevels.map((level) => ({
-    label: "H" + level,
-    checked: editor.value?.isActive("heading", { level }) ?? false,
-    run: () => editor.value?.chain().focus().setHeading({ level }).run(),
-  })),
-]);
-const formats = computed<NoteAction[]>(() => [
-  ...tools.map((t) => ({ label: d(t.key), icon: t.icon, run: t.apply })),
-  ...headingActions.value.map(({ label, run }) => ({ label, run })),
 ]);
 async function togglePin() {
   await win.setAlwaysOnTop(!pin.value);
@@ -327,7 +335,7 @@ onUnmounted(() => window.removeEventListener("keydown", closeShortcut, true));
         ref="titleControl"
         :key="current.id"
         v-model="title"
-        :fallback="fallbackTitle"
+        :fallback="firstLine || d('untitled')"
         :busy="busy"
         @update:model-value="touch"
         @drag="drag.start"
@@ -365,14 +373,14 @@ onUnmounted(() => window.removeEventListener("keydown", closeShortcut, true));
         @close="dismissDrawer"
       />
       <section ref="page" class="note-page" :inert="busy">
-        <div class="note-toolbar" role="group" :aria-label="d('format')">
+        <div class="note-toolbar" role="group" :aria-label="d('format')" @focusin="dismissSelectionMenu">
           <NoteActionMenu
             v-model="formatOpen"
             contextual
             align-start
             :label="d('format')"
             :actions="formats"
-            @escape="editor?.commands.focus()"
+            @escape="editor?.view.focus()"
           />
           <NoteActionMenu
             v-model="headingOpen"
@@ -380,7 +388,7 @@ onUnmounted(() => window.removeEventListener("keydown", closeShortcut, true));
             align-start
             :label="d('heading')"
             :actions="headingActions"
-            @escape="editor?.commands.focus()"
+            @escape="editor?.view.focus()"
           >
             <Heading /><ChevronDown class="heading-caret" />
           </NoteActionMenu>
@@ -388,7 +396,7 @@ onUnmounted(() => window.removeEventListener("keydown", closeShortcut, true));
             v-for="tool in tools"
             :key="tool.key"
             :title="d(tool.key)"
-            :aria-pressed="editor?.isActive(tool.mark)"
+            :aria-pressed="pressed(tool.mark)"
             @mousedown.prevent
             @click="tool.apply"
           >
@@ -407,8 +415,7 @@ onUnmounted(() => window.removeEventListener("keydown", closeShortcut, true));
           <div
             ref="writing"
             class="note-writing"
-            :data-placeholder="editor?.isEmpty ? d('body') : ''"
-            @click.self="editor?.commands.focus('end')"
+            :data-placeholder="bodyEmpty ? d('body') : ''"
           >
             <EditorContent :editor="editor" />
           </div>
@@ -418,21 +425,34 @@ onUnmounted(() => window.removeEventListener("keydown", closeShortcut, true));
           v-if="editor && page && writing"
           :editor="editor"
           :append-to="page"
+          :plugin-key="selectionMenu.pluginKey"
+          :should-show="selectionMenu.shouldShow"
+          :update-delay="0"
           :resize-delay="0"
-          :options="{ scrollTarget: writing, flip: { boundary: writing }, shift: { boundary: writing, padding: 4 }, hide: { boundary: writing } }"
+          :options="{
+            scrollTarget: writing,
+            flip: { boundary: writing },
+            shift: { boundary: writing, crossAxis: true, padding: { top: 12, bottom: 12, left: 4, right: 4 } },
+            hide: { boundary: writing },
+          }"
           class="note-bubble"
-          ><button
-            v-for="tool in tools.slice(0, 2)"
+          role="group"
+          :aria-label="d('format')"
+          @mousedown.prevent
+        >
+          <button
+            v-for="tool in inlineTools"
             :key="tool.key"
             :title="d(tool.key)"
-            @mousedown.prevent
+            :aria-pressed="pressed(tool.mark)"
             @click="tool.apply"
           >
-            <component :is="tool.icon" /></button
-          ><button @mousedown.prevent @click="run(() => share(true))">
+            <component :is="tool.icon" />
+          </button>
+          <button @click="run(() => share(true))">
             <Share2 />{{ d("selection") }}
-          </button></BubbleMenu
-        >
+          </button>
+        </BubbleMenu>
       </section>
       <NoteSaveStatus
         :key="current.id"
