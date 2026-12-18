@@ -306,16 +306,16 @@ fn leading_component_gap(crop: &image::RgbImage) -> Option<u32> {
 
     let mut energy = vec![0_u64; width];
     for y in 0..height {
-        for x in 0..width {
+        for (x, column) in energy.iter_mut().enumerate() {
             let pixel = crop.get_pixel(x as u32, y as u32).0;
             let luminance = pixel_luminance(pixel);
             if x > 0 {
                 let previous = crop.get_pixel((x - 1) as u32, y as u32).0;
-                energy[x] += luminance.abs_diff(pixel_luminance(previous)) as u64;
+                *column += luminance.abs_diff(pixel_luminance(previous)) as u64;
             }
             if y > 0 {
                 let previous = crop.get_pixel(x as u32, (y - 1) as u32).0;
-                energy[x] += luminance.abs_diff(pixel_luminance(previous)) as u64;
+                *column += luminance.abs_diff(pixel_luminance(previous)) as u64;
             }
         }
     }

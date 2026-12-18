@@ -68,9 +68,9 @@ pub fn file_size(text: &str) -> Result<u64, String> {
 
 pub fn write_file_reference(text: &str) -> Result<FileReference, String> {
     let reference = prepare_file_reference(text)?;
-    let _access = crate::clipboard_access::lock();
+    let _access = crate::clipboard::access::lock();
     #[cfg(target_os = "linux")]
-    if crate::is_wayland_session() {
+    if crate::platform::is_wayland_session() {
         crate::linux::write_file(reference.path.clone())?;
         return Ok(reference);
     }
@@ -247,8 +247,18 @@ mod tests {
         let path = directory.0.join("notes with spaces.txt");
         let with_cr = directory.0.join("notes with spaces.txt\r");
         fs::write(&path, b"notes").unwrap();
-        assert_eq!(classify_file_list(std::slice::from_ref(&with_cr)).unwrap().path, path);
+        assert_eq!(
+            classify_file_list(std::slice::from_ref(&with_cr))
+                .unwrap()
+                .path,
+            path
+        );
         fs::write(&with_cr, b"other file").unwrap();
-        assert_eq!(classify_file_list(std::slice::from_ref(&with_cr)).unwrap().path, with_cr);
+        assert_eq!(
+            classify_file_list(std::slice::from_ref(&with_cr))
+                .unwrap()
+                .path,
+            with_cr
+        );
     }
 }

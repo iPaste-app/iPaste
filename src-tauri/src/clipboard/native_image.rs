@@ -113,7 +113,7 @@ pub fn write_encoded(bytes: &[u8]) -> Result<(), String> {
 
     let lock_started = Instant::now();
     let (result, lock_wait, native_elapsed) = {
-        let _access = crate::clipboard_access::lock();
+        let _access = super::access::lock();
         let lock_wait = lock_started.elapsed();
         let native_started = Instant::now();
         let result = write_native(png_format, &mut png_memory, &mut dibv5_memory);
@@ -144,11 +144,11 @@ pub fn write_encoded(bytes: &[u8]) -> Result<(), String> {
 
     let lock_started = Instant::now();
     let (result, lock_wait, native_elapsed) = {
-        let _access = crate::clipboard_access::lock();
+        let _access = super::access::lock();
         let lock_wait = lock_started.elapsed();
         let native_started = Instant::now();
         #[cfg(target_os = "linux")]
-        if crate::is_wayland_session() {
+        if crate::platform::is_wayland_session() {
             return crate::linux::write_image(prepared.rgba);
         }
         let (width, height) = prepared.rgba.dimensions();

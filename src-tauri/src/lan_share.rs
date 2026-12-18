@@ -261,7 +261,8 @@ fn snapshot_content(
                 return Err("SHARE_READ_FAILED".into());
             }
         }
-        let bytes = super::image_bytes_from_source(&text).map_err(|_| "SHARE_READ_FAILED")?;
+        let bytes = crate::clipboard::capture::image_bytes_from_source(&text)
+            .map_err(|_| "SHARE_READ_FAILED")?;
         let format = image::guess_format(&bytes).map_err(|_| "SHARE_READ_FAILED")?;
         mime = format.to_mime_type().to_string();
         filename = format!("image.{}", super::image_assets::extension(format)?);
@@ -498,7 +499,7 @@ pub(crate) async fn start_document_share(
 ) -> Result<ShareInfo, String> {
     let store = state.store.clone();
     let key = if selection.is_some() {
-        format!("selection:{}", super::new_id())
+        format!("selection:{}", crate::support::new_id())
     } else {
         format!("document:{id}")
     };

@@ -14,7 +14,7 @@ fn fixture() -> (TempDir, Store) {
 }
 
 fn image(store: &Store, id: &str, pinned: bool) -> std::path::PathBuf {
-    let hash = crate::hash_bytes(id.as_bytes());
+    let hash = crate::support::hash_bytes(id.as_bytes());
     let path = store.image_dir().unwrap().join(format!("{hash}.png"));
     fs::write(&path, b"image").unwrap();
     store.connect().unwrap().execute(

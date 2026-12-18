@@ -15,9 +15,18 @@ use std::{
 use arboard::{Clipboard, ImageData};
 use base64::{engine::general_purpose, Engine as _};
 
-use super::{
-    clipboard_access, clipboard_png, file_clipboard, image_png_bytes, read_clipboard_item,
-    write_clipboard_image, write_clipboard_text, ClipboardRead,
+use crate::{
+    clipboard::{
+        access as clipboard_access,
+        capture::{
+            captured_image_from_source, image_bytes_from_data_url, image_from_source,
+            image_png_bytes,
+        },
+        png as clipboard_png,
+        reader::{read_clipboard_item, ClipboardRead},
+        writer::{write_clipboard_image, write_clipboard_text},
+    },
+    file_clipboard,
 };
 
 const CHILD_ENV: &str = "IPASTE_PRIVATE_CLIPBOARD_TEST_CHILD";
@@ -481,7 +490,7 @@ fn verify_project_clipboard_access(desktop: usize) {
         .expect("project image writer should expose the PNG clipboard format");
     assert_eq!(
         png,
-        super::image_bytes_from_data_url(&fixture.data_url).unwrap(),
+        image_bytes_from_data_url(&fixture.data_url).unwrap(),
         "pasting an existing PNG must reuse the original encoded bytes"
     );
     let decoded = image::load_from_memory(&png)
@@ -619,7 +628,7 @@ fn compare_image_paste_latency() {
     // Runs only after private-window-station isolation, never on the user's clipboard.
     let fixture = sized_image_fixture(1920, 1080);
     let file = TempFile::create();
-    let bytes = super::image_bytes_from_data_url(&fixture.data_url).unwrap();
+    let bytes = image_bytes_from_data_url(&fixture.data_url).unwrap();
     std::fs::write(&file.0, &bytes).unwrap();
     let source = file.0.to_str().unwrap();
     compare_image_source_paste_latency(source, "1920x1080 PNG");
@@ -633,10 +642,8 @@ fn compare_image_paste_latency() {
 
 fn compare_image_source_paste_latency(source: &str, label: &str) {
     let started = Instant::now();
-    let previous_item = super::captured_item_from_payload("image", source)
-        .unwrap()
-        .unwrap();
-    let image = super::image_from_source(source).unwrap();
+    let previous_item = captured_image_from_source(source).unwrap();
+    let image = image_from_source(source).unwrap();
     {
         let _access = clipboard_access::lock();
         Clipboard::new().unwrap().set_image(image).unwrap();

@@ -1,4 +1,10 @@
-use super::*;
+use crate::{
+    support::new_id,
+    window::geometry::{main_window_geometry_for_layout, MainWindowSize},
+    Store,
+};
+use rusqlite::params;
+use std::fs;
 
 struct Fixture(Store);
 

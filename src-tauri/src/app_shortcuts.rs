@@ -1,11 +1,52 @@
-use std::sync::Mutex;
-use tauri::Manager;
-use tauri_plugin_global_shortcut::{Error as RegistrationError, GlobalShortcutExt, Shortcut};
-
-use super::{
-    clean_shortcut, emit_settings_changed, ensure_shortcuts_differ, shortcut_matches, show_settings_window,
-    AppSettings, AppState, Store,
+use crate::{
+    documents,
+    models::AppSettings,
+    platform::{is_wayland_session, remember_target_app_for_paste},
+    settings::{clean_shortcut, emit_settings_changed, ensure_shortcuts_differ, shortcut_matches},
+    window::{show_main_window, show_settings_window, MainWindowActivation},
+    AppState, Store,
 };
+use std::{sync::Mutex, thread};
+use tauri::{Emitter, Manager};
+use tauri_plugin_global_shortcut::{
+    Error as RegistrationError, GlobalShortcutExt, Shortcut, ShortcutEvent, ShortcutState,
+};
+
+pub(super) fn on_shortcut(app: &tauri::AppHandle, shortcut: &Shortcut, event: ShortcutEvent) {
+    if event.state != ShortcutState::Pressed {
+        return;
+    }
+
+    let Some(state) = app.try_state::<AppState>() else {
+        return;
+    };
+    let Some((target, binding)) = active_binding(&state, shortcut) else {
+        return;
+    };
+
+    let panel_event = match target {
+        ShortcutTarget::Panel => "ipaste://shortcut-opened",
+        ShortcutTarget::AppCenter => "ipaste://app-center-shortcut-opened",
+        ShortcutTarget::Authenticator => "ipaste://authenticator-shortcut-opened",
+        ShortcutTarget::Document => {
+            let app = app.clone();
+            thread::spawn(move || {
+                if let Err(error) = documents::windows::open(&app, false, None) {
+                    eprintln!("Open document: {error}");
+                }
+            });
+            return;
+        }
+    };
+
+    remember_target_app_for_paste(app);
+    let app = app.clone();
+    thread::spawn(move || {
+        if show_main_window(&app, MainWindowActivation::PreserveCurrentApp).is_ok() {
+            let _ = app.emit(panel_event, binding);
+        }
+    });
+}
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum ShortcutTarget {
@@ -16,7 +57,12 @@ pub(super) enum ShortcutTarget {
 }
 
 impl ShortcutTarget {
-    const ALL: [Self; 4] = [Self::Panel, Self::AppCenter, Self::Document, Self::Authenticator];
+    const ALL: [Self; 4] = [
+        Self::Panel,
+        Self::AppCenter,
+        Self::Document,
+        Self::Authenticator,
+    ];
 
     fn configured(self, settings: &AppSettings) -> &str {
         match self {
@@ -32,14 +78,18 @@ impl ShortcutTarget {
             Self::Panel => store.update_shortcut(shortcut),
             Self::Document => store.update_shortcut_settings(&[("document_shortcut", &shortcut)]),
             Self::AppCenter => store.update_app_center_shortcut(shortcut),
-            Self::Authenticator => store.update_shortcut_settings(&[("authenticator_shortcut", &shortcut)]),
+            Self::Authenticator => {
+                store.update_shortcut_settings(&[("authenticator_shortcut", &shortcut)])
+            }
         }
     }
 
     fn clear(self, store: &Store, settings: &AppSettings) -> Result<AppSettings, String> {
         let (panel, app_center) = match self {
             Self::Document => return store.update_shortcut_settings(&[("document_shortcut", "")]),
-            Self::Authenticator => return store.update_shortcut_settings(&[("authenticator_shortcut", "")]),
+            Self::Authenticator => {
+                return store.update_shortcut_settings(&[("authenticator_shortcut", "")])
+            }
             Self::Panel => ("", settings.app_center_shortcut.as_str()),
             Self::AppCenter => (settings.shortcut.as_str(), ""),
         };
@@ -63,12 +113,15 @@ impl ShortcutTarget {
     }
 
     fn set_active(self, state: &AppState, shortcut: &str) -> Result<(), String> {
-        *self.active(state).lock().map_err(|error| error.to_string())? = shortcut.to_string();
+        *self
+            .active(state)
+            .lock()
+            .map_err(|error| error.to_string())? = shortcut.to_string();
         Ok(())
     }
 }
 
-pub(super) fn active_binding(state: &AppState, shortcut: &Shortcut) -> Option<(ShortcutTarget, String)> {
+fn active_binding(state: &AppState, shortcut: &Shortcut) -> Option<(ShortcutTarget, String)> {
     ShortcutTarget::ALL.into_iter().find_map(|target| {
         let binding = target.active(state).lock().ok()?;
         shortcut_matches(shortcut, &binding).then(|| (target, binding.clone()))
@@ -143,7 +196,7 @@ fn restore(app: &tauri::AppHandle, state: &AppState) -> Result<bool, String> {
         .global_shortcut()
         .is_registered(panel_shortcut.as_str())
         .then_some(panel_shortcut.as_str());
-    if let Err(error) = state.show_menu_item.set_accelerator(menu_shortcut) {
+    if let Err(error) = state.tray.show.set_accelerator(menu_shortcut) {
         eprintln!("Failed to update shortcut menu: {error}");
     }
     emit_settings_changed(app, &outcome.settings);
@@ -164,7 +217,7 @@ pub(super) fn open_shortcut_settings(app: &tauri::AppHandle) {
 }
 
 pub(super) fn initialize(app: &tauri::AppHandle) -> bool {
-    if super::is_wayland_session() {
+    if is_wayland_session() {
         return false;
     }
     let state = app.state::<AppState>();
@@ -192,7 +245,8 @@ pub(super) fn set_enabled(
         }
     } else {
         let settings = state.store.settings()?;
-        let result = ShortcutTarget::ALL.into_iter()
+        let result = ShortcutTarget::ALL
+            .into_iter()
             .try_for_each(|target| unregister(app, target.configured(&settings)));
         if let Err(error) = result {
             if restore(app, state)? {
@@ -232,9 +286,13 @@ pub(super) fn update(
         if target != other {
             ensure_shortcuts_differ(&shortcut, other.configured(&previous_settings)).map_err(
                 |error| {
-                    if target == ShortcutTarget::Authenticator || other == ShortcutTarget::Authenticator {
+                    if target == ShortcutTarget::Authenticator
+                        || other == ShortcutTarget::Authenticator
+                    {
                         "SHORTCUT_CONFLICT".to_string()
-                    } else if target == ShortcutTarget::Document || other == ShortcutTarget::Document {
+                    } else if target == ShortcutTarget::Document
+                        || other == ShortcutTarget::Document
+                    {
                         "速记快捷键不能与其他快捷键相同。".to_string()
                     } else {
                         error
@@ -269,7 +327,7 @@ pub(super) fn update(
     }
     target.set_active(state, &shortcut)?;
     if matches!(target, ShortcutTarget::Panel) {
-        if let Err(error) = state.show_menu_item.set_accelerator(accelerator(&shortcut)) {
+        if let Err(error) = state.tray.show.set_accelerator(accelerator(&shortcut)) {
             eprintln!("Failed to update shortcut menu: {error}");
         }
     }

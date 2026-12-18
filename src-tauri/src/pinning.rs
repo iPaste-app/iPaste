@@ -1,6 +1,6 @@
 use rusqlite::Connection;
 
-use super::add_column_if_missing;
+use crate::storage::add_column_if_missing;
 
 pub(super) fn migrate(conn: &Connection) -> Result<(), String> {
     add_column_if_missing(conn, "clips", "pin_order", "INTEGER")?;

@@ -1,5 +1,8 @@
 use super::{CloudSettings, Outcome, Store};
-use crate::{add_column_if_missing, hash_text, new_id};
+use crate::{
+    storage::add_column_if_missing,
+    support::{hash_text, new_id},
+};
 use rusqlite::{params, Connection, OptionalExtension, Transaction, TransactionBehavior};
 
 pub(crate) fn migrate(db: &Connection) -> Result<(), String> {

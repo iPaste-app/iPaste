@@ -92,7 +92,7 @@ pub(crate) async fn doc_folder(
         }
         (None, Some(n)) => c.execute(
             "INSERT INTO doc_folders VALUES(?1,?2)",
-            params![super::new_id(), n],
+            params![crate::support::new_id(), n],
         ),
         (Some(i), None) => c.execute("DELETE FROM doc_folders WHERE id=?1", [i]),
         _ => return Err("Invalid folder".into()),
@@ -175,7 +175,7 @@ pub(super) fn save(store: &Store, note: &Note, create: bool) -> Result<(), Strin
                 note.folder,
                 note.body.to_string(),
                 note.plain,
-                super::now()
+                crate::support::now()
             ],
         )
         .map_err(err)?;

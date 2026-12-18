@@ -2,7 +2,7 @@ use super::{
     repository::{self, Binding},
     Store,
 };
-use crate::CategoryWithItem;
+use crate::models::CategoryWithItem;
 use rusqlite::{params, Connection};
 
 pub(super) struct Fixture {

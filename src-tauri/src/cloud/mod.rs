@@ -9,7 +9,10 @@ mod scheduler;
 #[cfg(test)]
 mod tests;
 
-use crate::{AppSettings, AppState, Category, CategoryItem, Store};
+use crate::{
+    models::{AppSettings, Category, CategoryItem},
+    AppState, Store,
+};
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Manager, State};
 

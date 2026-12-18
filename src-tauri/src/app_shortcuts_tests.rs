@@ -1,8 +1,9 @@
 use super::*;
-use crate::{
-    new_id, DEFAULT_APP_CENTER_SHORTCUT, DEFAULT_AUTHENTICATOR_SHORTCUT,
-    DEFAULT_DOCUMENT_SHORTCUT, DEFAULT_SHORTCUT, FALLBACK_APP_CENTER_SHORTCUT,
+use crate::settings::{
+    DEFAULT_APP_CENTER_SHORTCUT, DEFAULT_AUTHENTICATOR_SHORTCUT, DEFAULT_DOCUMENT_SHORTCUT,
+    DEFAULT_SHORTCUT, FALLBACK_APP_CENTER_SHORTCUT,
 };
+use crate::support::new_id;
 
 const DEFAULT_BINDINGS: [&str; 4] = [
     DEFAULT_SHORTCUT,
@@ -130,8 +131,11 @@ fn migration_preserves_existing_bindings_that_use_the_authenticator_default() {
     ] {
         let fixture = Fixture::new();
         let conn = fixture.0.connect().unwrap();
-        conn.execute("DELETE FROM settings WHERE key = 'authenticator_shortcut'", [])
-            .unwrap();
+        conn.execute(
+            "DELETE FROM settings WHERE key = 'authenticator_shortcut'",
+            [],
+        )
+        .unwrap();
         conn.execute(
             "INSERT OR REPLACE INTO settings (key, value) VALUES (?1, ?2)",
             (key, DEFAULT_AUTHENTICATOR_SHORTCUT),
@@ -143,7 +147,10 @@ fn migration_preserves_existing_bindings_that_use_the_authenticator_default() {
         assert_eq!(target.configured(&settings), DEFAULT_AUTHENTICATOR_SHORTCUT);
         assert_eq!(settings.authenticator_shortcut, "");
         assert_eq!(
-            fixture.0.setting_value_with_conn(&conn, "authenticator_shortcut").unwrap(),
+            fixture
+                .0
+                .setting_value_with_conn(&conn, "authenticator_shortcut")
+                .unwrap(),
             Some(String::new()),
         );
     }

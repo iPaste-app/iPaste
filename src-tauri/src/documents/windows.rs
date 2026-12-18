@@ -1,4 +1,7 @@
-use crate::{position_window_near_cursor, AppState, WindowGeometry};
+use crate::{
+    window::geometry::{monitor_for_point, position_window_near_cursor, WindowGeometry},
+    AppState,
+};
 use serde::{Deserialize, Serialize};
 use std::sync::Mutex;
 use tauri::{Emitter, Manager, State, WebviewUrl, WebviewWindowBuilder};
@@ -125,7 +128,7 @@ pub(crate) fn open(
         .cursor_position()
         .ok()
         .and_then(|p| {
-            let target = crate::monitor_for_point(&w, p.x as i32, p.y as i32).ok()?;
+            let target = monitor_for_point(&w, p.x as i32, p.y as i32).ok()?;
             Some(w.current_monitor().ok()??.position() != target.position())
         })
         .unwrap_or(false);

@@ -1,6 +1,10 @@
 //! v1 is a wire contract, not a serialization of AppSnapshot or local sync flags.
 use super::{repository::Pending, Outcome};
-use crate::{is_syncable_clip_type, map_category, Category, CategoryItem, Store};
+use crate::{
+    models::{is_syncable_clip_type, Category, CategoryItem},
+    storage::map_category,
+    Store,
+};
 use chrono::{DateTime, SecondsFormat, Utc};
 use rusqlite::{Connection, OptionalExtension};
 use serde::{Deserialize, Serialize};

@@ -131,6 +131,11 @@ pub(super) fn write_file(path: PathBuf) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::clipboard::{
+        capture::image_png_bytes,
+        reader::{read_clipboard_item, ClipboardRead},
+        writer::{write_clipboard_image, write_clipboard_text},
+    };
     use std::{
         io::Write,
         process::{Command, Stdio},
@@ -164,18 +169,18 @@ mod tests {
             std::thread::sleep(std::time::Duration::from_millis(10));
         }
         assert_ne!(clipboard_generation(), Some(initial));
-        let crate::ClipboardRead::Item(item) = crate::read_clipboard_item().unwrap() else {
+        let ClipboardRead::Item(item) = read_clipboard_item().unwrap() else {
             panic!("expected external clipboard text");
         };
         assert_eq!(item.text, "from another app");
 
-        crate::write_clipboard_text("written by iPaste").unwrap();
+        write_clipboard_text("written by iPaste").unwrap();
         assert_eq!(read_xclip("UTF8_STRING"), b"written by iPaste");
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("image space.png");
-        let png = crate::image_png_bytes(1, 1, vec![12, 34, 56, 255]).unwrap();
+        let png = image_png_bytes(1, 1, vec![12, 34, 56, 255]).unwrap();
         std::fs::write(&path, &png).unwrap();
-        crate::write_clipboard_image(path.to_str().unwrap()).unwrap();
+        write_clipboard_image(path.to_str().unwrap()).unwrap();
         let decoded = image::load_from_memory(&read_xclip("image/png")).unwrap();
         assert_eq!(decoded.to_rgba8().as_raw(), &[12, 34, 56, 255]);
         crate::file_clipboard::write_file_reference(path.to_str().unwrap()).unwrap();

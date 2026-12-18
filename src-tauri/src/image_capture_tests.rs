@@ -1,4 +1,19 @@
-use super::*;
+use crate::{
+    clipboard::{
+        capture::{
+            captured_image_from_source, captured_item_from_encoded_image, captured_item_from_image,
+            image_from_source, image_from_source_path,
+        },
+        marker::ClipboardMarker,
+    },
+    support::new_id,
+    Store,
+};
+use base64::{engine::general_purpose, Engine as _};
+use std::{
+    fs,
+    path::{Path, PathBuf},
+};
 
 struct Fixture {
     root: PathBuf,
@@ -42,12 +57,9 @@ fn image_capture_preserves_bytes_and_recopy_reuses_the_same_record() {
         let bytes = fs::read(&source).unwrap();
         let captured = captured_item_from_encoded_image(bytes.clone()).unwrap();
         assert_eq!(captured.image_bytes.as_ref().unwrap(), &bytes);
-        let (first, _, inserted) = fixture
-            .store
-            .insert_captured_item(captured)
-            .unwrap()
-            .unwrap();
-        assert!(inserted);
+        let capture = fixture.store.insert_captured_item(captured).unwrap();
+        assert!(capture.was_inserted);
+        let first = capture.clip;
         assert_eq!(Path::new(&first.text).extension().unwrap(), extension);
         assert!(!fixture
             .store
@@ -56,22 +68,18 @@ fn image_capture_preserves_bytes_and_recopy_reuses_the_same_record() {
             .join("thumbnails")
             .exists());
 
-        let copied = captured_item_from_payload("image", &first.text)
-            .unwrap()
-            .unwrap();
+        let copied = captured_image_from_source(&first.text).unwrap();
         assert_eq!(copied.content_hash, first.content_hash);
-        let (second, _, inserted) = fixture.store.insert_captured_item(copied).unwrap().unwrap();
-        assert!(!inserted);
-        assert_eq!(first.id, second.id);
+        let second = fixture.store.insert_captured_item(copied).unwrap();
+        assert!(!second.was_inserted);
+        assert_eq!(first.id, second.clip.id);
 
         let data_url = format!(
             "data:{};base64,{}",
             format.to_mime_type(),
             general_purpose::STANDARD.encode(&bytes)
         );
-        let from_data_url = captured_item_from_payload("image", &data_url)
-            .unwrap()
-            .unwrap();
+        let from_data_url = captured_image_from_source(&data_url).unwrap();
         assert_eq!(from_data_url.content_hash, first.content_hash);
     }
 }
@@ -85,13 +93,30 @@ fn image_capture_thumbnail_is_lazy_and_cannot_read_outside_owned_images() {
         .image_thumbnail(source.to_str().unwrap())
         .is_err());
     let captured = captured_item_from_encoded_image(fs::read(&source).unwrap()).unwrap();
-    let clip = fixture
-        .store
-        .insert_captured_item(captured)
-        .unwrap()
-        .unwrap()
-        .0;
+    let clip = fixture.store.insert_captured_item(captured).unwrap().clip;
     let original = fs::read(&clip.text).unwrap();
+    assert!(fixture
+        .store
+        .read_clip_image_data_url(source.to_string_lossy().into_owned())
+        .is_err());
+    let data_url = fixture
+        .store
+        .read_clip_image_data_url(clip.text.clone())
+        .unwrap();
+    assert_eq!(
+        data_url,
+        format!(
+            "data:image/jpeg;base64,{}",
+            general_purpose::STANDARD.encode(&original)
+        )
+    );
+    assert_eq!(
+        fixture
+            .store
+            .read_clip_image_data_url(data_url.clone())
+            .unwrap(),
+        data_url
+    );
     let thumbnail = fixture.store.image_thumbnail(&clip.text).unwrap();
     assert_ne!(thumbnail, clip.text);
     let preview = image_from_source(&thumbnail).unwrap();
@@ -106,53 +131,33 @@ fn image_capture_thumbnail_is_lazy_and_cannot_read_outside_owned_images() {
 
 #[test]
 fn image_capture_change_gate_only_skips_successfully_recorded_changes() {
-    let change_id = Arc::new(Mutex::new(None));
-    let hash = Arc::new(Mutex::new(None));
-    assert!(!clipboard_change_already_seen(Some(10), &change_id));
+    let marker = ClipboardMarker::default();
+    assert!(!marker.already_seen(Some(10)));
     // A decision to process is not an acknowledgement: failed capture can retry.
     for _ in 0..2 {
-        assert!(should_capture_clipboard_item(
-            Some(10),
-            "png-a",
-            &change_id,
-            &hash
-        ));
-        assert_eq!(*change_id.lock().unwrap(), None);
-        assert_eq!(*hash.lock().unwrap(), None);
+        assert!(marker.should_capture(Some(10), "png-a"));
+        assert!(!marker.already_seen(Some(10)));
+        assert!(marker.should_capture(None, "png-a"));
     }
-    remember_clipboard_marker(Some(10), &change_id, &hash, Some("png-a".into()));
-    assert!(clipboard_change_already_seen(Some(10), &change_id));
-    assert!(!should_capture_clipboard_item(
-        Some(10),
-        "png-a",
-        &change_id,
-        &hash
-    ));
+    marker.remember(Some(10), Some("png-a".into()));
+    assert!(marker.already_seen(Some(10)));
+    assert!(!marker.should_capture(Some(10), "png-a"));
     // A deliberate second copy still refreshes the existing record.
-    assert!(should_capture_clipboard_item(
-        Some(11),
-        "png-a",
-        &change_id,
-        &hash
-    ));
-    assert!(!clipboard_change_already_seen(None, &change_id));
-    assert!(!should_capture_clipboard_item(
-        None, "png-a", &change_id, &hash
-    ));
-    assert!(should_capture_clipboard_item(
-        None, "png-b", &change_id, &hash
-    ));
+    assert!(marker.should_capture(Some(11), "png-a"));
+    assert!(!marker.already_seen(None));
+    assert!(!marker.should_capture(None, "png-a"));
+    assert!(marker.should_capture(None, "png-b"));
 }
 
 #[cfg(target_os = "linux")]
 #[test]
 fn x11_ignores_a_delayed_notification_for_an_ephemeral_write() {
-    let change = Arc::new(Mutex::new(Some(12)));
-    let hash = Arc::new(Mutex::new(Some("old".to_owned())));
-    remember_current_clipboard_marker(&change, &hash, Some("otp".to_owned()));
-    assert!(!should_capture_clipboard_item(Some(13), "otp", &change, &hash));
-    remember_clipboard_marker(Some(13), &change, &hash, None);
-    assert!(should_capture_clipboard_item(Some(14), "otp", &change, &hash));
+    let marker = ClipboardMarker::default();
+    marker.remember(Some(12), Some("old".into()));
+    marker.remember_current(Some("otp".to_owned()));
+    assert!(!marker.should_capture(Some(13), "otp"));
+    marker.remember(Some(13), None);
+    assert!(marker.should_capture(Some(14), "otp"));
 }
 
 #[test]

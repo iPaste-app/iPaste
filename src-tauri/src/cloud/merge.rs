@@ -3,7 +3,11 @@
 use super::protocol::{local_data, Change, Data, Record, CATEGORY, DELETE, ITEM, UPSERT};
 use super::repository::{pending_action, record_version, version};
 use super::Outcome;
-use crate::{new_id, now, Category, CategoryItem, Store};
+use crate::{
+    models::{is_syncable_clip_type, Category, CategoryItem},
+    support::{new_id, now},
+    Store,
+};
 use rusqlite::{params, Connection, OptionalExtension};
 
 pub(super) struct Merge<'a> {
@@ -228,7 +232,7 @@ impl Merge<'_> {
         )? {
             // A duplicate from two offline devices has different UUIDs. Converge
             // on the server ID without losing a local variant or breaking UNIQUE.
-            if !crate::is_syncable_clip_type(&other.clip_type)
+            if !is_syncable_clip_type(&other.clip_type)
                 || other.text != i.text
                 || other.display_name != i.display_name
                 || other.is_pinned != i.is_pinned

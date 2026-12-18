@@ -1,0 +1,9 @@
+pub(crate) mod app;
+pub(crate) mod categories;
+pub(crate) mod clipboard;
+pub(crate) mod history;
+pub(crate) mod media;
+pub(crate) mod mfa;
+pub(crate) mod ocr;
+pub(crate) mod settings;
+pub(crate) mod window;

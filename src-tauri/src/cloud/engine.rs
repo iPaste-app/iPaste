@@ -5,7 +5,7 @@ use super::merge::Merge;
 use super::protocol::{Operation, Request, Response, DELETE, ITEM};
 use super::repository::{self, Binding};
 use super::{credentials, Outcome, Probe, Store};
-use crate::new_id;
+use crate::support::new_id;
 use rusqlite::{params, Connection, TransactionBehavior};
 
 pub(super) fn probe(store: &Store, address: &str, key: &str) -> Outcome<(Probe, Binding, String)> {

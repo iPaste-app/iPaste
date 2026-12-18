@@ -136,6 +136,6 @@ mod platform {
 }
 
 pub fn read_png() -> Result<Option<Vec<u8>>, String> {
-    let _access = crate::clipboard_access::lock();
+    let _access = super::access::lock();
     platform::read_png()
 }

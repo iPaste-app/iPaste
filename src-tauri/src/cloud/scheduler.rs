@@ -2,7 +2,7 @@
 //! UI commands only enqueue work; async callers await a receipt, never a DB lock.
 use super::repository::{self, Binding};
 use super::{engine, AppSettings, AppState, CloudSettings, Outcome, Store};
-use crate::{emit_settings_changed, now};
+use crate::{settings::emit_settings_changed, support::now};
 use rusqlite::params;
 use std::sync::{
     atomic::{AtomicBool, AtomicU64, Ordering},

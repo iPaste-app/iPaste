@@ -1,4 +1,23 @@
-use super::*;
+use crate::{
+    clipboard::{
+        append::{capture_append_copy_item, AppendCopyState},
+        capture::{
+            captured_item_from_encoded_image, captured_item_from_file_list,
+            captured_item_from_file_reference, image_from_source, preview,
+        },
+        marker::ClipboardMarker,
+    },
+    file_clipboard,
+    models::{CapturedClipboardItem, ClipItem},
+    storage::IMAGE_DIR,
+    support::{hash_text, new_id},
+    Store,
+};
+use std::{
+    fs,
+    path::{Path, PathBuf},
+    sync::{Arc, Mutex},
+};
 
 struct Fixture {
     store: Store,
@@ -28,8 +47,7 @@ impl Fixture {
         self.store
             .insert_captured_item(captured_item_from_file_reference(reference))
             .unwrap()
-            .unwrap()
-            .0
+            .clip
     }
 }
 
@@ -89,8 +107,7 @@ fn file_and_plain_text_with_the_same_path_do_not_merge() {
             image_bytes: None,
         })
         .unwrap()
-        .unwrap()
-        .0;
+        .clip;
 
     assert_ne!(file_clip.id, text_clip.id);
     assert_ne!(file_clip.content_hash, text_clip.content_hash);
@@ -129,7 +146,7 @@ fn copied_image_files_keep_only_the_path_and_require_the_source_for_pasting() {
         assert_eq!(item.text, path.to_string_lossy());
         assert_eq!(item.preview_text, format!("photo.{extension}"));
         assert!(item.image_bytes.is_none());
-        let clip = fixture.store.insert_captured_item(item).unwrap().unwrap().0;
+        let clip = fixture.store.insert_captured_item(item).unwrap().clip;
         assert_eq!(Path::new(&clip.text), path);
         assert!(!fixture.source_dir.join(IMAGE_DIR).exists());
         assert!(file_clipboard::prepare_file_reference(&clip.text).is_ok());
@@ -162,12 +179,7 @@ fn image_snapshot_and_file_reference_remain_distinct_and_snapshot_survives_delet
         .unwrap();
     let bytes = fs::read(&path).unwrap();
     let snapshot = captured_item_from_encoded_image(bytes.clone()).unwrap();
-    let image_clip = fixture
-        .store
-        .insert_captured_item(snapshot)
-        .unwrap()
-        .unwrap()
-        .0;
+    let image_clip = fixture.store.insert_captured_item(snapshot).unwrap().clip;
     let file_clip = fixture.insert_file(&path);
     assert_ne!(image_clip.id, file_clip.id);
     assert_ne!(image_clip.content_hash, file_clip.content_hash);
@@ -251,17 +263,9 @@ fn file_capture_does_not_enter_or_mutate_append_copy_session() {
         session_id: Some("existing-session".into()),
         text: "existing text".into(),
     }));
-    let change_id = Arc::new(Mutex::new(Some(42)));
-    let content_hash = Arc::new(Mutex::new(Some("existing-hash".into())));
-
-    let result = capture_append_copy_item(
-        &fixture.store,
-        &append_state,
-        &change_id,
-        &content_hash,
-        &item,
-    )
-    .unwrap();
+    let marker = ClipboardMarker::default();
+    marker.remember(Some(42), Some("existing-hash".into()));
+    let result = capture_append_copy_item(&fixture.store, &append_state, &marker, &item).unwrap();
 
     assert!(result.is_none());
     let state = append_state.lock().unwrap();
@@ -269,9 +273,6 @@ fn file_capture_does_not_enter_or_mutate_append_copy_session() {
     assert_eq!(state.clip_id.as_deref(), Some("existing-clip"));
     assert_eq!(state.session_id.as_deref(), Some("existing-session"));
     assert_eq!(state.text, "existing text");
-    assert_eq!(*change_id.lock().unwrap(), Some(42));
-    assert_eq!(
-        content_hash.lock().unwrap().as_deref(),
-        Some("existing-hash")
-    );
+    assert!(marker.already_seen(Some(42)));
+    assert!(!marker.should_capture(None, "existing-hash"));
 }

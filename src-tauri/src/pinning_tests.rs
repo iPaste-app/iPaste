@@ -1,4 +1,6 @@
-use super::*;
+use crate::{models::CapturedClipboardItem, pinning, support::new_id, Store};
+use rusqlite::params;
+use std::fs;
 
 struct Fixture(Store);
 
@@ -129,7 +131,7 @@ fn pruning_keeps_pins_until_unpinned_and_manual_delete_still_works() {
 fn recapture_keeps_the_pin_without_inserting_a_duplicate() {
     let fixture = Fixture::new();
     fixture.clip("pin", true, "2000-01-01T00:00:00Z");
-    let (item, count, inserted) = fixture
+    let captured = fixture
         .0
         .insert_captured_item(CapturedClipboardItem {
             clip_type: "text".into(),
@@ -138,12 +140,11 @@ fn recapture_keeps_the_pin_without_inserting_a_duplicate() {
             text: "pin".into(),
             image_bytes: None,
         })
-        .unwrap()
         .unwrap();
-    assert!(item.is_pinned);
-    assert!(!inserted);
-    assert_eq!(count, 1);
-    assert_ne!(item.last_captured_at, "2000-01-01T00:00:00Z");
+    assert!(captured.clip.is_pinned);
+    assert!(!captured.was_inserted);
+    assert_eq!(captured.clip_total_count, 1);
+    assert_ne!(captured.clip.last_captured_at, "2000-01-01T00:00:00Z");
 }
 
 #[test]
