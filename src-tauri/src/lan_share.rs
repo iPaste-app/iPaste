@@ -1,15 +1,18 @@
 //! One short-lived, read-only share. The native timer owns its lifetime, not the UI.
+mod access;
+
 use std::{
     future::IntoFuture,
     io::{Seek, SeekFrom, Write},
-    net::{IpAddr, Ipv4Addr},
+    net::{IpAddr, SocketAddr},
     sync::Arc,
     time::{Duration, SystemTime, UNIX_EPOCH},
 };
 
+use access::{Access, RecentCodes};
 use axum::{
     body::Body,
-    extract::{Request, State},
+    extract::{ConnectInfo, Request, State},
     http::{header, HeaderValue, Method, StatusCode},
     response::{IntoResponse, Response},
     Router,
@@ -22,6 +25,7 @@ use tokio::{net::TcpListener, sync::Mutex, task::JoinHandle};
 use tokio_util::{io::ReaderStream, sync::CancellationToken};
 
 const SHARE_LIFETIME: Duration = Duration::from_secs(5 * 60);
+const SHARE_PORT: u16 = 9527;
 const PAGE: &str = include_str!("lan_share/page.html");
 const SCRIPT: &str = include_str!("lan_share/page.js");
 const STYLE: &str = concat!(
@@ -43,7 +47,13 @@ pub(crate) struct ShareInfo {
 
 #[derive(Default)]
 pub(crate) struct ShareManager {
-    session: Mutex<Option<Session>>,
+    state: Mutex<ShareState>,
+}
+
+#[derive(Default)]
+struct ShareState {
+    session: Option<Session>,
+    codes: RecentCodes,
 }
 
 struct Session {
@@ -113,7 +123,7 @@ struct Content {
 
 struct SharedContent {
     content: Content,
-    token: String,
+    access: Access,
     authority: String,
     expires_at: u64,
     cancel: CancellationToken,
@@ -121,7 +131,7 @@ struct SharedContent {
 
 impl ShareManager {
     pub(crate) async fn current(&self) -> Option<ShareInfo> {
-        let mut session = self.session.lock().await;
+        let session = &mut self.state.lock().await.session;
         if session.as_ref().is_some_and(Session::is_active) {
             return session.as_ref().map(|session| session.info.clone());
         }
@@ -148,10 +158,10 @@ impl ShareManager {
     async fn start_with(
         &self,
         key: String,
-        prepare: impl FnOnce() -> Result<(Content, Ipv4Addr), String> + Send + 'static,
+        prepare: impl FnOnce() -> Result<(Content, SocketAddr), String> + Send + 'static,
     ) -> Result<ShareInfo, String> {
-        let mut session = self.session.lock().await;
-        if let Some(current) = session.as_ref().filter(|session| session.is_active()) {
+        let mut state = self.state.lock().await;
+        if let Some(current) = state.session.as_ref().filter(|session| session.is_active()) {
             if current.info.source_key == key {
                 let mut info = current.info.clone();
                 info.replaced = false;
@@ -163,12 +173,13 @@ impl ShareManager {
         let (content, address) = tokio::task::spawn_blocking(prepare)
             .await
             .map_err(|_| "SHARE_START_FAILED".to_string())??;
-        let new_session = create_session(content, key, address, SHARE_LIFETIME).await?;
-        Ok(replace_session(&mut session, new_session).await)
+        let code = state.codes.generate();
+        let new_session = create_session(content, key, address, code, SHARE_LIFETIME).await?;
+        Ok(replace_session(&mut state.session, new_session).await)
     }
 
     pub(crate) async fn stop(&self, id: Option<&str>) {
-        let mut session = self.session.lock().await;
+        let session = &mut self.state.lock().await.session;
         // A stale dialog must not stop a newer share.
         if session
             .as_ref()
@@ -191,10 +202,10 @@ async fn replace_session(slot: &mut Option<Session>, mut next: Session) -> Share
     info
 }
 
-fn local_address() -> Result<Ipv4Addr, String> {
+fn local_address() -> Result<SocketAddr, String> {
     match local_ip_address::local_ip() {
         Ok(IpAddr::V4(address)) if !address.is_loopback() && !address.is_unspecified() => {
-            Ok(address)
+            Ok((address, SHARE_PORT).into())
         }
         _ => Err("SHARE_NO_NETWORK".to_string()),
     }
@@ -293,19 +304,20 @@ fn snapshot_content(
 async fn create_session(
     content: Content,
     source_key: String,
-    address: Ipv4Addr,
+    address: SocketAddr,
+    code: String,
     lifetime: Duration,
 ) -> Result<Session, String> {
     // Bind only the chosen interface, never every network adapter.
-    let listener = TcpListener::bind((address, 0))
+    let addresses = [address, SocketAddr::new(address.ip(), 0)];
+    let listener = TcpListener::bind(&addresses[..])
         .await
         .map_err(|_| "SHARE_BIND_FAILED")?;
     let authority = listener
         .local_addr()
         .map_err(|_| "SHARE_BIND_FAILED")?
         .to_string();
-    let token = uuid::Uuid::new_v4().simple().to_string();
-    let url = format!("http://{authority}/s/{token}");
+    let url = format!("http://{authority}/{code}");
     let qr_svg = QrCode::new(url.as_bytes())
         .map_err(|_| "SHARE_START_FAILED")?
         .render::<svg::Color>()
@@ -315,7 +327,7 @@ async fn create_session(
     let cancel = CancellationToken::new();
     let shared = Arc::new(SharedContent {
         content,
-        token: token.clone(),
+        access: Access::new(code),
         authority,
         expires_at,
         cancel: cancel.clone(),
@@ -323,7 +335,8 @@ async fn create_session(
     let router = Router::new().fallback(serve_content).with_state(shared);
     let shutdown = cancel.clone();
     let task = tokio::spawn(async move {
-        let server = axum::serve(listener, router)
+        let service = router.into_make_service_with_connect_info::<SocketAddr>();
+        let server = axum::serve(listener, service)
             .with_graceful_shutdown(shutdown.clone().cancelled_owned())
             .into_future();
         tokio::pin!(server);
@@ -337,7 +350,7 @@ async fn create_session(
     });
     Ok(Session {
         info: ShareInfo {
-            id: token,
+            id: uuid::Uuid::new_v4().simple().to_string(),
             source_key,
             url,
             qr_svg,
@@ -366,9 +379,13 @@ fn now_ms() -> u64 {
         .as_millis() as u64
 }
 
-async fn serve_content(State(shared): State<Arc<SharedContent>>, request: Request) -> Response {
+async fn serve_content(
+    State(shared): State<Arc<SharedContent>>,
+    ConnectInfo(peer): ConnectInfo<SocketAddr>,
+    request: Request,
+) -> Response {
     let (parts, _) = request.into_parts();
-    let mut response = route_content(&shared, &parts).await;
+    let mut response = route_content(&shared, peer.ip(), &parts).await;
     let headers = response.headers_mut();
     headers.insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
     headers.insert(
@@ -390,6 +407,7 @@ async fn serve_content(State(shared): State<Arc<SharedContent>>, request: Reques
 
 async fn route_content(
     shared: &Arc<SharedContent>,
+    peer: IpAddr,
     request: &axum::http::request::Parts,
 ) -> Response {
     if request
@@ -406,12 +424,12 @@ async fn route_content(
     if shared.cancel.is_cancelled() || now_ms() >= shared.expires_at {
         return StatusCode::GONE.into_response();
     }
-    let prefix = format!("/s/{}", shared.token);
-    let Some(suffix) = request.uri.path().strip_prefix(&prefix) else {
-        return StatusCode::NOT_FOUND.into_response();
+    let (prefix, suffix) = match shared.access.authorize(peer, request.uri.path()).await {
+        Ok(parts) => parts,
+        Err(status) => return status.into_response(),
     };
     match suffix {
-        "" | "/" => typed_body("text/html; charset=utf-8", PAGE.replace("__SHARE_BASE__", &prefix)),
+        "" | "/" => typed_body("text/html; charset=utf-8", PAGE.replace("__SHARE_BASE__", prefix)),
         "/page.js" => typed_body("text/javascript; charset=utf-8", SCRIPT),
         "/page.css" => typed_body("text/css; charset=utf-8", STYLE),
         "/document.js" if shared.content.document.is_some() => typed_body(

@@ -9,7 +9,7 @@ import { copySharedText, remainingTime, resolveShareLanguage, sharePageMessages 
 const state = globalThis.__lanShareTest;
 const item = { id: "clip-a", collection: "history", clipType: "text", text: "sample" } as const;
 const info = (): LanShare => ({
-  id: "random-token", sourceKey: "history:clip-a", url: "http://192.168.1.8:1234/s/random-token",
+  id: "random-token", sourceKey: "history:clip-a", url: "http://192.168.1.8:9527/007",
   qrSvg: '<svg xmlns="http://www.w3.org/2000/svg"></svg>', expiresAt: Date.now() + 300_000, replaced: false,
 });
 const flush = async () => { await new Promise((resolve) => setImmediate(resolve)); await nextTick(); };

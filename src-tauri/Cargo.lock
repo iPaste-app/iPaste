@@ -2648,6 +2648,7 @@ dependencies = [
  "objc2-foundation",
  "ort",
  "qrcode",
+ "rand 0.9.4",
  "rapidocr-core",
  "reqwest",
  "rfd",

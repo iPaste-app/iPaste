@@ -1,4 +1,9 @@
 use super::*;
+use std::net::Ipv4Addr;
+
+fn loopback() -> SocketAddr {
+    (Ipv4Addr::LOCALHOST, 0).into()
+}
 
 fn text_content(text: &str) -> Content {
     Content {
@@ -23,7 +28,7 @@ fn client() -> reqwest::Client {
 async fn start_text(manager: &ShareManager, id: &str, text: &str) -> ShareInfo {
     let content = text_content(text);
     manager
-        .start_with(id.into(), move || Ok((content, Ipv4Addr::LOCALHOST)))
+        .start_with(id.into(), move || Ok((content, loopback())))
         .await
         .unwrap()
 }
@@ -45,7 +50,13 @@ async fn text_round_trip_is_exact_and_html_is_never_executed() {
         .contains("frame-ancestors 'none'"));
     let html = page.text().await.unwrap();
     assert!(!html.contains(original));
-    assert!(html.contains(&format!("/s/{}/page.js", info.id)));
+    let url = reqwest::Url::parse(&info.url).unwrap();
+    let code = url.path().strip_prefix('/').unwrap();
+    assert_eq!(code.len(), 3);
+    assert!(code.bytes().all(|b| b.is_ascii_digit()));
+    assert!(!info.url.contains(&info.id));
+    assert!(html.contains(&format!("/{code}/page.js")));
+    assert!(html.contains(&format!("/{code}/page.css")));
     let data: serde_json::Value = http
         .get(format!("{}/data", info.url))
         .send()
@@ -83,6 +94,7 @@ async fn replacement_invalidates_the_previous_link_and_stale_stop_is_ignored() {
     let next = start_text(&manager, "category:b", "two").await;
     assert!(next.replaced);
     assert_ne!(first.id, next.id);
+    assert_ne!(first.url.rsplit('/').next(), next.url.rsplit('/').next());
     assert!(client().get(&first.url).send().await.is_err());
     manager.stop(Some(&first.id)).await;
     assert_eq!(manager.current().await.unwrap().id, next.id);
@@ -110,7 +122,8 @@ async fn native_expiration_closes_the_listener_without_a_frontend() {
     let session = create_session(
         text_content("short lived"),
         "test".into(),
-        Ipv4Addr::LOCALHOST,
+        loopback(),
+        "012".into(),
         Duration::from_millis(120),
     )
     .await
@@ -128,7 +141,75 @@ async fn native_expiration_closes_the_listener_without_a_frontend() {
 }
 
 #[tokio::test]
-async fn guessed_tokens_arbitrary_paths_foreign_hosts_and_writes_are_rejected() {
+async fn preferred_port_falls_back_when_busy_and_preserves_leading_zeros() {
+    let preferred = (Ipv4Addr::LOCALHOST, SHARE_PORT).into();
+    let first = create_session(
+        text_content("a"),
+        "a".into(),
+        preferred,
+        "007".into(),
+        SHARE_LIFETIME,
+    )
+    .await
+    .unwrap();
+    let first_url = reqwest::Url::parse(&first.info.url).unwrap();
+    assert_eq!(first_url.path(), "/007");
+    let occupied = first_url.socket_addrs(|| None).unwrap()[0];
+    let second = create_session(
+        text_content("b"),
+        "b".into(),
+        occupied,
+        "008".into(),
+        SHARE_LIFETIME,
+    )
+    .await
+    .unwrap();
+    let second_url = reqwest::Url::parse(&second.info.url).unwrap();
+    assert_ne!(second_url.port(), first_url.port());
+    assert_eq!(second_url.host(), first_url.host());
+    let http = client();
+    for session in [&first, &second] {
+        assert_eq!(
+            http.get(&session.info.url).send().await.unwrap().status(),
+            200
+        );
+    }
+    second.stop().await;
+    first.stop().await;
+}
+
+#[tokio::test]
+async fn wrong_codes_share_one_limit_across_methods_and_routes() {
+    let session = create_session(
+        text_content("private"),
+        "a".into(),
+        loopback(),
+        "007".into(),
+        SHARE_LIFETIME,
+    )
+    .await
+    .unwrap();
+    let base = session.info.url.strip_suffix("/007").unwrap();
+    let http = client();
+    for path in [
+        "/001",
+        "/002/data",
+        "/003/status",
+        "/004/download",
+        "/005/page.js",
+    ] {
+        let response = http.head(format!("{base}{path}")).send().await.unwrap();
+        assert_eq!(response.status(), 404);
+    }
+    for path in ["/006", "/007", "/007/data"] {
+        let response = http.get(format!("{base}{path}")).send().await.unwrap();
+        assert_eq!(response.status(), 429);
+    }
+    session.stop().await;
+}
+
+#[tokio::test]
+async fn invalid_paths_foreign_hosts_and_writes_are_rejected() {
     let manager = ShareManager::default();
     let info = start_text(&manager, "history:a", "private").await;
     let http = client();
@@ -138,6 +219,8 @@ async fn guessed_tokens_arbitrary_paths_foreign_hosts_and_writes_are_rejected() 
         .ascii_serialization();
     for path in [
         "/",
+        "/01",
+        "/1234",
         "/s/wrong/data",
         "/s/wrong",
         "/etc/passwd",
@@ -206,9 +289,15 @@ async fn file_download_uses_a_snapshot_and_cleans_up_after_stop() {
     .unwrap();
     let snapshot = content.file.as_ref().unwrap().path().to_path_buf();
     std::fs::write(&original, b"after").unwrap();
-    let session = create_session(content, "file".into(), Ipv4Addr::LOCALHOST, SHARE_LIFETIME)
-        .await
-        .unwrap();
+    let session = create_session(
+        content,
+        "file".into(),
+        loopback(),
+        "000".into(),
+        SHARE_LIFETIME,
+    )
+    .await
+    .unwrap();
     let response = client()
         .get(format!("{}/download", session.info.url))
         .send()
@@ -244,9 +333,15 @@ async fn images_support_preview_and_download_without_exposing_the_source_path() 
         &store,
     )
     .unwrap();
-    let session = create_session(content, "image".into(), Ipv4Addr::LOCALHOST, SHARE_LIFETIME)
-        .await
-        .unwrap();
+    let session = create_session(
+        content,
+        "image".into(),
+        loopback(),
+        "999".into(),
+        SHARE_LIFETIME,
+    )
+    .await
+    .unwrap();
     let http = client();
     let data = http
         .get(format!("{}/data", session.info.url))
@@ -327,7 +422,7 @@ async fn document_link_reads_current_content_and_selection_exposes_only_its_node
     let mut whole = text_content("");
     whole.document = Some(DocumentSource::Whole(store.clone(), "id".into()));
     let info = manager
-        .start_with("doc".into(), move || Ok((whole, Ipv4Addr::LOCALHOST)))
+        .start_with("doc".into(), move || Ok((whole, loopback())))
         .await
         .unwrap();
     let url = format!("{}/data", info.url);
@@ -358,7 +453,7 @@ async fn document_link_reads_current_content_and_selection_exposes_only_its_node
     let mut part = text_content("");
     part.document = Some(DocumentSource::Selection(store, selection));
     let info = manager
-        .start_with("segment".into(), move || Ok((part, Ipv4Addr::LOCALHOST)))
+        .start_with("segment".into(), move || Ok((part, loopback())))
         .await
         .unwrap();
     let data: serde_json::Value = client()
