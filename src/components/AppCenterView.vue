@@ -64,9 +64,7 @@ defineExpose({
           :aria-describedby="`app-description-${app.id} app-tags-${app.id}`"
           @click="openApp(app)"
         >
-          <span class="app-card-icon" aria-hidden="true">
-            <img :src="app.iconSrc" class="size-6" alt="" draggable="false" />
-          </span>
+          <img :src="app.iconSrc" class="app-card-icon" alt="" draggable="false" />
           <span :id="`app-title-${app.id}`" class="app-card-title">{{ t(app.nameKey) }}</span>
           <span class="app-card-body">
             <span :id="`app-description-${app.id}`" class="app-card-description">{{ t(app.descriptionKey) }}</span>

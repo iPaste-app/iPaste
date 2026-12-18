@@ -1,6 +1,6 @@
 import type { I18nKey } from "../i18n";
-import authenticatorIcon from "../assets/app-center/authenticator.webp";
-import lightDocsIcon from "../assets/app-center/light-docs.webp";
+import authenticatorIcon from "../assets/app-center/authenticator.svg";
+import lightDocsIcon from "../assets/app-center/light-docs.svg";
 
 export type BuiltinAppId = "mfa-manager" | "documents";
 export type AppKind = "builtin" | "user" | "marketplace";
