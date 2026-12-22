@@ -596,7 +596,8 @@ test("preset swaps and width/opacity changes undo atomically; preview and export
   assert.deepEqual(api.render().calls.slice(0, -1), preview.calls);
   api.redo(); api.redo();
   assert.equal(scene().items[0].style.marker, "chisel");
-  assert.equal(scene().items[0].style.width, 6);
+  assert.equal(scene().items[0].style.width, 16);
+  assert.equal(scene().items[0].style.opacity, 60);
 });
 
 test("native nib paths reuse geometry across rotation and rebuild for a new width", (t) => {

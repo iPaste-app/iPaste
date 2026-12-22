@@ -53,6 +53,7 @@ const { recordingStorage, defaultRecordingSettings, loadRecordingSettings, setLa
 
 class Host {
   props = {};
+  style = { removeProperty(name) { delete this[name]; } };
   childNodes = [];
   get children() { return this.childNodes.filter(child => child.tag !== "text" && child.tag !== "comment"); }
   constructor(tag, text = "") { Object.assign(this, { tag, text }); markRaw(this); }
@@ -88,7 +89,7 @@ function mount(context, platform = { os: "macos" }) {
   storage.delete(layoutStorage);
   storage.delete(recordingStorage);
   globalThis.window = Object.assign(new EventTarget(), {
-    __IPASTE_DESKTOP__: platform, matchMedia: () => ({ matches: true }),
+    __IPASTE_DESKTOP__: platform, matchMedia: () => Object.assign(new EventTarget(), { matches: true }),
   });
   const toggles = [], writes = [];
   const store = reactive({
