@@ -227,7 +227,7 @@ for (const navigation of [{ initialTab: "shortcuts" }, { queuedTarget: "shortcut
       await flush();
       assert.equal(text(all(f.root, el => hasClass(el, "settings-tab-active"))[0]), "settings.tabs.shortcuts");
       const recorders = all(f.root, el => hasClass(el, "shortcut-capture-button"));
-      assert.deepEqual(recorders.map(text), ["settings.shortcuts.unset", "settings.shortcuts.unset", "CommandOrControl+Alt+A"]);
+      assert.deepEqual(recorders.map(text), ["settings.shortcuts.unset", "settings.shortcuts.unset", "CommandOrControl+Alt+A", "Alt+S"]);
       assert.ok(!text(f.root).includes("Quick note shortcut"));
       assert.equal(state.ocrMounts, 0);
       assert.deepEqual(state.shortcutWrites, [], "loading an unset binding must not save defaults");
@@ -246,7 +246,7 @@ test("shortcut recovery navigates an existing settings window and clears only th
     state.settingsListener();
     await flush();
     const recorders = all(f.root, el => hasClass(el, "shortcut-capture-button"));
-    assert.deepEqual(recorders.map(text), ["CommandOrControl+Shift+V", "settings.shortcuts.unset", "CommandOrControl+Alt+A"]);
+    assert.deepEqual(recorders.map(text), ["CommandOrControl+Shift+V", "settings.shortcuts.unset", "CommandOrControl+Alt+A", "Alt+S"]);
     assert.equal(state.settingsTarget, null);
   } finally { f.preferences.resolve(); f.autostart.resolve(false); f.app.unmount(); }
 });
@@ -414,6 +414,42 @@ test("authenticator settings reject existing bindings and retain the saved value
   } finally { f.preferences.resolve(); f.autostart.resolve(false); f.app.unmount(); }
 });
 
+test("screenshot shortcut checks conflicts both ways and saves and resets independently", async () => {
+  const f = fixture({ initialTab: "shortcuts" });
+  try {
+    f.preferences.resolve();
+    await flush();
+    const section = id => all(f.root, el => hasClass(el, "settings-shortcuts-item") && text(el).includes(`settings.shortcuts.${id}.title`))[0];
+    const capture = section("capture");
+    const panel = section("global");
+    async function record(target, key, ctrlKey = false) {
+      await all(target, el => hasClass(el, "shortcut-capture-button"))[0].props.onClick();
+      state.keyListeners.get("keydown")({
+        key, code: `Key${key.toUpperCase()}`, ctrlKey, altKey: true,
+        preventDefault() {}, stopImmediatePropagation() {},
+      });
+      await flush();
+    }
+    assert.equal(text(all(capture, el => hasClass(el, "shortcut-capture-button"))[0]), "Alt+S");
+    await record(panel, "s");
+    assert.equal(button(panel, "common.save").props.disabled, true);
+    assert.match(text(panel), /Alt \+ S 已被占用/);
+    await record(capture, "n", true);
+    assert.equal(button(capture, "common.save").props.disabled, true);
+    assert.match(text(capture), /Ctrl \+ Alt \+ N 已被占用/);
+    assert.deepEqual(state.shortcutWrites, []);
+
+    await record(capture, "x");
+    await button(capture, "common.save").props.onClick();
+    assert.equal(state.store.captureShortcut, "Alt+X");
+    button(capture, "settings.shortcuts.restoreDefault").props.onClick();
+    await nextTick();
+    await button(capture, "common.save").props.onClick();
+    assert.deepEqual(state.shortcutWrites, [["capture", "Alt+X"], ["capture", "Alt+S"]]);
+    assert.deepEqual(state.shortcutToggles, [false, true, false, true, false, true]);
+  } finally { f.preferences.resolve(); f.autostart.resolve(false); f.app.unmount(); }
+});
+
 function fixture(options: { library?: boolean; initialTab?: "ocr" | "shortcuts"; queuedTarget?: "ocr" | "shortcuts" } = {}) {
   const preferences = deferred(), autostart = deferred<boolean>();
   let preferenceReads = 0, autostartReads = 0, snapshotReads = 0;
@@ -451,10 +487,12 @@ function fixture(options: { library?: boolean; initialTab?: "ocr" | "shortcuts";
     appCenterShortcut: "CommandOrControl+Shift+A",
     documentShortcut: "CommandOrControl+Alt+N",
     authenticatorShortcut: "CommandOrControl+Alt+A",
+    captureShortcut: "Alt+S",
     async updateDocumentShortcut(value) { state.shortcutWrites.push(["document", value]); this.documentShortcut = value; },
     async updateShortcut(value) { state.shortcutWrites.push(["panel", value]); this.shortcut = value; },
     async updateAppCenterShortcut(value) { state.shortcutWrites.push(["appCenter", value]); this.appCenterShortcut = value; },
     async updateAuthenticatorShortcut(value) { state.shortcutWrites.push(["authenticator", value]); this.authenticatorShortcut = value; },
+    async updateCaptureShortcut(value) { state.shortcutWrites.push(["capture", value]); this.captureShortcut = value; },
     async setAppShortcutEnabled(enabled) { await state.api.setAppShortcutEnabled(enabled); },
     async loadSettings() { preferenceReads++; await preferences.promise; },
     async listenForSettings() { return () => {}; },

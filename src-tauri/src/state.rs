@@ -29,6 +29,7 @@ pub(crate) struct AppState {
     pub(crate) active_app_center_shortcut: Mutex<String>,
     pub(crate) active_document_shortcut: Mutex<String>,
     pub(crate) active_authenticator_shortcut: Mutex<String>,
+    pub(crate) active_capture_shortcut: Mutex<String>,
     pub(crate) is_app_shortcut_enabled: Mutex<bool>,
     pub(crate) shortcut_operation: Mutex<()>,
     #[cfg(target_os = "macos")]
@@ -65,6 +66,7 @@ impl AppState {
             active_shortcut: Mutex::new(settings.shortcut.clone()),
             active_document_shortcut: Mutex::new(settings.document_shortcut.clone()),
             active_authenticator_shortcut: Mutex::new(settings.authenticator_shortcut.clone()),
+            active_capture_shortcut: Mutex::new(settings.capture_shortcut.clone()),
             active_app_center_shortcut: Mutex::new(settings.app_center_shortcut.clone()),
             is_app_shortcut_enabled: Mutex::new(true),
             shortcut_operation: Mutex::new(()),

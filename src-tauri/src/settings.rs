@@ -7,6 +7,7 @@ pub(crate) const DEFAULT_SHORTCUT: &str = "CommandOrControl+Shift+V";
 pub(crate) const DEFAULT_DOCUMENT_SHORTCUT: &str = "CommandOrControl+Alt+N";
 pub(crate) const DEFAULT_APP_CENTER_SHORTCUT: &str = "CommandOrControl+Shift+A";
 pub(crate) const DEFAULT_AUTHENTICATOR_SHORTCUT: &str = "CommandOrControl+Alt+A";
+pub(crate) const DEFAULT_CAPTURE_SHORTCUT: &str = "Alt+S";
 pub(crate) const FALLBACK_APP_CENTER_SHORTCUT: &str = "CommandOrControl+Alt+Shift+A";
 pub(crate) const DEFAULT_OCR_MODE: &str = "fast";
 pub(crate) const DEFAULT_RETENTION_DAYS: i64 = 30;

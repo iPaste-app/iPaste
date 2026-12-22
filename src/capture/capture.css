@@ -1,0 +1,114 @@
+.shot-root, .shot-palette {
+  --shot-panel: #fff;
+  --shot-icon: #566270;
+  --shot-primary: #2869ed;
+  --shot-disabled: .36;
+  --shot-text: #202c40;
+  --shot-muted: #708198;
+  --shot-border: #e1e7ef;
+  --shot-hover: #eff3f8;
+  --shot-key: #1e63da;
+  --shot-active: #e8f1ff;
+  --shot-line: #4191ff;
+  --shot-shadow: 0 0 0 1px rgb(15 23 42 / .09), 0 4px 12px rgb(15 23 42 / .13), 0 12px 35px rgb(15 23 42 / .13);
+}
+.shot-root {
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  isolation: isolate;
+  color: var(--shot-text);
+  font-size: 12px;
+  line-height: 1.45;
+  user-select: none;
+  touch-action: none;
+}
+.shot-root svg { flex: none; }
+.shot-root button { flex-shrink: 0; }
+.shot-root button:disabled { cursor: default; opacity: .34; }
+.shot-root button:focus-visible { outline-offset: -2px; }
+.shot-shell {
+  color: var(--shot-text);
+  background-color: var(--shot-panel);
+  border-radius: 12px;
+  box-shadow: var(--shot-shadow);
+  cursor: default;
+}
+.shot-row { display: flex; align-items: center; gap: 2px; padding: 5px; }
+.shot-button {
+  height: 32px;
+  min-width: 32px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding-inline: 7px;
+  border-radius: 7px;
+  color: var(--shot-icon);
+  font-size: 12px;
+  font-weight: 500;
+  white-space: nowrap;
+  transition: background-color 150ms, color 150ms;
+}
+.shot-button.compact { height: 25px; min-width: 25px; padding-inline: 4px; }
+.shot-button:not(:disabled):hover { background: var(--shot-hover); }
+.shot-button.chosen, .shot-button.chosen:not(:disabled):hover { color: var(--shot-key); background: var(--shot-active); }
+.shot-button.primary { padding-inline: 11px; color: white; background: #2563eb; }
+.shot-button.primary:not(:disabled):hover { color: white; background: #1d4ed8; }
+.shot-divider { display: block; margin-inline: 4px; width: 1px; height: 18px; flex: none; background-color: var(--shot-border); }
+/* Every live toolbar uses the same icon grid and optical separator spacing. */
+.shot-strip, .shot-cluster { display: inline-flex; align-items: center; flex: none; }
+.shot-strip { width: max-content; padding: 6px; }
+.shot-cluster { gap: 2px; }
+.shot-strip .shot-button {
+  padding: 0;
+  width: 34px;
+  min-width: 34px;
+  height: auto;
+  aspect-ratio: 1;
+  border-radius: 8px;
+}
+.shot-strip .shot-button:disabled { opacity: var(--shot-disabled); }
+.shot-strip .shot-button > svg { flex: none; }
+.shot-strip .shot-button:not(:disabled):active { background: var(--shot-active); color: var(--shot-key); }
+.shot-strip .shot-button.primary {
+  color: white;
+  background: var(--shot-primary);
+  box-shadow: inset 0 1px 0 #ffffff21, 0 1px 2px #164aaf36;
+}
+.shot-strip .shot-button.primary:not(:disabled):hover { background: #1f57d5; color: #fff; }
+.shot-strip .shot-cancel:not(:disabled):hover { color: #d43345; background: #fff0f1; }
+.shot-strip .shot-divider { margin-inline: 7px; height: 19px; }
+.shot-menu { display: grid; gap: 2px; padding: 5px; overflow: auto; overscroll-behavior: contain; }
+.shot-menu .shot-button { justify-content: start; gap: 9px; padding-inline: 9px; }
+.shot-menu hr { height: 1px; margin: 4px; border: 0; background: var(--shot-border); }
+.shot-menu .shot-button svg { width: 18px; height: 18px; }
+.shot-root input[type=number] {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  padding: 3px 5px;
+  border: 1px solid var(--shot-border);
+  border-radius: 4px;
+  background: var(--shot-hover);
+  color: var(--shot-text);
+  font-variant-numeric: tabular-nums;
+}
+.shot-root input[type=number]:focus-visible { border-color: var(--theme-accent); }
+.shot-root input[type=range], .shot-root input[type=checkbox] { accent-color: var(--theme-accent); }
+@media (prefers-color-scheme: dark) {
+  .shot-root, .shot-palette {
+    --shot-panel: #202631;
+    --shot-icon: #c8d2df;
+    --shot-text: #e8edf5;
+    --shot-muted: #a1aec1;
+    --shot-border: #3c4656;
+    --shot-hover: #313c4e;
+    --shot-key: #8abaff;
+    --shot-active: #233e62;
+    --shot-shadow: 0 0 0 1px #ffffff20, 0 12px 32px #0005;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .shot-button { transition: none; }
+}

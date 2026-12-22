@@ -32,7 +32,7 @@ impl Asset {
     }
 }
 
-fn regular(meta: &fs::Metadata) -> bool {
+pub(super) fn regular(meta: &fs::Metadata) -> bool {
     #[cfg(windows)]
     {
         use std::os::windows::fs::MetadataExt;
@@ -44,7 +44,7 @@ fn regular(meta: &fs::Metadata) -> bool {
     !meta.is_symlink()
 }
 
-fn directory(path: &Path) -> Result<bool, String> {
+pub(super) fn directory(path: &Path) -> Result<bool, String> {
     match fs::symlink_metadata(path) {
         Ok(meta) => Ok(regular(&meta) && meta.is_dir()),
         Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(false),
@@ -109,7 +109,7 @@ fn hex(s: &str, length: usize) -> bool {
             .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
 }
 
-fn image_name(name: &str) -> bool {
+pub(super) fn image_name(name: &str) -> bool {
     name.split_once('.').is_some_and(|(hash, ext)| {
         hex(hash, 64) && matches!(ext, "png" | "jpg" | "webp" | "gif" | "ico")
     })

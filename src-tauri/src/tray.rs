@@ -1,5 +1,6 @@
 use crate::{
     app_locale::localized_text,
+    capture::pins::PinTray,
     clipboard::{self, ClipboardState},
     models::AppSettings,
     platform::is_wayland_session,
@@ -16,6 +17,7 @@ use tauri::{
 pub(crate) struct TrayMenu {
     pub(crate) show: MenuItem<tauri::Wry>,
     pub(crate) append_copy: MenuItem<tauri::Wry>,
+    pub(crate) pins: PinTray,
     pause: MenuItem<tauri::Wry>,
     settings: MenuItem<tauri::Wry>,
     quit: MenuItem<tauri::Wry>,
@@ -37,6 +39,7 @@ impl TrayMenu {
         Ok(Self {
             show: item("show", "open_ipaste", shortcut)?,
             append_copy: item("append-copy", "enable_append_copy", None)?,
+            pins: PinTray::new(app, &settings.language)?,
             pause: item("pause", "pause_capture", None)?,
             settings: item("settings", "settings", None)?,
             quit: item("quit", "quit_ipaste", None)?,
@@ -62,6 +65,7 @@ impl TrayMenu {
     }
 
     pub(crate) fn apply_language(&self, clipboard: &ClipboardState, language: &str) {
+        self.pins.apply_language(language);
         let _ = self.show.set_text(localized_text(language, "open_ipaste"));
         let _ = self.settings.set_text(localized_text(language, "settings"));
         let _ = self.quit.set_text(localized_text(language, "quit_ipaste"));
@@ -73,12 +77,24 @@ impl TrayMenu {
         let Self {
             show,
             append_copy,
+            pins,
             pause,
             settings,
             quit,
         } = self;
         let separator = PredefinedMenuItem::separator(app)?;
-        let menu = Menu::with_items(app, &[show, append_copy, settings, pause, &separator, quit])?;
+        let menu = Menu::with_items(
+            app,
+            &[
+                show,
+                append_copy,
+                &pins.menu,
+                settings,
+                pause,
+                &separator,
+                quit,
+            ],
+        )?;
 
         let mut tray = TrayIconBuilder::with_id("ipaste")
             .tooltip(localized_text(language, "tray_tooltip"))
@@ -144,6 +160,7 @@ pub(crate) fn on_menu_event(app: &tauri::AppHandle, event: MenuEvent) {
             }
         }
         "quit" => app.exit(0),
+        id if id.starts_with("capture-pins-") => PinTray::on_menu_event(app, id),
         _ => {}
     }
 }

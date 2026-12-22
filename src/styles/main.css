@@ -242,23 +242,28 @@ input:focus-visible {
   max-width: var(--tooltip-max-width);
   opacity: 0;
   pointer-events: none;
-  transform: translate(-50%, -0.25rem);
+  transform-origin: center top;
+  transform: translate(-50%, -0.25rem) scale(var(--tooltip-scale, 1));
   transition:
     opacity 140ms ease,
     transform 140ms ease;
 }
 
+.global-tooltip-capture.global-tooltip-visible {
+  transition-delay: 220ms;
+}
+
 .global-tooltip-visible {
   opacity: 1;
-  transform: translate(-50%, 0);
+  transform: translate(-50%, 0) scale(var(--tooltip-scale, 1));
 }
 
 .global-tooltip-above {
-  transform: translate(-50%, 0.25rem);
+  transform: translate(-50%, 0.25rem) scale(var(--tooltip-scale, 1));
 }
 
 .global-tooltip-above.global-tooltip-visible {
-  transform: translate(-50%, 0);
+  transform: translate(-50%, 0) scale(var(--tooltip-scale, 1));
 }
 
 .global-tooltip-text {

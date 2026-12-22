@@ -110,6 +110,14 @@ impl Store {
         self.migrate_clip_last_captured_at(conn)?;
         add_column_if_missing(conn, "clips", "is_pinned", "INTEGER NOT NULL DEFAULT 0")?;
         self.remove_legacy_clip_columns(conn)?;
+        // The capture picker ranks all types together, independently of pin order.
+        // Cover its bounded scan without visiting rows containing clipboard text.
+        conn.execute(
+            "CREATE INDEX IF NOT EXISTS idx_clips_recent
+             ON clips(julianday(last_captured_at) DESC, id ASC, clip_type)",
+            [],
+        )
+        .map_err(err)?;
         add_column_if_missing(conn, "category_items", "display_name", "TEXT")?;
         add_column_if_missing(
             conn,
@@ -124,12 +132,16 @@ impl Store {
         if self
             .setting_value_with_conn(conn, "authenticator_shortcut")?
             .is_none()
+            || self
+                .setting_value_with_conn(conn, "capture_shortcut")?
+                .is_none()
         {
-            // Keep older bindings if one already uses the new default.
+            // Persist empty bindings too, so freeing an older shortcut won't silently enable one.
             let settings = self.settings_with_conn(conn)?;
             conn.execute(
-                "INSERT OR IGNORE INTO settings (key, value) VALUES ('authenticator_shortcut', ?1)",
-                [&settings.authenticator_shortcut],
+                "INSERT OR IGNORE INTO settings (key, value) VALUES
+                    ('authenticator_shortcut', ?1), ('capture_shortcut', ?2)",
+                params![settings.authenticator_shortcut, settings.capture_shortcut],
             )
             .map_err(err)?;
         }

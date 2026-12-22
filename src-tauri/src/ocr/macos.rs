@@ -1,4 +1,6 @@
-use super::{is_cjk_char, ocr_platform, ImageOcrResult, ImageOcrWord, OcrInstallStatus};
+use super::{
+    is_cjk_char, ocr_platform, ImageOcrResult, ImageOcrWord, ImageSource, OcrInstallStatus,
+};
 use crate::settings::DEFAULT_OCR_MODE;
 use objc2::{
     ffi::NSUInteger,
@@ -8,8 +10,8 @@ use objc2::{
     sel,
 };
 use objc2_core_foundation::CGRect;
-use objc2_foundation::{NSArray, NSError, NSRange, NSString, NSURL};
-use std::path::{Path, PathBuf};
+use objc2_foundation::{NSArray, NSData, NSError, NSRange, NSString, NSURL};
+use std::path::PathBuf;
 
 const MACOS_OCR_ENGINE_ID: &str = "apple-vision";
 const MACOS_OCR_LANGUAGE: &str = "zh-Hans+en";
@@ -44,15 +46,27 @@ pub(crate) fn recognize_image_text_macos(image_path: String) -> Result<ImageOcrR
         return Err("图片尺寸无效".to_string());
     }
 
-    autoreleasepool(|_| recognize_image_text_macos_inner(&image_path, image_width, image_height))
+    autoreleasepool(|_| {
+        recognize_image_text_macos_inner(ImageSource::File(&image_path), image_width, image_height)
+    })
+}
+
+pub(crate) fn recognize_image_bytes(
+    _app: &tauri::AppHandle,
+    bytes: &[u8],
+) -> Result<ImageOcrResult, super::ImageOcrError> {
+    let (_, width, height) = crate::image_assets::encoded_image_info(bytes)?;
+    autoreleasepool(|_| {
+        recognize_image_text_macos_inner(ImageSource::Encoded(bytes), width, height)
+    })
+    .map_err(Into::into)
 }
 
 fn recognize_image_text_macos_inner(
-    image_path: &Path,
+    source: ImageSource<'_>,
     image_width: u32,
     image_height: u32,
 ) -> Result<ImageOcrResult, String> {
-    let url = NSURL::from_file_path(image_path).ok_or_else(|| "无法读取图片路径".to_string())?;
     let request_class = AnyClass::get(c"VNRecognizeTextRequest")
         .ok_or_else(|| "当前 macOS 不支持系统图片 OCR".to_string())?;
     let handler_class = AnyClass::get(c"VNImageRequestHandler")
@@ -61,13 +75,17 @@ fn recognize_image_text_macos_inner(
     let request: Retained<AnyObject> = unsafe { msg_send![request_class, new] };
     configure_macos_text_request(&request);
 
-    let handler_alloc: *mut AnyObject = unsafe { msg_send![handler_class, alloc] };
-    let handler_raw: *mut AnyObject = unsafe {
-        msg_send![
-            handler_alloc,
-            initWithURL: &*url,
-            options: None::<&AnyObject>
-        ]
+    let handler_raw: *mut AnyObject = match source {
+        ImageSource::File(path) => {
+            let url = NSURL::from_file_path(path).ok_or_else(|| "无法读取图片路径".to_string())?;
+            let alloc: *mut AnyObject = unsafe { msg_send![handler_class, alloc] };
+            unsafe { msg_send![alloc, initWithURL: &*url, options: None::<&AnyObject>] }
+        }
+        ImageSource::Encoded(bytes) => {
+            let data = NSData::with_bytes(bytes);
+            let alloc: *mut AnyObject = unsafe { msg_send![handler_class, alloc] };
+            unsafe { msg_send![alloc, initWithData: &*data, options: None::<&AnyObject>] }
+        }
     };
     let handler = unsafe { Retained::from_raw(handler_raw) }
         .ok_or_else(|| "无法初始化系统图片 OCR".to_string())?;

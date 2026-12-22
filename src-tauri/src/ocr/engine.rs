@@ -71,15 +71,12 @@ impl OcrService {
         }))
     }
 
-    pub fn recognize(
+    pub(super) fn recognize(
         &self,
         mode: &str,
         model_dir: &Path,
-        image_path: &Path,
+        source: super::ImageSource<'_>,
     ) -> Result<RecognitionOutput, String> {
-        if !image_path.is_file() {
-            return Err("图片文件不存在".to_string());
-        }
         initialize_runtime(&self.runtime_path)?;
 
         let mut cached = self.cached.lock().map_err(|error| error.to_string())?;
@@ -94,9 +91,13 @@ impl OcrService {
         let current = cached
             .as_mut()
             .ok_or_else(|| "无法初始化图片 OCR 引擎".to_string())?;
-        let image = image::open(image_path)
-            .map_err(|error| format!("无法读取图片：{error}"))?
-            .to_rgb8();
+        let image = match source {
+            super::ImageSource::File(path) => {
+                image::open(path).map_err(|error| format!("无法读取图片：{error}"))?
+            }
+            super::ImageSource::Encoded(bytes) => crate::image_assets::decode(bytes)?,
+        }
+        .into_rgb8();
         let output = current
             .engine
             .run_image(&image)
@@ -472,7 +473,11 @@ mod tests {
             .map(PathBuf::from)
             .expect("IPASTE_OCR_TEST_RUNTIME is required");
         let output = OcrService::new(runtime_path)
-            .recognize(&mode, &model_dir, &image_path)
+            .recognize(
+                &mode,
+                &model_dir,
+                crate::ocr::ImageSource::File(&image_path),
+            )
             .unwrap();
         assert!(!output.lines.is_empty());
         for line in output.lines {

@@ -1,7 +1,11 @@
+import { placeTooltip, tooltipWidth, type TooltipViewport } from "./tooltipPlacement.ts";
+
 const TOOLTIP_SELECTOR = "[data-tooltip], [data-tooltip-overflow]";
-const VIEWPORT_PADDING = 8;
-const MAX_TOOLTIP_WIDTH = 256;
-const TOOLTIP_GAP = 9;
+let viewport: TooltipViewport | undefined;
+export function setTooltipViewport(next?: TooltipViewport) {
+  viewport = next;
+  hideTooltip();
+}
 
 let installed = false;
 let activeTooltipTarget: HTMLElement | null = null;
@@ -13,6 +17,8 @@ export function installTooltipOverflowGuard() {
   if (installed) return;
   installed = true;
 
+  window.addEventListener("blur", hideTooltip);
+  document.addEventListener("pointerdown", hideTooltip, true);
   document.addEventListener("pointerover", handleTooltipEnter, true);
   document.addEventListener("pointermove", handleTooltipMove, true);
   document.addEventListener("pointerout", handleTooltipLeave, true);
@@ -31,6 +37,9 @@ export function dismissTooltipWithin(container: HTMLElement | null) {
 function handleTooltipEnter(event: Event) {
   const target = tooltipTargetFromEvent(event);
   if (!target) return;
+  // Pressing a dock button opens its inspector. Don't cover the new controls
+  // with a tooltip resurrected by the mouse-induced focus event.
+  if (event.type === "focusin" && (viewport || target.closest(".shot-root")) && !target.matches(":focus-visible")) return;
 
   activeTooltipTarget = target;
   updateTooltipAlignment(target);
@@ -45,9 +54,8 @@ function handleTooltipMove(event: Event) {
     return;
   }
 
-  if (target !== activeTooltipTarget) {
-    activeTooltipTarget = target;
-  }
+  if (target === activeTooltipTarget && tooltipTextElement?.textContent === tooltipTextFor(target)) return;
+  activeTooltipTarget = target;
   updateTooltipAlignment(target);
 }
 
@@ -78,36 +86,28 @@ function tooltipTargetFromEvent(event: Event) {
 
 function updateTooltipAlignment(target: HTMLElement) {
   const tooltipText = tooltipTextFor(target);
-  const viewportWidth = document.documentElement.clientWidth || window.innerWidth;
+  const view = viewport ?? {
+    x: 0, y: 0, width: document.documentElement.clientWidth || window.innerWidth, height: window.innerHeight, zoom: 1,
+  };
+  const maxWidth = tooltipWidth(view);
+  if (!tooltipText || maxWidth <= 0 || view.height <= 16) return hideTooltip();
 
-  if (!tooltipText || viewportWidth <= VIEWPORT_PADDING * 2) {
-    hideTooltip();
-    return;
-  }
-
-  const maxWidth = Math.min(MAX_TOOLTIP_WIDTH, viewportWidth - VIEWPORT_PADDING * 2);
-  const { width: tooltipWidth, height: tooltipHeight } = estimateTooltipSize(tooltipText, maxWidth);
-  const rect = target.getBoundingClientRect();
-  const centerX = rect.left + rect.width / 2;
-  const tooltipLeft = clamp(centerX, VIEWPORT_PADDING + tooltipWidth / 2, viewportWidth - VIEWPORT_PADDING - tooltipWidth / 2);
-  const belowTop = rect.bottom + TOOLTIP_GAP;
-  const hasRoomBelow = belowTop + tooltipHeight + VIEWPORT_PADDING <= window.innerHeight;
-  const canFitAbove = rect.top - TOOLTIP_GAP - tooltipHeight >= VIEWPORT_PADDING;
-  const showAbove = !hasRoomBelow && canFitAbove;
-
-  const tooltip = ensureTooltipElement();
-  const tooltipVisualLeft = tooltipLeft - tooltipWidth / 2;
-  const tooltipVisualRight = tooltipVisualLeft + tooltipWidth;
-  const arrowLeft = clamp(centerX - tooltipVisualLeft, 12, tooltipVisualRight - tooltipVisualLeft - 12);
-  tooltip.element.classList.toggle("global-tooltip-above", showAbove);
-  tooltip.element.style.setProperty("--tooltip-left", `${tooltipLeft}px`);
-  tooltip.element.style.setProperty("--tooltip-top", `${showAbove ? rect.top - TOOLTIP_GAP - tooltipHeight : belowTop}px`);
-  tooltip.element.style.setProperty("--tooltip-max-width", `${maxWidth}px`);
-  tooltip.element.style.setProperty("--tooltip-arrow-left", `${arrowLeft}px`);
-  tooltip.element.style.setProperty("--tooltip-arrow-top", showAbove ? `calc(100% - 0.25rem)` : "-0.25rem");
-  tooltip.element.style.setProperty("--tooltip-arrow-rotation", showAbove ? "225deg" : "45deg");
-  tooltip.text.textContent = tooltipText;
-  tooltip.element.classList.add("global-tooltip-visible");
+  const { element, arrow, text } = ensureTooltipElement();
+  // Use the actual localized line breaks, padding and font metrics. Reading
+  // offset dimensions also avoids feeding the previous HUD transform back in.
+  if (text.textContent !== tooltipText) text.textContent = tooltipText;
+  element.style.setProperty("--tooltip-max-width", `${maxWidth}px`);
+  const box = placeTooltip(view, target.getBoundingClientRect(), element.offsetWidth, element.offsetHeight);
+  element.classList.toggle("global-tooltip-above", box.side === "top");
+  element.classList.toggle("global-tooltip-capture", !!viewport || !!target.closest(".shot-root"));
+  element.style.setProperty("--tooltip-scale", String(box.zoom));
+  element.style.setProperty("--tooltip-left", `${box.center}px`);
+  element.style.setProperty("--tooltip-top", `${box.top}px`);
+  arrow.hidden = box.side === "inside";
+  element.style.setProperty("--tooltip-arrow-left", `${box.arrowX}px`);
+  element.style.setProperty("--tooltip-arrow-top", `calc(${box.arrowY}px - 0.25rem)`);
+  element.style.setProperty("--tooltip-arrow-rotation", `${box.rotation}deg`);
+  element.classList.add("global-tooltip-visible");
 }
 
 function tooltipTextFor(target: HTMLElement) {
@@ -122,24 +122,6 @@ function tooltipTextFor(target: HTMLElement) {
 function hideTooltip() {
   activeTooltipTarget = null;
   tooltipElement?.classList.remove("global-tooltip-visible");
-}
-
-function estimateTooltipSize(text: string, maxWidth: number) {
-  const rawTextWidth = Array.from(text).reduce((width, character) => {
-    if (character === " ") return width + 4;
-    return width + (character.charCodeAt(0) > 255 ? 12 : 6.5);
-  }, 18);
-  const width = Math.min(Math.max(rawTextWidth, 40), maxWidth);
-  const lineCount = Math.max(1, Math.ceil(rawTextWidth / Math.max(width, 1)));
-
-  return {
-    width,
-    height: 14 + lineCount * 15,
-  };
-}
-
-function clamp(value: number, min: number, max: number) {
-  return Math.min(Math.max(value, min), max);
 }
 
 function ensureTooltipElement() {

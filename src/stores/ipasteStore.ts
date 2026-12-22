@@ -47,6 +47,7 @@ export const useIpasteStore = defineStore("ipaste", () => {
   const documentShortcut = ref<string>(shortcutDefaults.document);
   const appCenterShortcut = ref<string>(shortcutDefaults.appCenter);
   const authenticatorShortcut = ref<string>(shortcutDefaults.authenticator);
+  const captureShortcut = ref<string>(shortcutDefaults.capture);
   const isListening = ref(true);
   const isAppendCopyEnabled = ref(false);
   const isLoading = ref(false);
@@ -110,20 +111,9 @@ export const useIpasteStore = defineStore("ipaste", () => {
       visibleHistoryTotalCount.value = snapshot.clipTotalCount;
       categories.value = snapshot.categories;
       categoryItems.value = snapshot.categoryItems;
-      shortcut.value = snapshot.shortcut;
-      appCenterShortcut.value = snapshot.settings.appCenterShortcut;
-      documentShortcut.value = snapshot.settings.documentShortcut ?? shortcutDefaults.document;
-      authenticatorShortcut.value = snapshot.settings.authenticatorShortcut ?? shortcutDefaults.authenticator;
+      applySettings(snapshot.settings);
       isListening.value = snapshot.isListening;
       isAppendCopyEnabled.value = snapshot.isAppendCopyEnabled;
-      retentionDays.value = snapshot.settings.retentionDays;
-      appendCopyTimeoutMinutes.value = cleanAppendCopyTimeoutMinutes(snapshot.settings.appendCopyTimeoutMinutes);
-      panelOpenBehavior.value = snapshot.settings.panelOpenBehavior;
-      panelLayout.value = cleanPanelLayout(snapshot.settings.panelLayout);
-      ocrMode.value = cleanOcrMode(snapshot.settings.ocrMode);
-      language.value = cleanLanguage(snapshot.settings.language);
-      setLanguage(language.value);
-      setCloudStatus(snapshot.settings.cloud);
 
       if (!categories.value.some((category) => category.id === selectedCategoryId.value)) {
         selectedCategoryId.value = "history";
@@ -586,6 +576,10 @@ export const useIpasteStore = defineStore("ipaste", () => {
     applySettings(await ipasteApi.updateAuthenticatorShortcut(value));
   }
 
+  async function updateCaptureShortcut(value: string) {
+    applySettings(await ipasteApi.updateCaptureShortcut(value));
+  }
+
   async function setAppShortcutEnabled(enabled: boolean) {
     if (!isTauri) return;
     applySettings(await ipasteApi.setAppShortcutEnabled(enabled));
@@ -759,23 +753,12 @@ export const useIpasteStore = defineStore("ipaste", () => {
     backgroundSyncTimer = null;
   }
 
-  function applySettings(settings: {
-    shortcut: string;
-    appCenterShortcut: string;
-    documentShortcut?: string;
-    authenticatorShortcut?: string;
-    retentionDays: number;
-    appendCopyTimeoutMinutes?: number;
-    panelOpenBehavior: PanelOpenBehavior;
-    panelLayout?: PanelLayout;
-    ocrMode?: OcrMode;
-    language?: Language;
-    cloud: CloudSettings;
-  }) {
+  function applySettings(settings: AppSettings) {
     shortcut.value = settings.shortcut;
     appCenterShortcut.value = settings.appCenterShortcut;
     if (settings.documentShortcut !== undefined) documentShortcut.value = settings.documentShortcut;
     if (settings.authenticatorShortcut !== undefined) authenticatorShortcut.value = settings.authenticatorShortcut;
+    if (settings.captureShortcut !== undefined) captureShortcut.value = settings.captureShortcut;
     retentionDays.value = settings.retentionDays;
     appendCopyTimeoutMinutes.value = cleanAppendCopyTimeoutMinutes(settings.appendCopyTimeoutMinutes);
     panelOpenBehavior.value = settings.panelOpenBehavior;
@@ -953,6 +936,8 @@ export const useIpasteStore = defineStore("ipaste", () => {
     appCenterShortcut,
     authenticatorShortcut,
     updateAuthenticatorShortcut,
+    captureShortcut,
+    updateCaptureShortcut,
     documentShortcut,
     async updateDocumentShortcut(binding: string) {
       documentShortcut.value = await ipasteApi.updateDocumentShortcut(binding);

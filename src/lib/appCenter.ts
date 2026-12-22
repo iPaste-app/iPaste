@@ -1,8 +1,9 @@
 import type { I18nKey } from "../i18n";
 import authenticatorIcon from "../assets/app-center/authenticator.svg";
 import lightDocsIcon from "../assets/app-center/light-docs.svg";
+import screenshotIcon from "../assets/app-center/screenshot.svg";
 
-export type BuiltinAppId = "mfa-manager" | "documents";
+export type BuiltinAppId = "mfa-manager" | "documents" | "capture";
 export type AppKind = "builtin" | "user" | "marketplace";
 
 export type AppDefinition = {
@@ -43,5 +44,14 @@ export const builtinApps: AppDefinition[] = [
     ],
     statusKey: "appCenter.builtin",
     iconSrc: authenticatorIcon,
+  },
+  {
+    id: "capture",
+    kind: "builtin",
+    nameKey: "apps.capture.name",
+    descriptionKey: "apps.capture.description",
+    tagKeys: ["context.annotateImage", "context.pinImage"],
+    statusKey: "appCenter.builtin",
+    iconSrc: screenshotIcon,
   },
 ];

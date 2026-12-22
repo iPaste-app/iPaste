@@ -79,6 +79,7 @@ pub(crate) struct AppSettings {
     pub(crate) app_center_shortcut: String,
     pub(crate) document_shortcut: String,
     pub(crate) authenticator_shortcut: String,
+    pub(crate) capture_shortcut: String,
     pub(crate) retention_days: i64,
     pub(crate) append_copy_timeout_minutes: i64,
     pub(crate) panel_open_behavior: String,

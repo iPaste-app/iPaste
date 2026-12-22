@@ -1,0 +1,13 @@
+{
+  "scale": 1.6,
+  "pushIn": 7.4,
+  "pullBack": 6.8,
+  "hold": 1.8,
+  "maxHold": 3.6,
+  "safeZone": 0.23,
+  "pan": 10.5,
+  "edgePan": 23,
+  "lead": 0.065,
+  "pointerSlow": 56,
+  "pointerFast": 148
+}

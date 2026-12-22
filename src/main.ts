@@ -8,6 +8,12 @@ import "./styles/main.css";
 // Keep the dynamic imports in separate branches so Vite emits each window's CSS preload.
 function loadWindow(surface: string | null) {
   switch (surface) {
+    case "capture":
+      return import("./capture/CaptureHost.vue");
+    case "capture-ink":
+      return import("./capture/live/InkOverlay.vue");
+    case "capture-pin":
+      return import("./capture/pins/PinWindow.vue");
     case "doc-library":
       return import("./documents/DocumentLibrary.vue");
     case "doc-editor":

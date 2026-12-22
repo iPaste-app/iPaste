@@ -1,5 +1,6 @@
 mod app_locale;
 mod app_shortcuts;
+mod capture;
 mod clipboard;
 mod cloud;
 mod commands;
@@ -64,6 +65,8 @@ fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
     } else {
         show_main_window(app.handle(), MainWindowActivation::Activate)?;
     }
+    #[cfg(windows)]
+    capture::host::prewarm(app.handle().clone());
     Ok(())
 }
 
@@ -99,7 +102,35 @@ pub fn run() {
                 .build(),
         )
         .manage(documents::windows::Launcher::default())
+        .manage(capture::Session::default())
+        .manage(capture::pins::Pins::default())
         .invoke_handler(tauri::generate_handler![
+            capture::start_capture,
+            capture::edit_capture_image,
+            capture::host::capture_info,
+            capture::host::present_capture,
+            capture::host::release_capture,
+            capture::host::capture_pixels,
+            capture::retake_capture,
+            capture::restore_capture,
+            capture::clipboard::capture_clipboard_images,
+            capture::clipboard::capture_clipboard_image,
+            capture::live::live_probe,
+            capture::live::ink::live_ink,
+            capture::live::ink::live_ink_ready,
+            capture::live::live_start,
+            capture::live::live_step,
+            capture::live::live_image,
+            capture::live::live_save,
+            capture::live::live_cancel,
+            capture::pins::pin_capture_image,
+            capture::pins::take_capture_pin,
+            capture::pins::capture_pin_action,
+            capture::outputs::save_capture_png,
+            capture::outputs::recognize_capture_text,
+            capture::outputs::save_capture_category,
+            capture::outputs::insert_capture_document,
+            commands::settings::update_capture_shortcut,
             commands::settings::save_main_window_size,
             commands::app::get_snapshot,
             commands::settings::get_app_settings,

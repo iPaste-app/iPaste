@@ -1,0 +1,7 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "capture-ink",
+  "description": "Receive the active drawing tool for the local recording overlay",
+  "windows": ["capture-ink-*"],
+  "permissions": ["core:event:allow-listen", "core:event:allow-unlisten"]
+}

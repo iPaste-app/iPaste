@@ -183,9 +183,27 @@ export function useNoteSession(
           e.preventDefault();
           void enqueue(hide);
         }),
-        await listen(
+        await listen<{ id: string; src: string; occurrences: number } | null>(
           "documents-changed",
-          () => void refreshFolders().catch(report),
+          ({ payload }) => {
+            void refreshFolders().catch(report);
+            if (!payload) return;
+            // Merge an external image into the live note instead of replacing unsaved edits.
+            void enqueue(async () => {
+              const ed = getEditor();
+              if (!ed || current.value.id !== payload.id) return;
+              const { doc } = ed.state;
+              let count = 0;
+              doc.forEach(node => {
+                if (node.type.name === "image" && node.attrs.src === payload.src) count++;
+              });
+              if (count >= payload.occurrences) return;
+              ed.commands.insertContentAt(doc.content.size, {
+                type: "image", attrs: { src: payload.src, alt: "" },
+              }, { updateSelection: false });
+              await flush();
+            });
+          },
         ),
       );
       await refreshFolders();

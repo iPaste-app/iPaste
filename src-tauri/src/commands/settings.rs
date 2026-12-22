@@ -87,6 +87,20 @@ pub(crate) async fn update_authenticator_shortcut(
 }
 
 #[tauri::command]
+pub(crate) async fn update_capture_shortcut(
+    app: tauri::AppHandle,
+    state: tauri::State<'_, AppState>,
+    shortcut: String,
+) -> Result<AppSettings, String> {
+    app_shortcuts::update(
+        &app,
+        &state,
+        app_shortcuts::ShortcutTarget::Capture,
+        shortcut,
+    )
+}
+
+#[tauri::command]
 pub(crate) async fn set_app_shortcut_enabled(
     app: tauri::AppHandle,
     state: tauri::State<'_, AppState>,

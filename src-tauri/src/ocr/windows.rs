@@ -1,7 +1,7 @@
 use super::{
     engine, is_cjk_char,
     manifest::{ocr_install_status, ocr_model_dir},
-    ImageOcrError, ImageOcrResult, ImageOcrWord,
+    ImageOcrError, ImageOcrResult, ImageOcrWord, ImageSource,
 };
 use std::path::PathBuf;
 
@@ -15,7 +15,25 @@ pub(crate) fn recognize_image_text_inner(
     if !image_path.is_file() {
         return Err("图片文件不存在".to_string().into());
     }
+    recognize(app, ocr_service, mode, ImageSource::File(&image_path))
+}
 
+pub(crate) fn recognize_image_bytes(
+    app: &tauri::AppHandle,
+    bytes: &[u8],
+) -> Result<ImageOcrResult, ImageOcrError> {
+    use tauri::Manager;
+    let state = app.state::<crate::AppState>();
+    let mode = state.store.settings()?.ocr_mode;
+    recognize(app, &state.ocr_service, &mode, ImageSource::Encoded(bytes))
+}
+
+fn recognize(
+    app: &tauri::AppHandle,
+    ocr_service: &engine::OcrService,
+    mode: &str,
+    source: ImageSource<'_>,
+) -> Result<ImageOcrResult, ImageOcrError> {
     let model_dir = ocr_model_dir(app)?;
     if !ocr_service.is_loaded(mode, &model_dir)? {
         let status = ocr_install_status(app, mode)?;
@@ -32,7 +50,7 @@ pub(crate) fn recognize_image_text_inner(
         }
     }
 
-    let output = ocr_service.recognize(mode, &model_dir, &image_path)?;
+    let output = ocr_service.recognize(mode, &model_dir, source)?;
     let text = output
         .lines
         .iter()

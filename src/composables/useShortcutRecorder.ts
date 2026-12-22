@@ -6,9 +6,10 @@ import { desktopPlatform } from "../lib/platform";
 import { shortcutDefaults, shortcutFromKeyboardEvent, shortcutsEqual, type ShortcutTarget } from "../lib/shortcuts";
 import { useIpasteStore } from "../stores/ipasteStore";
 
-export function useShortcutRecorder() {
+export function useShortcutRecorder({ inMainPanel = false } = {}) {
   const store = useIpasteStore();
-  const subscription = store.listenForSettings().catch(error => {
+  // The main panel already subscribes via store.bindEvents().
+  const subscription = !inMainPanel && store.listenForSettings().catch(error => {
     console.error("[iPaste] Could not listen for shortcut changes:", error);
   });
   const { isMacOs: isMac } = desktopPlatform();
@@ -17,6 +18,7 @@ export function useShortcutRecorder() {
     appCenter: { read: () => store.appCenterShortcut, write: (value: string) => store.updateAppCenterShortcut(value) },
     document: { read: () => store.documentShortcut, write: (value: string) => store.updateDocumentShortcut(value) },
     authenticator: { read: () => store.authenticatorShortcut, write: (value: string) => store.updateAuthenticatorShortcut(value) },
+    capture: { read: () => store.captureShortcut, write: (value: string) => store.updateCaptureShortcut(value) },
   };
   const targets = Object.keys(bindings) as ShortcutTarget[];
   const drafts = reactive<Partial<Record<ShortcutTarget, string>>>({});
@@ -27,6 +29,7 @@ export function useShortcutRecorder() {
   let restoring: Promise<boolean> | null = null;
   let releaseLock: (() => void) | undefined;
   let recordingRequest = 0;
+  let ready = false;
   const lockName = "ipaste-shortcut-recording";
 
   function valueFor(target: ShortcutTarget) {
@@ -36,8 +39,9 @@ export function useShortcutRecorder() {
   function conflict(target: ShortcutTarget, value: string) {
     const other = targets.find(id => id !== target && shortcutsEqual(value, bindings[id].read(), isMac));
     if (!other) return "";
-    if (target === "authenticator" || other === "authenticator") return shortcutConflictMessage(value);
-    return target === "document" || other === "document" ? d("duplicateShortcut") : t("settings.shortcuts.duplicate");
+    const pair = [target, other];
+    if (pair.includes("capture") || pair.includes("authenticator")) return shortcutConflictMessage(value);
+    return pair.includes("document") ? d("duplicateShortcut") : t("settings.shortcuts.duplicate");
   }
 
   function canSave(target: ShortcutTarget) {
@@ -74,6 +78,7 @@ export function useShortcutRecorder() {
     const target = recording.value ?? feedback.value?.target;
     recordingRequest++;
     recording.value = null;
+    ready = false;
     window.removeEventListener("keydown", recordKey, true);
     window.removeEventListener("blur", stopRecording);
     if (restoring) return restoring;
@@ -98,18 +103,30 @@ export function useShortcutRecorder() {
     const request = ++recordingRequest;
     recording.value = target;
     feedback.value = null;
+    // Intercept panel shortcuts (including Esc and Cmd/Ctrl+F) even while the
+    // native registrations are still being paused or another window owns the lock.
+    if (inMainPanel) window.addEventListener("keydown", recordKey, true);
     window.addEventListener("blur", stopRecording);
     if (restoring) await restoring;
     if (request !== recordingRequest) return;
     try {
       pause = pauseNativeShortcuts();
       await pause;
-      if (request === recordingRequest) window.addEventListener("keydown", recordKey, true);
+      if (request !== recordingRequest) return;
+      ready = true;
+      if (!inMainPanel) window.addEventListener("keydown", recordKey, true);
     } catch (error) {
       pause = null;
       void stopRecording();
       reportError(target, error);
     }
+  }
+
+  function cancelRecording() {
+    if (!recording.value) return false;
+    feedback.value = null;
+    void stopRecording();
+    return true;
   }
 
   function recordKey(event: KeyboardEvent) {
@@ -118,11 +135,10 @@ export function useShortcutRecorder() {
     event.preventDefault();
     event.stopImmediatePropagation();
     if (event.key === "Escape" && !event.metaKey && !event.ctrlKey && !event.altKey && !event.shiftKey) {
-      feedback.value = null;
-      void stopRecording();
+      cancelRecording();
       return;
     }
-    if (["Shift", "Control", "Alt", "Meta", "Command"].includes(event.key)) return;
+    if (!ready || ["Shift", "Control", "Alt", "Meta", "Command"].includes(event.key)) return;
     const value = shortcutFromKeyboardEvent(event);
     if (!value) {
       feedback.value = { target, text: t("settings.shortcuts.invalid"), error: true };
@@ -163,7 +179,7 @@ export function useShortcutRecorder() {
 
   onScopeDispose(() => {
     void stopRecording();
-    void subscription.then(unlisten => unlisten?.());
+    if (subscription) void subscription.then(unlisten => unlisten?.());
   });
-  return { recording, saving, feedback, valueFor, canSave, startRecording, restoreDefault, save };
+  return { recording, saving, feedback, valueFor, canSave, startRecording, cancelRecording, restoreDefault, save };
 }

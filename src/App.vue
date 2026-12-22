@@ -2,7 +2,10 @@
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { computed, nextTick, onMounted, onUnmounted, ref, shallowRef, watch } from "vue";
-import { AlertCircle, CheckCircle2, ChevronLeft, ChevronRight, ClipboardCopy, CornerDownLeft, FolderInput, Inbox, Pencil, Plus, Share2, TextCursorInput, Trash2, X } from "lucide-vue-next";
+import {
+  AlertCircle, CheckCircle2, ChevronLeft, ChevronRight, ClipboardCopy, CornerDownLeft, FolderInput,
+  Inbox, Pencil, PenTool, PictureInPicture2, Plus, Share2, TextCursorInput, Trash2, X,
+} from "lucide-vue-next";
 import AppCenterView from "./components/AppCenterView.vue";
 import CategoryRail from "./components/CategoryRail.vue";
 import ClipCard from "./components/ClipCard.vue";
@@ -197,6 +200,10 @@ const quickPreviewSize = computed(() => {
   return clipMetricText(item.clipType, item.text, item.previewText, quickPreviewFile.size.value);
 });
 const quickPreviewColorValue = computed(() => quickPreviewContent.value.trim());
+const contextImage = computed(() => {
+  const item = contextMenu.value?.item;
+  return item?.collection === "history" && item.clipType === "image" ? item : null;
+});
 const isContextDeletePending = computed(() => {
   const item = contextMenu.value?.item;
   return item ? pendingDeleteContextKey.value === contextItemKey(item) : false;
@@ -616,6 +623,20 @@ function handleShareEnded() {
   if (!isPanelVisible) return;
   showShareEnded.value = true;
   shareEndedTimer = setTimeout(clearShareEndedMessage, 1800);
+}
+
+async function openContextImage(action: "edit" | "pin") {
+  const item = contextImage.value;
+  closeFloatingLayers();
+  if (!item) return;
+  store.error = null;
+  try {
+    const dataUrl = await ipasteApi.readClipImageDataUrl(item.text);
+    if (action === "edit") await ipasteApi.editCaptureImage(dataUrl);
+    else await ipasteApi.pinCaptureImage(dataUrl);
+  } catch {
+    store.error = t("apps.capture.imageFailed");
+  }
 }
 
 async function copyContextFilePath() {
@@ -1778,6 +1799,16 @@ function scrollSelectedClipIntoView() {
           <Share2 class="size-4" />
           <span>{{ t("share.title") }}</span>
         </button>
+        <template v-if="contextImage">
+          <button type="button" class="context-menu-item" tabindex="-1" role="menuitem" @click="openContextImage('edit')">
+            <PenTool class="size-4" />
+            <span>{{ t("context.annotateImage") }}</span>
+          </button>
+          <button type="button" class="context-menu-item" tabindex="-1" role="menuitem" @click="openContextImage('pin')">
+            <PictureInPicture2 class="size-4" />
+            <span>{{ t("context.pinImage") }}</span>
+          </button>
+        </template>
         <button v-if="contextMenu.item.clipType === 'file'" type="button" class="context-menu-item" tabindex="-1" role="menuitem" @click="copyContextFilePath">
           <TextCursorInput class="size-4" />
           <span>{{ t("file.copyPath") }}</span>

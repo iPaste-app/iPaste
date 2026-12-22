@@ -1,9 +1,25 @@
 use super::{collect_rows, err, Store};
 use crate::{
-    models::{Category, CategoryItem, CategoryWithItem},
+    models::{CapturedClipboardItem, Category, CategoryItem, CategoryWithItem},
     support::{new_id, now},
 };
 use rusqlite::{params, Connection, OptionalExtension};
+
+enum Snapshot<'a> {
+    History(&'a str),
+    Category(&'a str),
+    Image(CapturedClipboardItem),
+}
+
+impl<'a> Snapshot<'a> {
+    fn existing(id: &'a str, from_category: bool) -> Self {
+        if from_category {
+            Self::Category(id)
+        } else {
+            Self::History(id)
+        }
+    }
+}
 
 impl Store {
     pub(crate) fn list_categories(&self) -> Result<Vec<Category>, String> {
@@ -75,8 +91,8 @@ impl Store {
         let mut conn = self.connect()?;
         let tx = conn.transaction().map_err(err)?;
         let category = insert_category(&tx, name, color)?;
-        let item =
-            self.add_clip_to_category_with_conn(&tx, &clip_id, &category.id, from_category)?;
+        let source = Snapshot::existing(&clip_id, from_category);
+        let item = self.add_snapshot(&tx, &category.id, source)?;
         tx.commit().map_err(err)?;
 
         Ok(CategoryWithItem { category, item })
@@ -135,23 +151,45 @@ impl Store {
     ) -> Result<CategoryItem, String> {
         let mut conn = self.connect()?;
         let tx = conn.transaction().map_err(err)?;
-        let item =
-            self.add_clip_to_category_with_conn(&tx, &clip_id, &category_id, from_category)?;
+        let source = Snapshot::existing(&clip_id, from_category);
+        let item = self.add_snapshot(&tx, &category_id, source)?;
         tx.commit().map_err(err)?;
         Ok(item)
     }
 
-    fn add_clip_to_category_with_conn(
+    // Keep the asset and its category reference under the same writer lock as GC.
+    // A direct save must never create a synthetic clipboard history row.
+    pub(crate) fn save_category_image(
+        &self,
+        category_id: &str,
+        new_name: Option<String>,
+        image: CapturedClipboardItem,
+    ) -> Result<CategoryItem, String> {
+        let mut db = self.connect()?;
+        let tx = db
+            .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
+            .map_err(err)?;
+        let category = new_name
+            .map(|name| insert_category(&tx, clean_category_name(name)?, "#3B82F6".into()))
+            .transpose()?;
+        let id = category.as_ref().map_or(category_id, |c| &c.id);
+        let item = self.add_snapshot(&tx, id, Snapshot::Image(image))?;
+        tx.commit().map_err(err)?;
+        Ok(item)
+    }
+
+    fn add_snapshot(
         &self,
         conn: &Connection,
-        clip_id: &str,
         category_id: &str,
-        from_category: bool,
+        source: Snapshot<'_>,
     ) -> Result<CategoryItem, String> {
+        ensure_category_exists(conn, category_id)?;
         // A saved snapshot outlives its history row and may come from another device.
-        let (snapshot_id, clip_type, content_hash, display_name, preview_text, text) =
-            if from_category {
-                let item = self.get_category_item_with_conn(conn, clip_id)?;
+        let (snapshot_id, clip_type, content_hash, display_name, preview_text, text) = match source
+        {
+            Snapshot::Category(id) => {
+                let item = self.get_category_item_with_conn(conn, id)?;
                 (
                     item.clip_snapshot_id,
                     item.clip_type,
@@ -160,8 +198,9 @@ impl Store {
                     item.preview_text,
                     item.text,
                 )
-            } else {
-                let clip = self.get_clip_with_conn(conn, clip_id)?;
+            }
+            Snapshot::History(id) => {
+                let clip = self.get_clip_with_conn(conn, id)?;
                 (
                     clip.id,
                     clip.clip_type,
@@ -170,8 +209,25 @@ impl Store {
                     clip.preview_text,
                     clip.text,
                 )
-            };
-        ensure_category_exists(conn, category_id)?;
+            }
+            Snapshot::Image(image) => {
+                let bytes = image.image_bytes.as_deref().ok_or("Invalid image")?;
+                let path = self.save_image_bytes(&image.content_hash, bytes)?;
+                let clip =
+                    self.get_clip_by_content_hash_with_conn(conn, &image.content_hash, None)?;
+                let (id, name) = clip
+                    .map(|c| (c.id, c.display_name))
+                    .unwrap_or_else(|| (new_id(), None));
+                (
+                    id,
+                    image.clip_type,
+                    image.content_hash,
+                    name,
+                    image.preview_text,
+                    path,
+                )
+            }
+        };
         if let Some(existing) = self.get_category_item_by_content_hash_with_conn(
             conn,
             category_id,

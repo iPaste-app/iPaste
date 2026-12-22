@@ -73,6 +73,7 @@ async function fixture(accounts = fixtureAccounts) {
     appCenterShortcut: shortcutDefaults.appCenter,
     documentShortcut: shortcutDefaults.document,
     authenticatorShortcut: shortcutDefaults.authenticator,
+    captureShortcut: shortcutDefaults.capture,
     async loadSettings() {},
     async listenForSettings() { return () => {}; },
     async setAppShortcutEnabled() {},

@@ -1,3 +1,4 @@
+mod capture_clipboard;
 mod categories;
 mod database;
 mod edits;
@@ -11,6 +12,7 @@ mod ordering;
 mod settings;
 mod star_prompt;
 
+pub(crate) use capture_clipboard::CLIPBOARD_TOO_LARGE;
 pub(crate) use categories::map_category;
 pub(crate) use migrations::add_column_if_missing;
 pub(crate) use star_prompt::StarPromptSnapshot;

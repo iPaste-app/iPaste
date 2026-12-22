@@ -14,15 +14,23 @@ mod windows;
 
 pub(crate) use error::ImageOcrError;
 #[cfg(target_os = "macos")]
-pub(crate) use macos::{macos_ocr_install_status, recognize_image_text_macos};
+pub(crate) use macos::{
+    macos_ocr_install_status, recognize_image_bytes, recognize_image_text_macos,
+};
 #[cfg(target_os = "windows")]
 pub(crate) use {
     asset_cache::ValidationCache,
     engine::OcrService,
     installer::{install_assets, lock_assets, remove_assets},
     manifest::ocr_install_status,
-    windows::recognize_image_text_inner,
+    windows::{recognize_image_bytes, recognize_image_text_inner},
 };
+
+#[cfg(any(target_os = "windows", target_os = "macos"))]
+enum ImageSource<'a> {
+    File(&'a std::path::Path),
+    Encoded(&'a [u8]),
+}
 
 use serde::Serialize;
 #[cfg(any(target_os = "windows", target_os = "macos"))]

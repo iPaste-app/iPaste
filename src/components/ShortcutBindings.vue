@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed } from "vue";
-import { AlertCircle, AppWindow, CheckCircle2, Grid2X2, Keyboard, NotebookPen, RotateCcw, Save, ShieldCheck } from "lucide-vue-next";
+import { AlertCircle, AppWindow, CheckCircle2, Grid2X2, Keyboard, NotebookPen, RotateCcw, Save, Scan, ShieldCheck } from "lucide-vue-next";
 import { useShortcutRecorder } from "../composables/useShortcutRecorder";
 import { d } from "../documents/labels";
 import { t } from "../i18n";
@@ -14,6 +14,7 @@ const actions = computed(() => ({
   appCenter: { icon: Grid2X2, title: t("settings.shortcuts.appCenter.title") },
   document: { icon: NotebookPen, title: d("shortcut") },
   authenticator: { icon: ShieldCheck, title: t("settings.shortcuts.authenticator.title") },
+  capture: { icon: Scan, title: t("settings.shortcuts.capture.title") },
 }));
 
 function keyLabel(target: ShortcutTarget) {

@@ -189,6 +189,30 @@ fn tray_text(language: &str) -> Option<&'static TrayText> {
     })
 }
 
+// Submenu title, then labels in the same order as capture::pins::tray::ACTIONS.
+#[rustfmt::skip]
+pub(crate) fn pin_tray_text(language: &str) -> (&'static str, [&'static str; 4]) {
+    match language {
+        "zh-CN" => ("钉图", ["隐藏全部钉图", "显示全部钉图", "取消全部鼠标穿透", "关闭全部钉图"]),
+        "zh-TW" => ("釘圖", ["隱藏所有釘圖", "顯示所有釘圖", "取消所有滑鼠穿透", "關閉所有釘圖"]),
+        "ja" => ("ピン留め画像", ["すべて隠す", "すべて表示", "クリック透過をすべて解除", "すべて閉じる"]),
+        "ko" => ("고정 이미지", ["모두 숨기기", "모두 표시", "모든 클릭 통과 해제", "모두 닫기"]),
+        "es" => ("Imágenes fijadas", ["Ocultar todas", "Mostrar todas", "Reactivar clics en todas", "Cerrar todas"]),
+        "fr" => ("Images épinglées", ["Tout masquer", "Tout afficher", "Réactiver les clics sur toutes les images", "Tout fermer"]),
+        "de" => ("Angeheftete Bilder", ["Alle ausblenden", "Alle anzeigen", "Mausklicks für alle aktivieren", "Alle schließen"]),
+        "pt-BR" => ("Imagens fixadas", ["Ocultar todas", "Mostrar todas", "Reativar cliques em todas", "Fechar todas"]),
+        "it" => ("Immagini fissate", ["Nascondi tutte", "Mostra tutte", "Riattiva i clic su tutte", "Chiudi tutte"]),
+        "ru" => ("Закреплённые изображения", ["Скрыть все", "Показать все", "Включить щелчки для всех", "Закрыть все"]),
+        "pl" => ("Przypięte obrazy", ["Ukryj wszystkie", "Pokaż wszystkie", "Przywróć klikanie dla wszystkich", "Zamknij wszystkie"]),
+        "tr" => ("Sabitlenmiş görüntüler", ["Tümünü gizle", "Tümünü göster", "Tümünde tıklamayı etkinleştir", "Tümünü kapat"]),
+        "nl" => ("Vastgezette afbeeldingen", ["Alles verbergen", "Alles weergeven", "Klikken overal herstellen", "Alles sluiten"]),
+        "id" => ("Gambar tersemat", ["Sembunyikan semua", "Tampilkan semua", "Aktifkan klik di semua gambar", "Tutup semua"]),
+        "vi" => ("Ảnh đã ghim", ["Ẩn tất cả", "Hiện tất cả", "Bật lại nhấp chuột trên mọi ảnh", "Đóng tất cả"]),
+        "th" => ("รูปภาพที่ปักหมุด", ["ซ่อนทั้งหมด", "แสดงทั้งหมด", "เปิดใช้งานการคลิกบนภาพทั้งหมด", "ปิดทั้งหมด"]),
+        _ => ("Pinned images", ["Hide all", "Show all", "Disable click-through for all", "Close all"]),
+    }
+}
+
 pub(crate) fn clean_language(language: String) -> Result<String, String> {
     let language = language.trim();
     if tray_text(language).is_some() {

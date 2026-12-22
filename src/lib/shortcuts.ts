@@ -3,6 +3,7 @@ export const shortcutDefaults = {
   appCenter: "CommandOrControl+Shift+A",
   document: "CommandOrControl+Alt+N",
   authenticator: "CommandOrControl+Alt+A",
+  capture: "Alt+S",
 } as const;
 
 export type ShortcutTarget = keyof typeof shortcutDefaults;
@@ -35,6 +36,8 @@ export function shortcutsEqual(left: string, right: string, isMacOs: boolean) {
     if (["command", "cmd", "super"].includes(modifier)) return "meta";
     if (modifier === "ctrl") return "control";
     if (modifier === "option") return "alt";
+    if (/^key[a-z]$/.test(modifier)) return modifier.slice(3);
+    if (/^digit[0-9]$/.test(modifier)) return modifier.slice(5);
     return modifier;
   }).sort().join("+");
   return normalize(left) === normalize(right);

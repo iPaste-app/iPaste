@@ -1,50 +1,49 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from "vue";
+import { onMounted, ref } from "vue";
 import { docApi } from "../documents/api";
-import { builtinApps, type AppDefinition, type BuiltinAppId } from "../lib/appCenter";
+import { builtinApps, type BuiltinAppId } from "../lib/appCenter";
 import { t } from "../i18n";
 import MfaManagerApp from "./MfaManagerApp.vue";
+import CaptureSettings from "./capture-settings/CaptureSettings.vue";
 
-const activeAppId = ref<BuiltinAppId | null>(null);
+const activeAppId = ref<"mfa-manager" | "capture" | null>(null);
 const mfaManager = ref<InstanceType<typeof MfaManagerApp> | null>(null);
-const activeApp = computed(() => builtinApps.find((app) => app.id === activeAppId.value) ?? null);
-
+const captureSettings = ref<InstanceType<typeof CaptureSettings> | null>(null);
+const openingDocuments = ref(false);
 const openError = ref("");
-const openingLibrary = ref(false);
+
 onMounted(() => {
   if ("__TAURI_INTERNALS__" in window) void docApi.prepareLibrary().catch(() => {});
 });
-async function openApp(app: AppDefinition) {
+
+async function selectApp(id: BuiltinAppId | null) {
   openError.value = "";
-  if (app.id === "documents") {
-    if (openingLibrary.value) return;
-    openingLibrary.value = true;
-    try {
-      await docApi.openLibrary();
-    } catch (error) {
-      openError.value = String(error);
-    } finally {
-      openingLibrary.value = false;
-    }
+  if (id !== "documents") {
+    activeAppId.value = id;
     return;
   }
-  activeAppId.value = app.id;
-}
-
-function selectApp(id: BuiltinAppId | null) {
-  activeAppId.value = id;
+  if (openingDocuments.value) return;
+  openingDocuments.value = true;
+  try {
+    await docApi.openLibrary();
+  } catch (error) {
+    openError.value = String(error);
+  } finally {
+    openingDocuments.value = false;
+  }
 }
 
 defineExpose({
   selectApp,
-  handleNativePanelKey: (key: string) => mfaManager.value?.handleNativePanelKey(key) ?? false,
+  handleNativePanelKey: (key: string) =>
+    (captureSettings.value ?? mfaManager.value)?.handleNativePanelKey(key) ?? false,
   focusAppSearch: () => mfaManager.value?.focusAccountFilter(),
 });
 </script>
 
 <template>
   <section class="app-center-view">
-    <template v-if="!activeApp">
+    <template v-if="!activeAppId">
       <header class="app-center-header">
         <div class="app-center-title-copy">
           <h1>{{ t("appCenter.title") }}</h1>
@@ -58,11 +57,11 @@ defineExpose({
           :key="app.id"
           type="button"
           class="app-card"
-          :disabled="app.id === 'documents' && openingLibrary"
-          :aria-busy="app.id === 'documents' && openingLibrary"
+          :disabled="app.id === 'documents' && openingDocuments"
+          :aria-busy="app.id === 'documents' && openingDocuments"
           :aria-labelledby="`app-title-${app.id}`"
           :aria-describedby="`app-description-${app.id} app-tags-${app.id}`"
-          @click="openApp(app)"
+          @click="selectApp(app.id)"
         >
           <img :src="app.iconSrc" class="app-card-icon" alt="" draggable="false" />
           <span :id="`app-title-${app.id}`" class="app-card-title">{{ t(app.nameKey) }}</span>
@@ -74,11 +73,10 @@ defineExpose({
           </span>
         </button>
       </div>
-      <p v-if="openError" role="alert">{{openError}}</p>
+      <p v-if="openError" class="mx-4 my-2 text-sm text-red-700" role="alert">{{ openError }}</p>
     </template>
 
-    <template v-else>
-      <MfaManagerApp v-if="activeApp.id === 'mfa-manager'" ref="mfaManager" @back="selectApp(null)" />
-    </template>
+    <CaptureSettings v-else-if="activeAppId === 'capture'" ref="captureSettings" @back="selectApp(null)" />
+    <MfaManagerApp v-else ref="mfaManager" @back="selectApp(null)" />
   </section>
 </template>

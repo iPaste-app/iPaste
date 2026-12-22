@@ -6,9 +6,10 @@ use crate::{
         clean_append_copy_timeout_minutes, clean_ocr_mode, clean_panel_layout,
         clean_panel_open_behavior, clean_retention_days, clean_shortcut, ensure_shortcuts_differ,
         APPEND_COPY_TIMEOUT_OPTIONS, DEFAULT_APPEND_COPY_TIMEOUT_MINUTES,
-        DEFAULT_APP_CENTER_SHORTCUT, DEFAULT_AUTHENTICATOR_SHORTCUT, DEFAULT_DOCUMENT_SHORTCUT,
-        DEFAULT_OCR_MODE, DEFAULT_PANEL_LAYOUT, DEFAULT_PANEL_OPEN_BEHAVIOR,
-        DEFAULT_RETENTION_DAYS, DEFAULT_SHORTCUT, FALLBACK_APP_CENTER_SHORTCUT, RETENTION_OPTIONS,
+        DEFAULT_APP_CENTER_SHORTCUT, DEFAULT_AUTHENTICATOR_SHORTCUT, DEFAULT_CAPTURE_SHORTCUT,
+        DEFAULT_DOCUMENT_SHORTCUT, DEFAULT_OCR_MODE, DEFAULT_PANEL_LAYOUT,
+        DEFAULT_PANEL_OPEN_BEHAVIOR, DEFAULT_RETENTION_DAYS, DEFAULT_SHORTCUT,
+        FALLBACK_APP_CENTER_SHORTCUT, RETENTION_OPTIONS,
     },
     window::geometry::MainWindowSize,
 };
@@ -74,28 +75,43 @@ impl Store {
             .and_then(|value| clean_language(value).ok())
             .unwrap_or_else(|| DEFAULT_LANGUAGE.to_string());
 
-        let document_shortcut = binding("document_shortcut", DEFAULT_DOCUMENT_SHORTCUT)?;
-        let document_shortcut = if [&shortcut, &app_center_shortcut]
-            .iter()
-            .all(|other| ensure_shortcuts_differ(other, &document_shortcut).is_ok())
-        {
-            document_shortcut
-        } else {
-            String::new()
+        // Older bindings take precedence over newly introduced defaults.
+        let app_binding = |key, default, existing: &[&str]| -> Result<String, String> {
+            let mut value = binding(key, default)?;
+            if existing
+                .iter()
+                .any(|other| ensure_shortcuts_differ(other, &value).is_err())
+            {
+                value.clear();
+            }
+            Ok(value)
         };
-        let mut authenticator_shortcut =
-            binding("authenticator_shortcut", DEFAULT_AUTHENTICATOR_SHORTCUT)?;
-        if [&shortcut, &app_center_shortcut, &document_shortcut]
-            .into_iter()
-            .any(|other| ensure_shortcuts_differ(other, &authenticator_shortcut).is_err())
-        {
-            authenticator_shortcut.clear();
-        }
+        let document_shortcut = app_binding(
+            "document_shortcut",
+            DEFAULT_DOCUMENT_SHORTCUT,
+            &[&shortcut, &app_center_shortcut],
+        )?;
+        let authenticator_shortcut = app_binding(
+            "authenticator_shortcut",
+            DEFAULT_AUTHENTICATOR_SHORTCUT,
+            &[&shortcut, &app_center_shortcut, &document_shortcut],
+        )?;
+        let capture_shortcut = app_binding(
+            "capture_shortcut",
+            DEFAULT_CAPTURE_SHORTCUT,
+            &[
+                &shortcut,
+                &app_center_shortcut,
+                &document_shortcut,
+                &authenticator_shortcut,
+            ],
+        )?;
         Ok(AppSettings {
             shortcut,
             document_shortcut,
             app_center_shortcut,
             authenticator_shortcut,
+            capture_shortcut,
             retention_days,
             append_copy_timeout_minutes,
             panel_open_behavior,

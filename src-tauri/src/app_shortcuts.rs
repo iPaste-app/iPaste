@@ -28,6 +28,10 @@ pub(super) fn on_shortcut(app: &tauri::AppHandle, shortcut: &Shortcut, event: Sh
         ShortcutTarget::Panel => "ipaste://shortcut-opened",
         ShortcutTarget::AppCenter => "ipaste://app-center-shortcut-opened",
         ShortcutTarget::Authenticator => "ipaste://authenticator-shortcut-opened",
+        ShortcutTarget::Capture => {
+            crate::capture::launch(app.clone());
+            return;
+        }
         ShortcutTarget::Document => {
             let app = app.clone();
             thread::spawn(move || {
@@ -54,14 +58,16 @@ pub(super) enum ShortcutTarget {
     AppCenter,
     Document,
     Authenticator,
+    Capture,
 }
 
 impl ShortcutTarget {
-    const ALL: [Self; 4] = [
+    const ALL: [Self; 5] = [
         Self::Panel,
         Self::AppCenter,
         Self::Document,
         Self::Authenticator,
+        Self::Capture,
     ];
 
     fn configured(self, settings: &AppSettings) -> &str {
@@ -70,7 +76,27 @@ impl ShortcutTarget {
             Self::Document => &settings.document_shortcut,
             Self::AppCenter => &settings.app_center_shortcut,
             Self::Authenticator => &settings.authenticator_shortcut,
+            Self::Capture => &settings.capture_shortcut,
         }
+    }
+
+    fn ensure_available(self, settings: &AppSettings, shortcut: &str) -> Result<(), String> {
+        for other in Self::ALL {
+            if self == other {
+                continue;
+            }
+            ensure_shortcuts_differ(shortcut, other.configured(settings)).map_err(|error| {
+                let pair = [self, other];
+                if pair.contains(&Self::Authenticator) || pair.contains(&Self::Capture) {
+                    "SHORTCUT_CONFLICT".to_string()
+                } else if pair.contains(&Self::Document) {
+                    "速记快捷键不能与其他快捷键相同。".to_string()
+                } else {
+                    error
+                }
+            })?;
+        }
+        Ok(())
     }
 
     fn save(self, store: &Store, shortcut: String) -> Result<AppSettings, String> {
@@ -81,14 +107,14 @@ impl ShortcutTarget {
             Self::Authenticator => {
                 store.update_shortcut_settings(&[("authenticator_shortcut", &shortcut)])
             }
+            Self::Capture => store.update_shortcut_settings(&[("capture_shortcut", &shortcut)]),
         }
     }
 
     fn clear(self, store: &Store, settings: &AppSettings) -> Result<AppSettings, String> {
         let (panel, app_center) = match self {
-            Self::Document => return store.update_shortcut_settings(&[("document_shortcut", "")]),
-            Self::Authenticator => {
-                return store.update_shortcut_settings(&[("authenticator_shortcut", "")])
+            Self::Document | Self::Authenticator | Self::Capture => {
+                return self.save(store, String::new())
             }
             Self::Panel => ("", settings.app_center_shortcut.as_str()),
             Self::AppCenter => (settings.shortcut.as_str(), ""),
@@ -100,6 +126,7 @@ impl ShortcutTarget {
             ("app_center_shortcut", app_center),
             ("document_shortcut", &settings.document_shortcut),
             ("authenticator_shortcut", &settings.authenticator_shortcut),
+            ("capture_shortcut", &settings.capture_shortcut),
         ])
     }
 
@@ -109,6 +136,7 @@ impl ShortcutTarget {
             Self::Document => &state.active_document_shortcut,
             Self::AppCenter => &state.active_app_center_shortcut,
             Self::Authenticator => &state.active_authenticator_shortcut,
+            Self::Capture => &state.active_capture_shortcut,
         }
     }
 
@@ -130,7 +158,24 @@ fn active_binding(state: &AppState, shortcut: &Shortcut) -> Option<(ShortcutTarg
 
 struct RegistrationOutcome {
     settings: AppSettings,
-    errors: Vec<String>,
+    errors: Vec<(ShortcutTarget, String)>,
+}
+
+impl RegistrationOutcome {
+    fn needs_settings(&self) -> bool {
+        // A failed screenshot shortcut must not redirect normal startup to Settings.
+        self.errors
+            .iter()
+            .any(|(target, _)| *target != ShortcutTarget::Capture)
+    }
+
+    fn active_shortcut(&self, target: ShortcutTarget) -> &str {
+        if self.errors.iter().any(|(failed, _)| *failed == target) {
+            ""
+        } else {
+            target.configured(&self.settings)
+        }
+    }
 }
 
 // Shared by startup and recording recovery. Each binding is attempted independently.
@@ -146,7 +191,7 @@ fn register_configured_shortcuts(
             continue;
         }
         if let Err(error) = register(shortcut) {
-            errors.push(registration_error(shortcut, &error));
+            errors.push((target, registration_error(shortcut, &error)));
             // The plugin erases global-hotkey's error enum into this string.
             // Only a confirmed conflict should erase a user's saved binding.
             if matches!(&error, RegistrationError::GlobalHotkey(message)
@@ -154,7 +199,7 @@ fn register_configured_shortcuts(
             {
                 match target.clear(store, &settings) {
                     Ok(updated) => settings = updated,
-                    Err(error) => errors.push(error),
+                    Err(error) => errors.push((target, error)),
                 }
             }
         }
@@ -185,7 +230,7 @@ fn accelerator(shortcut: &str) -> Option<&str> {
 fn restore(app: &tauri::AppHandle, state: &AppState) -> Result<bool, String> {
     let outcome = register_configured_shortcuts(&state.store, |shortcut| register(app, shortcut))?;
     for target in ShortcutTarget::ALL {
-        target.set_active(state, target.configured(&outcome.settings))?;
+        target.set_active(state, outcome.active_shortcut(target))?;
     }
     *state
         .is_app_shortcut_enabled
@@ -200,10 +245,10 @@ fn restore(app: &tauri::AppHandle, state: &AppState) -> Result<bool, String> {
         eprintln!("Failed to update shortcut menu: {error}");
     }
     emit_settings_changed(app, &outcome.settings);
-    for error in &outcome.errors {
+    for (_, error) in &outcome.errors {
         eprintln!("{error}");
     }
-    Ok(!outcome.errors.is_empty())
+    Ok(outcome.needs_settings())
 }
 
 pub(super) fn open_shortcut_settings(app: &tauri::AppHandle) {
@@ -282,25 +327,7 @@ pub(super) fn update(
     }
     let previous_settings = state.store.settings()?;
     let previous = target.configured(&previous_settings);
-    for other in ShortcutTarget::ALL {
-        if target != other {
-            ensure_shortcuts_differ(&shortcut, other.configured(&previous_settings)).map_err(
-                |error| {
-                    if target == ShortcutTarget::Authenticator
-                        || other == ShortcutTarget::Authenticator
-                    {
-                        "SHORTCUT_CONFLICT".to_string()
-                    } else if target == ShortcutTarget::Document
-                        || other == ShortcutTarget::Document
-                    {
-                        "速记快捷键不能与其他快捷键相同。".to_string()
-                    } else {
-                        error
-                    }
-                },
-            )?;
-        }
-    }
+    target.ensure_available(&previous_settings, &shortcut)?;
     let same_binding = previous == shortcut
         || previous
             .parse::<Shortcut>()

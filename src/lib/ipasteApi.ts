@@ -152,6 +152,7 @@ const mockSnapshot: AppSnapshot = {
     shortcut: "CommandOrControl+Shift+V",
     appCenterShortcut: "CommandOrControl+Shift+A",
     authenticatorShortcut: shortcutDefaults.authenticator,
+    captureShortcut: shortcutDefaults.capture,
     retentionDays: 30,
     appendCopyTimeoutMinutes: 1,
     panelOpenBehavior: "history",
@@ -542,6 +543,10 @@ export const ipasteApi = {
     if (!isTauri) mockSnapshot.settings.authenticatorShortcut = shortcut;
     return call<AppSettings>("update_authenticator_shortcut", { shortcut }, mockSnapshot.settings);
   },
+  updateCaptureShortcut(shortcut: string) {
+    if (!isTauri) mockSnapshot.settings.captureShortcut = shortcut;
+    return call<AppSettings>("update_capture_shortcut", { shortcut }, mockSnapshot.settings);
+  },
   setAppShortcutEnabled(enabled: boolean) {
     return call<AppSettings>("set_app_shortcut_enabled", { enabled }, mockSnapshot.settings);
   },
@@ -644,6 +649,15 @@ export const ipasteApi = {
   },
   readClipImageDataUrl(imagePath: string) {
     return call<string>("read_clip_image_data_url", { imagePath }, imagePath);
+  },
+  startCapture() {
+    return invoke<void>("start_capture");
+  },
+  editCaptureImage(dataUrl: string) {
+    return invoke<void>("edit_capture_image", { dataUrl });
+  },
+  pinCaptureImage(dataUrl: string) {
+    return invoke<void>("pin_capture_image", { dataUrl });
   },
   showPanel() {
     return call<void>("show_panel");

@@ -1,15 +1,16 @@
 use super::*;
 use crate::settings::{
-    DEFAULT_APP_CENTER_SHORTCUT, DEFAULT_AUTHENTICATOR_SHORTCUT, DEFAULT_DOCUMENT_SHORTCUT,
-    DEFAULT_SHORTCUT, FALLBACK_APP_CENTER_SHORTCUT,
+    DEFAULT_APP_CENTER_SHORTCUT, DEFAULT_AUTHENTICATOR_SHORTCUT, DEFAULT_CAPTURE_SHORTCUT,
+    DEFAULT_DOCUMENT_SHORTCUT, DEFAULT_SHORTCUT, FALLBACK_APP_CENTER_SHORTCUT,
 };
 use crate::support::new_id;
 
-const DEFAULT_BINDINGS: [&str; 4] = [
+const DEFAULT_BINDINGS: [&str; 5] = [
     DEFAULT_SHORTCUT,
     DEFAULT_APP_CENTER_SHORTCUT,
     DEFAULT_DOCUMENT_SHORTCUT,
     DEFAULT_AUTHENTICATOR_SHORTCUT,
+    DEFAULT_CAPTURE_SHORTCUT,
 ];
 
 struct Fixture(Store);
@@ -64,6 +65,10 @@ fn shortcuts_clear_only_the_conflicting_binding_and_stay_unset_after_restart() {
         })
         .unwrap();
         assert_eq!(outcome.errors.len(), 1);
+        assert_eq!(
+            outcome.needs_settings(),
+            conflicting != DEFAULT_CAPTURE_SHORTCUT
+        );
         assert_eq!(attempted, DEFAULT_BINDINGS);
         for (target, default) in ShortcutTarget::ALL.into_iter().zip(DEFAULT_BINDINGS) {
             assert_eq!(
@@ -157,6 +162,74 @@ fn migration_preserves_existing_bindings_that_use_the_authenticator_default() {
 }
 
 #[test]
+fn capture_shortcut_conflicts_are_checked_in_both_directions() {
+    let fixture = Fixture::new();
+    let settings = fixture.0.settings().unwrap();
+    assert_eq!(settings.capture_shortcut, "Alt+S");
+    for target in ShortcutTarget::ALL {
+        if target == ShortcutTarget::Capture {
+            continue;
+        }
+        assert_eq!(
+            target
+                .ensure_available(&settings, "Option+KeyS")
+                .unwrap_err(),
+            "SHORTCUT_CONFLICT"
+        );
+        assert_eq!(
+            ShortcutTarget::Capture
+                .ensure_available(&settings, target.configured(&settings))
+                .unwrap_err(),
+            "SHORTCUT_CONFLICT"
+        );
+    }
+}
+
+#[test]
+fn migration_keeps_older_alt_s_bindings_and_leaves_capture_unset() {
+    for target in ShortcutTarget::ALL {
+        if target == ShortcutTarget::Capture {
+            continue;
+        }
+        let fixture = Fixture::new();
+        let conn = fixture.0.connect().unwrap();
+        conn.execute("DELETE FROM settings WHERE key = 'capture_shortcut'", [])
+            .unwrap();
+        target.save(&fixture.0, "Option+KeyS".into()).unwrap();
+        fixture.0.migrate(&conn).unwrap();
+        let settings = fixture.0.settings().unwrap();
+        assert_eq!(target.configured(&settings), "Option+KeyS");
+        assert!(settings.capture_shortcut.is_empty());
+        target.save(&fixture.0, "Alt+X".into()).unwrap();
+        assert!(fixture.0.settings().unwrap().capture_shortcut.is_empty());
+    }
+}
+
+#[test]
+fn capture_registration_failure_preserves_custom_binding_without_redirecting_startup() {
+    let fixture = Fixture::new();
+    ShortcutTarget::Capture
+        .save(&fixture.0, "Alt+X".into())
+        .unwrap();
+    let outcome = register_configured_shortcuts(&fixture.0, |shortcut| {
+        if shortcut == "Alt+X" {
+            Err(RegistrationError::GlobalHotkey("unavailable".into()))
+        } else {
+            Ok(())
+        }
+    })
+    .unwrap();
+    assert!(!outcome.needs_settings());
+    assert!(outcome.active_shortcut(ShortcutTarget::Capture).is_empty());
+    assert_eq!(
+        outcome.active_shortcut(ShortcutTarget::Panel),
+        DEFAULT_SHORTCUT
+    );
+    let restored = register_configured_shortcuts(&fixture.0, |_| Ok(())).unwrap();
+    assert_eq!(restored.active_shortcut(ShortcutTarget::Capture), "Alt+X");
+}
+
+#[test]
 fn shortcuts_preserve_the_other_legacy_binding_when_clearing_a_conflict() {
     let fixture = Fixture::new();
     fixture
@@ -184,6 +257,7 @@ fn shortcuts_preserve_the_other_legacy_binding_when_clearing_a_conflict() {
             FALLBACK_APP_CENTER_SHORTCUT,
             DEFAULT_DOCUMENT_SHORTCUT,
             DEFAULT_AUTHENTICATOR_SHORTCUT,
+            DEFAULT_CAPTURE_SHORTCUT,
         ]
     );
     assert!(outcome.settings.shortcut.is_empty());
