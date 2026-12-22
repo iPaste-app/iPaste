@@ -516,8 +516,49 @@ input.chrome-title {
   font-size: 1em;
 }
 .note-prose blockquote {
+  margin-block: 0.55em;
   border-left: 3px solid var(--theme-accent-border);
-  padding-left: 10px;
+  padding: 8px 0 8px 12px;
+}
+.note-prose blockquote > :first-child {
+  margin-top: 0;
+}
+.note-prose blockquote > :last-child {
+  margin-bottom: 0;
+}
+.note-prose :not(pre) > code {
+  padding: 0.1em 0.32em;
+  border-radius: 4px;
+  background: var(--field);
+  color: var(--ink);
+  font: 0.92em ui-monospace, Consolas, monospace;
+  box-decoration-break: clone;
+}
+.note-prose .tableWrapper {
+  margin: 0.55em 0;
+  overflow-x: auto;
+  scrollbar-width: thin;
+}
+.note-prose table {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+}
+.note-prose :is(th, td) {
+  border: 1px solid var(--line);
+  padding: 5px 9px;
+  text-align: start;
+  vertical-align: top;
+}
+.note-prose th {
+  background: var(--field);
+  font-weight: 600;
+}
+.note-prose :is(th, td) > :last-child {
+  margin-bottom: 0;
+}
+.note-prose .selectedCell {
+  background: var(--field-focus);
 }
 .note-prose pre {
   white-space: pre-wrap;

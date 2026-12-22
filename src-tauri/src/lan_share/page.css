@@ -69,9 +69,18 @@ article > :last-child { margin-bottom: 0; }
 article :is(h1, h2, h3, h4, h5, h6) { margin: 1em 0 0.35em; line-height: 1.35; }
 article p { margin: 0.4em 0; white-space: pre-wrap; }
 article :is(ul, ol) { padding-inline-start: 1.5em; }
-article blockquote { margin-inline: 0; padding-inline-start: 12px; border-inline-start: 3px solid var(--theme-accent-border); color: #475569; }
+article blockquote { margin-inline: 0; padding-block: 8px; padding-inline-start: 12px; border-inline-start: 3px solid var(--theme-accent-border); color: #475569; }
+article blockquote > :first-child { margin-top: 0; }
+article blockquote > :last-child { margin-bottom: 0; }
 article pre { padding: 12px; white-space: pre-wrap; }
 article pre, article code { border-radius: 5px; background: #f1f5f9; }
+article code { padding: 0.1em 0.32em; }
+article .tableWrapper { overflow-x: auto; }
+article table { width: 100%; border-collapse: collapse; }
+article :is(th, td) { min-width: 5em; padding: 5px 9px; border: 1px solid #e2e8f0; vertical-align: top; }
+article th { background: #f1f5f9; }
+article th:not([align]) { text-align: start; }
+article table p { margin: 0; }
 img { display: block; max-width: 100%; height: auto; border-radius: 8px; }
 #image { margin: auto; max-height: 65dvh; object-fit: contain; }
 textarea {

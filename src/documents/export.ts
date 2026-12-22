@@ -1,8 +1,8 @@
 import type { JSONContent } from "@tiptap/core";
-import { MarkdownManager } from "@tiptap/markdown";
+import { noteMarkdown } from "./markdown";
 import { strToU8, zipSync } from "fflate";
 import { docApi, type Note } from "./api";
-import { blobBase64, extensions } from "./schema";
+import { blobBase64 } from "./schema";
 import {
   renderDocument,
   documentHtml,
@@ -43,7 +43,7 @@ export async function exportNote(note: Note, format: "html" | "md") {
     const html = documentHtml(name, renderDocument(body));
     return docApi.export(name, "html", await blobBase64(new Blob([html])));
   }
-  const md = new MarkdownManager({ extensions }).serialize(body);
+  const md = noteMarkdown.serialize(body);
   if (!images.size)
     return docApi.export(name, "md", await blobBase64(new Blob([md])));
   files["document.md"] = strToU8(md);

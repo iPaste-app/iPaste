@@ -36,6 +36,7 @@ import { createWritingSelection } from "./writingSelection";
 import { NoteStyleShortcuts } from "./blockFormatting";
 import { useEditorTools } from "./editorTools";
 import { importImages } from "./images";
+import { createNotePasteHandler } from "./paste";
 import { extensions } from "./schema";
 import type { OpenRequest } from "./api";
 import { d } from "./labels";
@@ -106,14 +107,7 @@ const editor = useEditor({
     attributes: { class: "note-prose", spellcheck: "true" },
     handleDOMEvents: selectionMenu.handleDOMEvents,
     handleScrollToSelection: selectionMenu.handleScrollToSelection,
-    handlePaste(_view, e) {
-      const files = Array.from(e.clipboardData?.files || []).filter((f) =>
-        f.type.startsWith("image/"),
-      );
-      if (!files.length) return false;
-      void insert(files);
-      return true;
-    },
+    handlePaste: createNotePasteHandler(insert),
     handleDrop(view, e, _slice, moved) {
       if (moved || !e.dataTransfer?.files.length) return false;
       const pos = view.posAtCoords({ left: e.clientX, top: e.clientY });
