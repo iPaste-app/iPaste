@@ -1,20 +1,19 @@
+<div align="center">
+
+<a href="https://ipaste.app/vi/"><img src="../src-tauri/icons/128x128@2x.png" width="108" height="108" alt="iPaste"></a>
+
 # iPaste
 
-[![GitHub Releases](https://img.shields.io/github/v/release/iPaste-app/iPaste?label=release)](https://github.com/iPaste-app/iPaste/releases/latest)
-[![Nền tảng](https://img.shields.io/badge/platform-macOS%20%7C%20Windows%20%7C%20Linux-blue)](https://github.com/iPaste-app/iPaste/releases)
-[![Tauri 2](https://img.shields.io/badge/built%20with-Tauri%202-24c8db)](https://tauri.app/)
-[![Giấy phép](https://img.shields.io/badge/license-Apache--2.0-green)](../LICENSE)
+**Trình quản lý bảng tạm đa nền tảng miễn phí, mã nguồn mở, dễ dùng và đa chức năng.**
 
-iPaste là ứng dụng quản lý bảng tạm miễn phí và mã nguồn mở cho macOS, Windows và Linux.
+[![GitHub Releases](https://img.shields.io/github/v/release/iPaste-app/iPaste?label=release&logo=github&labelColor=30363D&color=2563EB)](https://github.com/iPaste-app/iPaste/releases/latest)&nbsp;[![Lượt tải](https://img.shields.io/github/downloads/iPaste-app/iPaste/total?label=downloads&labelColor=30363D&color=0F766E)](https://github.com/iPaste-app/iPaste/releases)&nbsp;[![Nền tảng: macOS, Windows, Linux](https://img.shields.io/badge/macOS%20%7C%20Windows%20%7C%20Linux-30363D)](https://github.com/iPaste-app/iPaste/releases)&nbsp;[![Tauri 2](https://img.shields.io/badge/Tauri-2-24C8DB?logo=tauri&logoColor=24C8DB&labelColor=30363D)](https://tauri.app/)&nbsp;[![Giấy phép](https://img.shields.io/badge/license-Apache--2.0-6366F1?labelColor=30363D)](../LICENSE)&nbsp;[![LINUX DO](assets/linux-do.svg)](https://linux.do/)
 
-**[Tải iPaste](https://github.com/iPaste-app/iPaste/releases)** · [Trang web và hướng dẫn](https://ipaste.app/vi/)
+**[Tải iPaste](https://github.com/iPaste-app/iPaste/releases/latest)** &nbsp;·&nbsp; [Trang web và hướng dẫn](https://ipaste.app/vi/) &nbsp;·&nbsp; [GitHub Issues](https://github.com/iPaste-app/iPaste/issues)
 
-<details>
-<summary>Ngôn ngữ khác</summary>
+[English](../README.md) · [简体中文](README.zh-CN.md) · [繁體中文](README.zh-TW.md) · [日本語](README.ja.md) · [한국어](README.ko.md) · [Español](README.es.md) · [Français](README.fr.md) · [Deutsch](README.de.md) · [Português (Brasil)](README.pt-BR.md)<br>
+[Italiano](README.it.md) · [Русский](README.ru.md) · [Polski](README.pl.md) · [Türkçe](README.tr.md) · [Nederlands](README.nl.md) · [Bahasa Indonesia](README.id.md) · **Tiếng Việt** · [ไทย](README.th.md)
 
-[English](../README.md) · [简体中文](README.zh-CN.md) · [繁體中文](README.zh-TW.md) · [日本語](README.ja.md) · [한국어](README.ko.md) · [Español](README.es.md) · [Français](README.fr.md) · [Deutsch](README.de.md) · [Português (Brasil)](README.pt-BR.md) · [Italiano](README.it.md) · [Русский](README.ru.md) · [Polski](README.pl.md) · [Türkçe](README.tr.md) · [Nederlands](README.nl.md) · [Bahasa Indonesia](README.id.md) · [ไทย](README.th.md)
-
-</details>
+</div>
 
 ![Bảng tạm iPaste với menu chuột phải của một hình ảnh đang mở](assets/screenshots/vi/clipboard-menu.webp)
 
@@ -32,16 +31,21 @@ iPaste là ứng dụng quản lý bảng tạm miễn phí và mã nguồn mở
 
 ## Phím tắt thường dùng
 
-| Thao tác | Phím tắt mặc định |
-| --- | --- |
-| Mở danh sách bảng nhớ tạm | `Ctrl / Cmd + Shift + V` |
-| Mở Trung tâm ứng dụng | `Ctrl / Cmd + Shift + A` |
-| Mở Trình xác thực | `Ctrl / Cmd + Alt + A` |
-| Mở Light Docs | `Ctrl / Cmd + Alt + N` |
-| Đưa con trỏ vào ô tìm kiếm | `Ctrl / Cmd + F` |
-| Di chuyển giữa các thẻ bảng tạm | `↑` `↓` `←` `→` |
-| Dán nội dung đã chọn | `Enter` |
-| Đóng bảng điều khiển hoặc menu | `Esc` |
+| Thao tác | Windows / Linux (X11) | macOS |
+| --- | --- | --- |
+| Mở danh sách bảng nhớ tạm | `Ctrl + Shift + V` | `Cmd + Shift + V` |
+| Mở Trung tâm ứng dụng | `Ctrl + Shift + A` | `Cmd + Shift + A` |
+| Mở công cụ chụp màn hình, quay GIF hoặc video | `Alt + S` | `Option + S` |
+| Mở Trình xác thực | `Ctrl + Alt + A` | `Cmd + Option + A` |
+| Mở Light Docs | `Ctrl + Alt + N` | `Cmd + Option + N` |
+| Đưa con trỏ vào ô tìm kiếm | `Ctrl + F` | `Cmd + F` |
+| Chuyển đến lịch sử (1) hoặc danh mục (2–9) | `Ctrl + 1–9` | `Cmd + 1–9` |
+| Xem trước thẻ (giữ phím khi trỏ chuột vào thẻ) | `Ctrl` | `Cmd` |
+| Di chuyển giữa các thẻ bảng tạm | `←` `↑` `↓` `→` | `←` `↑` `↓` `→` |
+| Dán nội dung đã chọn | `Enter` | `Enter` |
+| Đóng bảng điều khiển hoặc menu | `Esc` | `Esc` |
+| Di chuyển vùng chụp 1 điểm ảnh | `←` `↑` `↓` `→` | `←` `↑` `↓` `→` |
+| Thoát chế độ chụp (xác nhận trước khi bỏ thay đổi) | `Esc` | `Esc` |
 
 ## Đóng góp
 

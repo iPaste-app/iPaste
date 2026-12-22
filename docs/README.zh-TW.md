@@ -1,20 +1,19 @@
+<div align="center">
+
+<a href="https://ipaste.app/zh-TW/"><img src="../src-tauri/icons/128x128@2x.png" width="108" height="108" alt="iPaste"></a>
+
 # iPaste
 
-[![GitHub Releases](https://img.shields.io/github/v/release/iPaste-app/iPaste?label=release)](https://github.com/iPaste-app/iPaste/releases/latest)
-[![平台](https://img.shields.io/badge/platform-macOS%20%7C%20Windows%20%7C%20Linux-blue)](https://github.com/iPaste-app/iPaste/releases)
-[![Tauri 2](https://img.shields.io/badge/built%20with-Tauri%202-24c8db)](https://tauri.app/)
-[![授權條款](https://img.shields.io/badge/license-Apache--2.0-green)](../LICENSE)
+**免費、開源、好用的多功能跨平台剪貼簿管理應用程式**
 
-iPaste 是一款免費、開放原始碼的剪貼簿管理工具，支援 macOS、Windows 和 Linux。
+[![GitHub Releases](https://img.shields.io/github/v/release/iPaste-app/iPaste?label=release&logo=github&labelColor=30363D&color=2563EB)](https://github.com/iPaste-app/iPaste/releases/latest)&nbsp;[![下載次數](https://img.shields.io/github/downloads/iPaste-app/iPaste/total?label=downloads&labelColor=30363D&color=0F766E)](https://github.com/iPaste-app/iPaste/releases)&nbsp;[![平台: macOS, Windows, Linux](https://img.shields.io/badge/macOS%20%7C%20Windows%20%7C%20Linux-30363D)](https://github.com/iPaste-app/iPaste/releases)&nbsp;[![Tauri 2](https://img.shields.io/badge/Tauri-2-24C8DB?logo=tauri&logoColor=24C8DB&labelColor=30363D)](https://tauri.app/)&nbsp;[![授權條款](https://img.shields.io/badge/license-Apache--2.0-6366F1?labelColor=30363D)](../LICENSE)&nbsp;[![LINUX DO](assets/linux-do.svg)](https://linux.do/)
 
-**[下載 iPaste](https://github.com/iPaste-app/iPaste/releases)** · [官方網站與使用指南](https://ipaste.app/zh-TW/)
+**[下載 iPaste](https://github.com/iPaste-app/iPaste/releases/latest)** &nbsp;·&nbsp; [官方網站與使用指南](https://ipaste.app/zh-TW/) &nbsp;·&nbsp; [GitHub Issues](https://github.com/iPaste-app/iPaste/issues)
 
-<details>
-<summary>其他語言</summary>
+[English](../README.md) · [简体中文](README.zh-CN.md) · **繁體中文** · [日本語](README.ja.md) · [한국어](README.ko.md) · [Español](README.es.md) · [Français](README.fr.md) · [Deutsch](README.de.md) · [Português (Brasil)](README.pt-BR.md)<br>
+[Italiano](README.it.md) · [Русский](README.ru.md) · [Polski](README.pl.md) · [Türkçe](README.tr.md) · [Nederlands](README.nl.md) · [Bahasa Indonesia](README.id.md) · [Tiếng Việt](README.vi.md) · [ไทย](README.th.md)
 
-[English](../README.md) · [简体中文](README.zh-CN.md) · [日本語](README.ja.md) · [한국어](README.ko.md) · [Español](README.es.md) · [Français](README.fr.md) · [Deutsch](README.de.md) · [Português (Brasil)](README.pt-BR.md) · [Italiano](README.it.md) · [Русский](README.ru.md) · [Polski](README.pl.md) · [Türkçe](README.tr.md) · [Nederlands](README.nl.md) · [Bahasa Indonesia](README.id.md) · [Tiếng Việt](README.vi.md) · [ไทย](README.th.md)
-
-</details>
+</div>
 
 ![iPaste 剪貼簿面板，已開啟圖片的右鍵選單](assets/screenshots/zh-TW/clipboard-menu.webp)
 
@@ -32,16 +31,21 @@ iPaste 是一款免費、開放原始碼的剪貼簿管理工具，支援 macOS�
 
 ## 常用快速鍵
 
-| 操作 | 預設快速鍵 |
-| --- | --- |
-| 開啟剪貼簿清單 | `Ctrl / Cmd + Shift + V` |
-| 開啟應用程式中心 | `Ctrl / Cmd + Shift + A` |
-| 開啟驗證器 | `Ctrl / Cmd + Alt + A` |
-| 開啟輕文件 | `Ctrl / Cmd + Alt + N` |
-| 將焦點移至搜尋欄 | `Ctrl / Cmd + F` |
-| 在剪貼簿卡片之間移動 | `↑` `↓` `←` `→` |
-| 貼上選取的內容 | `Enter` |
-| 關閉面板或選單 | `Esc` |
+| 操作 | Windows / Linux (X11) | macOS |
+| --- | --- | --- |
+| 開啟剪貼簿清單 | `Ctrl + Shift + V` | `Cmd + Shift + V` |
+| 開啟應用程式中心 | `Ctrl + Shift + A` | `Cmd + Shift + A` |
+| 開啟截圖工具（截圖、錄製 GIF 或影片） | `Alt + S` | `Option + S` |
+| 開啟驗證器 | `Ctrl + Alt + A` | `Cmd + Option + A` |
+| 開啟輕文件 | `Ctrl + Alt + N` | `Cmd + Option + N` |
+| 將焦點移至搜尋欄 | `Ctrl + F` | `Cmd + F` |
+| 切換至歷史記錄（1）或分類（2–9） | `Ctrl + 1–9` | `Cmd + 1–9` |
+| 預覽卡片（游標停在卡片上時按住） | `Ctrl` | `Cmd` |
+| 在剪貼簿卡片之間移動 | `←` `↑` `↓` `→` | `←` `↑` `↓` `→` |
+| 貼上選取的內容 | `Enter` | `Enter` |
+| 關閉面板或選單 | `Esc` | `Esc` |
+| 移動截圖選取範圍（每次 1 像素） | `←` `↑` `↓` `→` | `←` `↑` `↓` `→` |
+| 結束截圖（捨棄編輯前會要求確認） | `Esc` | `Esc` |
 
 ## 參與貢獻
 

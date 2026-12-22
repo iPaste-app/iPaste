@@ -1,20 +1,19 @@
+<div align="center">
+
+<a href="https://ipaste.app/pt-BR/"><img src="../src-tauri/icons/128x128@2x.png" width="108" height="108" alt="iPaste"></a>
+
 # iPaste
 
-[![GitHub Releases](https://img.shields.io/github/v/release/iPaste-app/iPaste?label=release)](https://github.com/iPaste-app/iPaste/releases/latest)
-[![Plataforma](https://img.shields.io/badge/platform-macOS%20%7C%20Windows%20%7C%20Linux-blue)](https://github.com/iPaste-app/iPaste/releases)
-[![Tauri 2](https://img.shields.io/badge/built%20with-Tauri%202-24c8db)](https://tauri.app/)
-[![Licença](https://img.shields.io/badge/license-Apache--2.0-green)](../LICENSE)
+**Um gerenciador de área de transferência multiplataforma, gratuito, de código aberto, versátil e fácil de usar.**
 
-O iPaste é um gerenciador de área de transferência gratuito e de código aberto para macOS, Windows e Linux.
+[![GitHub Releases](https://img.shields.io/github/v/release/iPaste-app/iPaste?label=release&logo=github&labelColor=30363D&color=2563EB)](https://github.com/iPaste-app/iPaste/releases/latest)&nbsp;[![Downloads](https://img.shields.io/github/downloads/iPaste-app/iPaste/total?label=downloads&labelColor=30363D&color=0F766E)](https://github.com/iPaste-app/iPaste/releases)&nbsp;[![Plataforma: macOS, Windows, Linux](https://img.shields.io/badge/macOS%20%7C%20Windows%20%7C%20Linux-30363D)](https://github.com/iPaste-app/iPaste/releases)&nbsp;[![Tauri 2](https://img.shields.io/badge/Tauri-2-24C8DB?logo=tauri&logoColor=24C8DB&labelColor=30363D)](https://tauri.app/)&nbsp;[![Licença](https://img.shields.io/badge/license-Apache--2.0-6366F1?labelColor=30363D)](../LICENSE)&nbsp;[![LINUX DO](assets/linux-do.svg)](https://linux.do/)
 
-**[Baixar o iPaste](https://github.com/iPaste-app/iPaste/releases)** · [Site e guias](https://ipaste.app/pt-BR/)
+**[Baixar o iPaste](https://github.com/iPaste-app/iPaste/releases/latest)** &nbsp;·&nbsp; [Site e guias](https://ipaste.app/pt-BR/) &nbsp;·&nbsp; [GitHub Issues](https://github.com/iPaste-app/iPaste/issues)
 
-<details>
-<summary>Outros idiomas</summary>
+[English](../README.md) · [简体中文](README.zh-CN.md) · [繁體中文](README.zh-TW.md) · [日本語](README.ja.md) · [한국어](README.ko.md) · [Español](README.es.md) · [Français](README.fr.md) · [Deutsch](README.de.md) · **Português (Brasil)**<br>
+[Italiano](README.it.md) · [Русский](README.ru.md) · [Polski](README.pl.md) · [Türkçe](README.tr.md) · [Nederlands](README.nl.md) · [Bahasa Indonesia](README.id.md) · [Tiếng Việt](README.vi.md) · [ไทย](README.th.md)
 
-[English](../README.md) · [简体中文](README.zh-CN.md) · [繁體中文](README.zh-TW.md) · [日本語](README.ja.md) · [한국어](README.ko.md) · [Español](README.es.md) · [Français](README.fr.md) · [Deutsch](README.de.md) · [Italiano](README.it.md) · [Русский](README.ru.md) · [Polski](README.pl.md) · [Türkçe](README.tr.md) · [Nederlands](README.nl.md) · [Bahasa Indonesia](README.id.md) · [Tiếng Việt](README.vi.md) · [ไทย](README.th.md)
-
-</details>
+</div>
 
 ![Área de transferência do iPaste com o menu de contexto de uma imagem aberto](assets/screenshots/pt-BR/clipboard-menu.webp)
 
@@ -32,16 +31,21 @@ O iPaste é um gerenciador de área de transferência gratuito e de código aber
 
 ## Atalhos de teclado mais usados
 
-| Ação | Atalho padrão |
-| --- | --- |
-| Abrir a lista da área de transferência | `Ctrl / Cmd + Shift + V` |
-| Abrir a Central de apps | `Ctrl / Cmd + Shift + A` |
-| Abrir o Autenticador | `Ctrl / Cmd + Alt + A` |
-| Abrir o Light Docs | `Ctrl / Cmd + Alt + N` |
-| Mover o foco para a busca | `Ctrl / Cmd + F` |
-| Navegar entre os cartões da área de transferência | `↑` `↓` `←` `→` |
-| Colar o conteúdo selecionado | `Enter` |
-| Fechar o painel ou o menu | `Esc` |
+| Ação | Windows / Linux (X11) | macOS |
+| --- | --- | --- |
+| Abrir a lista da área de transferência | `Ctrl + Shift + V` | `Cmd + Shift + V` |
+| Abrir a Central de apps | `Ctrl + Shift + A` | `Cmd + Shift + A` |
+| Abrir as ferramentas de captura (imagem, GIF ou vídeo) | `Alt + S` | `Option + S` |
+| Abrir o Autenticador | `Ctrl + Alt + A` | `Cmd + Option + A` |
+| Abrir o Light Docs | `Ctrl + Alt + N` | `Cmd + Option + N` |
+| Mover o foco para a busca | `Ctrl + F` | `Cmd + F` |
+| Ir para o histórico (1) ou uma categoria (2–9) | `Ctrl + 1–9` | `Cmd + 1–9` |
+| Pré-visualizar um cartão (segure a tecla ao passar o cursor) | `Ctrl` | `Cmd` |
+| Navegar entre os cartões da área de transferência | `←` `↑` `↓` `→` | `←` `↑` `↓` `→` |
+| Colar o conteúdo selecionado | `Enter` | `Enter` |
+| Fechar o painel ou o menu | `Esc` | `Esc` |
+| Mover a área de captura em 1 pixel | `←` `↑` `↓` `→` | `←` `↑` `↓` `→` |
+| Sair da captura (pede confirmação antes de descartar alterações) | `Esc` | `Esc` |
 
 ## Como contribuir
 

@@ -1,20 +1,19 @@
+<div align="center">
+
+<a href="https://ipaste.app/it/"><img src="../src-tauri/icons/128x128@2x.png" width="108" height="108" alt="iPaste"></a>
+
 # iPaste
 
-[![GitHub Releases](https://img.shields.io/github/v/release/iPaste-app/iPaste?label=release)](https://github.com/iPaste-app/iPaste/releases/latest)
-[![Piattaforma](https://img.shields.io/badge/platform-macOS%20%7C%20Windows%20%7C%20Linux-blue)](https://github.com/iPaste-app/iPaste/releases)
-[![Tauri 2](https://img.shields.io/badge/built%20with-Tauri%202-24c8db)](https://tauri.app/)
-[![Licenza](https://img.shields.io/badge/license-Apache--2.0-green)](../LICENSE)
+**Un gestore di appunti multipiattaforma gratuito, open source, versatile e facile da usare.**
 
-iPaste è un gestore di appunti gratuito e open source per macOS, Windows e Linux.
+[![GitHub Releases](https://img.shields.io/github/v/release/iPaste-app/iPaste?label=release&logo=github&labelColor=30363D&color=2563EB)](https://github.com/iPaste-app/iPaste/releases/latest)&nbsp;[![Download](https://img.shields.io/github/downloads/iPaste-app/iPaste/total?label=downloads&labelColor=30363D&color=0F766E)](https://github.com/iPaste-app/iPaste/releases)&nbsp;[![Piattaforma: macOS, Windows, Linux](https://img.shields.io/badge/macOS%20%7C%20Windows%20%7C%20Linux-30363D)](https://github.com/iPaste-app/iPaste/releases)&nbsp;[![Tauri 2](https://img.shields.io/badge/Tauri-2-24C8DB?logo=tauri&logoColor=24C8DB&labelColor=30363D)](https://tauri.app/)&nbsp;[![Licenza](https://img.shields.io/badge/license-Apache--2.0-6366F1?labelColor=30363D)](../LICENSE)&nbsp;[![LINUX DO](assets/linux-do.svg)](https://linux.do/)
 
-**[Scarica iPaste](https://github.com/iPaste-app/iPaste/releases)** · [Sito web e guide](https://ipaste.app/it/)
+**[Scarica iPaste](https://github.com/iPaste-app/iPaste/releases/latest)** &nbsp;·&nbsp; [Sito web e guide](https://ipaste.app/it/) &nbsp;·&nbsp; [GitHub Issues](https://github.com/iPaste-app/iPaste/issues)
 
-<details>
-<summary>Altre lingue</summary>
+[English](../README.md) · [简体中文](README.zh-CN.md) · [繁體中文](README.zh-TW.md) · [日本語](README.ja.md) · [한국어](README.ko.md) · [Español](README.es.md) · [Français](README.fr.md) · [Deutsch](README.de.md) · [Português (Brasil)](README.pt-BR.md)<br>
+**Italiano** · [Русский](README.ru.md) · [Polski](README.pl.md) · [Türkçe](README.tr.md) · [Nederlands](README.nl.md) · [Bahasa Indonesia](README.id.md) · [Tiếng Việt](README.vi.md) · [ไทย](README.th.md)
 
-[English](../README.md) · [简体中文](README.zh-CN.md) · [繁體中文](README.zh-TW.md) · [日本語](README.ja.md) · [한국어](README.ko.md) · [Español](README.es.md) · [Français](README.fr.md) · [Deutsch](README.de.md) · [Português (Brasil)](README.pt-BR.md) · [Русский](README.ru.md) · [Polski](README.pl.md) · [Türkçe](README.tr.md) · [Nederlands](README.nl.md) · [Bahasa Indonesia](README.id.md) · [Tiếng Việt](README.vi.md) · [ไทย](README.th.md)
-
-</details>
+</div>
 
 ![Pannello degli appunti di iPaste con il menu contestuale di un’immagine aperto](assets/screenshots/it/clipboard-menu.webp)
 
@@ -32,16 +31,21 @@ iPaste è un gestore di appunti gratuito e open source per macOS, Windows e Linu
 
 ## Scorciatoie da tastiera
 
-| Azione | Scorciatoia predefinita |
-| --- | --- |
-| Aprire l’elenco degli appunti | `Ctrl / Cmd + Shift + V` |
-| Aprire il Centro app | `Ctrl / Cmd + Shift + A` |
-| Aprire l’Autenticatore | `Ctrl / Cmd + Alt + A` |
-| Aprire Light Docs | `Ctrl / Cmd + Alt + N` |
-| Portare il cursore nella ricerca | `Ctrl / Cmd + F` |
-| Spostarsi tra le schede degli appunti | `↑` `↓` `←` `→` |
-| Incollare il contenuto selezionato | `Enter` |
-| Chiudere il pannello o il menu | `Esc` |
+| Azione | Windows / Linux (X11) | macOS |
+| --- | --- | --- |
+| Aprire l’elenco degli appunti | `Ctrl + Shift + V` | `Cmd + Shift + V` |
+| Aprire il Centro app | `Ctrl + Shift + A` | `Cmd + Shift + A` |
+| Apri gli strumenti di cattura per screenshot, GIF o video | `Alt + S` | `Option + S` |
+| Aprire l’Autenticatore | `Ctrl + Alt + A` | `Cmd + Option + A` |
+| Aprire Light Docs | `Ctrl + Alt + N` | `Cmd + Option + N` |
+| Portare il cursore nella ricerca | `Ctrl + F` | `Cmd + F` |
+| Passa alla cronologia (1) o a una categoria (2–9) | `Ctrl + 1–9` | `Cmd + 1–9` |
+| Anteprima della scheda (tieni premuto il tasto al passaggio del mouse) | `Ctrl` | `Cmd` |
+| Spostarsi tra le schede degli appunti | `←` `↑` `↓` `→` | `←` `↑` `↓` `→` |
+| Incollare il contenuto selezionato | `Enter` | `Enter` |
+| Chiudere il pannello o il menu | `Esc` | `Esc` |
+| Sposta l’area di cattura di un pixel | `←` `↑` `↓` `→` | `←` `↑` `↓` `→` |
+| Esci dalla cattura (chiede conferma prima di scartare le modifiche) | `Esc` | `Esc` |
 
 ## Come contribuire
 
