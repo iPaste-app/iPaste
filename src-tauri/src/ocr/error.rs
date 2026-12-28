@@ -8,9 +8,17 @@ use serde::Serialize;
     rename_all_fields = "camelCase"
 )]
 pub enum ImageOcrError {
-    ModelsMissing { missing_files: Vec<String> },
-    ModelsIncomplete { missing_files: Vec<String> },
-    RecognitionFailed { message: String },
+    #[cfg(target_os = "windows")]
+    ModelsMissing {
+        missing_files: Vec<String>,
+    },
+    #[cfg(target_os = "windows")]
+    ModelsIncomplete {
+        missing_files: Vec<String>,
+    },
+    RecognitionFailed {
+        message: String,
+    },
 }
 
 impl From<String> for ImageOcrError {
