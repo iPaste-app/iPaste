@@ -98,5 +98,10 @@ export function paintNumber(ctx: CanvasRenderingContext2D, m: Extract<Mark, { ki
   ctx.font = `700 ${m.style.fontSize}px ${family}`;
   ctx.textBaseline = "middle";
   ctx.textAlign = "center";
-  ctx.fillText(String(m.value), 0, 0, r * 1.65);
+  // The em box includes room for descenders that most digits don't use.
+  // Center the visible ink, falling back to the em midpoint on older canvases.
+  const label = String(m.value);
+  const metrics = ctx.measureText(label);
+  const y = (metrics.actualBoundingBoxAscent - metrics.actualBoundingBoxDescent) / 2;
+  ctx.fillText(label, 0, Number.isFinite(y) ? y : 0, r * 1.65);
 }

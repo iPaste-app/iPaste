@@ -63,7 +63,8 @@ export function useToolbarPopup(
   onBeforeUnmount(dismissHints);
 
   function dockPress(event: PointerEvent) {
-    if (active.value && event.button === 0 && !(event.target as Element).closest('[aria-haspopup="menu"]')) close(false);
+    // Let both menu triggers and the options toggle switch panels on click.
+    if (active.value && event.button === 0 && !(event.target as Element).closest("[aria-expanded]")) close(false);
   }
   function dismiss(event: MouseEvent) {
     if (!active.value) return;

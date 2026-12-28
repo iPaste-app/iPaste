@@ -7,7 +7,12 @@ mod pointer;
 use pixels::copy_bgra;
 #[path = "overlay.rs"]
 mod overlay;
-pub(crate) use overlay::{monitor_scales, position_overlay};
+pub(crate) use overlay::{configure_overlay, monitor_scales, position_overlay};
+#[path = "regions.rs"]
+mod regions;
+pub(crate) use regions::WindowRegions;
+#[path = "still.rs"]
+mod still;
 
 use super::{Desktop, Rect};
 use image::RgbaImage;
@@ -143,25 +148,76 @@ fn window_frame(hwnd: HWND) -> Option<Rect> {
 }
 
 pub(super) fn layout() -> Result<Desktop, String> {
-    unsafe extern "system" fn visit(hwnd: HWND, data: LPARAM) -> i32 {
-        if let Some(rect) = window_frame(hwnd) {
-            // Keep EnumWindows' Z order. The Vec outlives the synchronous enumeration.
-            unsafe { &mut *(data as *mut Vec<Rect>) }.push(rect);
-        }
-        1
-    }
+    let mut desktop = screen_layout()?;
+    read_windows(&mut desktop, None)?;
+    Ok(desktop)
+}
+
+pub(crate) fn screen_layout() -> Result<Desktop, String> {
     let _dpi = DpiScope::enter()?;
     let monitors = monitors()?;
-    let mut windows = Vec::new();
-    let data = (&mut windows as *mut Vec<Rect>) as LPARAM;
-    if unsafe { EnumWindows(Some(visit), data) } == 0 {
-        return Err(last_error("EnumWindows"));
-    }
     let mut cursor = POINT::default();
     if unsafe { GetPhysicalCursorPos(&mut cursor) } == 0 {
         return Err(last_error("GetPhysicalCursorPos"));
     }
-    Desktop::from_parts(monitors, windows, (cursor.x, cursor.y))
+    Desktop::from_parts(monitors, vec![], (cursor.x, cursor.y))
+}
+
+// Only still screenshots need child geometry. Collect it while GDI reads
+// the same desktop, not before the first pixel can be captured.
+pub(crate) fn capture_still(
+    desktop: &mut Desktop,
+    cursor: bool,
+) -> Result<(RgbaImage, Vec<WindowRegions>), String> {
+    desktop.bounds.validate()?;
+    let started = std::time::Instant::now();
+    let pending = still::begin(desktop.bounds, cursor);
+    let mut regions = Vec::new();
+    read_windows(desktop, Some(&mut regions))?;
+    let geometry = started.elapsed();
+    let image = match pending {
+        Some(reply) => reply.recv().map_err(|_| "Capture worker closed")??,
+        None => capture(desktop.bounds, cursor)?,
+    };
+    if cfg!(debug_assertions) {
+        eprintln!(
+            "[capture] still: geometry={} ms, frame total={} ms",
+            geometry.as_millis(),
+            started.elapsed().as_millis()
+        );
+    }
+    Ok((image, regions))
+}
+
+fn read_windows(
+    desktop: &mut Desktop,
+    mut regions: Option<&mut Vec<WindowRegions>>,
+) -> Result<(), String> {
+    unsafe extern "system" fn visit(hwnd: HWND, data: LPARAM) -> i32 {
+        if let Some(rect) = window_frame(hwnd) {
+            // Keep EnumWindows' Z order. The Vec outlives the synchronous enumeration.
+            unsafe { &mut *(data as *mut Vec<(HWND, Rect)>) }.push((hwnd, rect));
+        }
+        1
+    }
+    let _dpi = DpiScope::enter()?;
+    let mut windows = Vec::new();
+    let data = (&mut windows as *mut Vec<(HWND, Rect)>) as LPARAM;
+    if unsafe { EnumWindows(Some(visit), data) } == 0 {
+        return Err(last_error("EnumWindows"));
+    }
+    for (hwnd, bounds) in windows {
+        let Some(index) = desktop.add_window(bounds) else {
+            continue;
+        };
+        let Some(groups) = regions.as_mut() else {
+            continue;
+        };
+        if let Some(group) = WindowRegions::read(hwnd, index, bounds, desktop.windows[index]) {
+            groups.push(group);
+        }
+    }
+    Ok(())
 }
 
 struct ScreenDc(HDC);

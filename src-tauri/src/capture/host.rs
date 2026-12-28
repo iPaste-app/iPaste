@@ -12,24 +12,44 @@ use tauri::{
 };
 use tokio::sync::oneshot;
 
+#[cfg(windows)]
+pub(crate) mod activation;
+#[cfg(windows)]
+mod region;
+#[cfg(windows)]
+pub(crate) mod shared;
+
 #[derive(Default)]
 pub(crate) struct Session {
     pub(super) opening: AtomicBool,
     // Only construction takes this lock. Window callbacks only touch the slot.
     creation: Mutex<()>,
     slot: Mutex<Slot>,
+    #[cfg(windows)]
+    changed: std::sync::Condvar,
 }
 
 #[derive(Default)]
 struct Slot {
     sequence: u32,
+    warming: Option<Instant>,
     active: Option<Active>,
+    #[cfg(windows)]
+    retiring: bool,
+    #[cfg(windows)]
+    listening: bool,
 }
 
 struct Active {
     ticket: u32,
     frame: Frame,
     claimed: bool,
+    #[cfg(windows)]
+    shared_frame: Option<u32>,
+    #[cfg(windows)]
+    startup: Option<activation::Startup>,
+    #[cfg(windows)]
+    phase: activation::Phase,
     ready: Option<oneshot::Sender<()>>,
     started: Instant,
 }
@@ -49,6 +69,10 @@ impl Slot {
         if self.active.is_some() {
             return Err("Capture already active".into());
         }
+        #[cfg(windows)]
+        if self.retiring {
+            return Err("Capture window is closing".into());
+        }
         self.sequence = self.sequence.wrapping_add(1);
         let ticket = self.sequence;
         let (ready, receiver) = oneshot::channel();
@@ -56,6 +80,12 @@ impl Slot {
             ticket,
             frame,
             claimed: false,
+            #[cfg(windows)]
+            shared_frame: None,
+            #[cfg(windows)]
+            startup: None,
+            #[cfg(windows)]
+            phase: activation::Phase::Loading,
             ready: Some(ready),
             started,
         });
@@ -72,7 +102,7 @@ impl Slot {
     fn claim(&mut self) -> Option<Request> {
         let active = self.active.as_mut().filter(|a| !a.claimed)?;
         active.claimed = true;
-        trace(active.started, "editor ready");
+        trace(active.started, "host claimed frame");
         Some(Request {
             ticket: active.ticket,
             info: active.frame.info.clone(),
@@ -91,10 +121,51 @@ impl Slot {
         Ok(bytes)
     }
 
+    #[cfg(windows)]
+    fn accept_shared(&mut self, ticket: u32, frame_id: u32) -> Result<Vec<u8>, String> {
+        let active = self.current(ticket)?;
+        if !active.claimed
+            || active.frame.info.frame_id != frame_id
+            || active.shared_frame != Some(frame_id)
+        {
+            return Err("Capture frame expired".into());
+        }
+        active
+            .frame
+            .pixels
+            .take()
+            .ok_or_else(|| "Frame already consumed".into())
+    }
+
     fn release(&mut self, ticket: u32) -> Result<(), String> {
         self.current(ticket)?;
         self.active = None;
         Ok(())
+    }
+
+    // Keep this label unavailable until Tauri has removed both the old HWND
+    // and its WebView. No new ticket can be attached to a dying editor.
+    #[cfg(windows)]
+    fn retire(&mut self, ticket: u32) -> Result<(), String> {
+        // The safety watchdog deliberately cancelled this launch. A dropped
+        // sender is reserved for an actual, unexpected loss of the renderer.
+        if let Some(ready) = self.current(ticket)?.ready.take() {
+            let _ = ready.send(());
+        }
+        self.release(ticket)?;
+        self.retiring = true;
+        Ok(())
+    }
+
+    fn destroyed(&mut self) -> bool {
+        self.active = None;
+        #[cfg(windows)]
+        {
+            self.listening = false;
+            std::mem::take(&mut self.retiring)
+        }
+        #[cfg(not(windows))]
+        false
     }
 }
 
@@ -105,6 +176,36 @@ impl Session {
 
     pub(super) fn active(&self) -> bool {
         self.lock().active.is_some()
+    }
+
+    // Called only on the launch worker. If a pin has just taken over, don't
+    // treat the disappearing editor as an existing screenshot to refocus.
+    #[cfg(windows)]
+    pub(super) fn wait_for_handoff(&self, app: &AppHandle) -> Result<(), String> {
+        let (mut slot, _) = self
+            .changed
+            .wait_timeout_while(self.lock(), Duration::from_millis(600), |s| {
+                s.active
+                    .as_ref()
+                    .is_some_and(|a| a.phase == activation::Phase::Parked)
+            })
+            .map_err(err)?;
+        if let Some(a) = slot
+            .active
+            .as_ref()
+            .filter(|a| a.phase == activation::Phase::Parked)
+        {
+            // The owner is already hidden and clipped, but the old page has
+            // not confirmed unmount. Never attach a new frame to that page.
+            let ticket = a.ticket;
+            trace(a.started, "unmount stalled, replacing parked editor");
+            slot.retire(ticket)?;
+            drop(slot);
+            if let Some(window) = app.get_webview_window(LABEL) {
+                window.destroy().map_err(err)?;
+            }
+        }
+        Ok(())
     }
 
     pub(super) fn info(&self) -> Result<FrameInfo, String> {
@@ -120,21 +221,56 @@ impl Session {
     }
 
     pub(super) fn replace(&self, ticket: u32, frame: Frame) -> Result<(), String> {
-        self.lock().current(ticket)?.frame = frame;
+        let mut slot = self.lock();
+        let active = slot.current(ticket)?;
+        active.frame = frame;
         Ok(())
     }
 }
 
 // Cumulative times, never the image, window list or desktop coordinates.
-fn trace(started: Instant, stage: &str) {
+pub(super) fn trace(started: Instant, stage: &str) {
     if cfg!(debug_assertions) {
         eprintln!("[capture] +{} ms: {stage}", started.elapsed().as_millis());
+    }
+}
+
+// A renderer receiving a shared image must never navigate off the app origin.
+pub(super) fn local_navigation(app: &AppHandle) -> impl Fn(&tauri::Url) -> bool + Send + 'static {
+    let dev = app
+        .config()
+        .build
+        .dev_url
+        .clone()
+        .filter(|_| tauri::is_dev());
+    move |url| {
+        dev.as_ref().map_or_else(
+            || {
+                matches!(
+                    (url.scheme(), url.host_str(), url.port()),
+                    ("tauri", Some("localhost"), None)
+                        | ("http" | "https", Some("tauri.localhost"), None)
+                )
+            },
+            |origin| url.origin() == origin.origin(),
+        )
     }
 }
 
 fn editor(app: &AppHandle) -> Result<WebviewWindow, String> {
     let session = app.state::<Session>();
     let _creation = session.creation.lock().map_err(err)?;
+    #[cfg(windows)]
+    {
+        // Runs on a worker. Only a stalled editor now needs replacement.
+        let (slot, _) = session
+            .changed
+            .wait_timeout_while(session.lock(), Duration::from_secs(2), |s| s.retiring)
+            .map_err(err)?;
+        if slot.retiring {
+            return Err("Previous capture window did not close".into());
+        }
+    }
     if let Some(window) = app.get_webview_window(LABEL) {
         return Ok(window);
     }
@@ -152,13 +288,26 @@ fn editor(app: &AppHandle) -> Result<WebviewWindow, String> {
     .always_on_top(true)
     .resizable(false)
     .transparent(true)
+    .on_navigation(local_navigation(app))
     .disable_drag_drop_handler()
     .build()
     .map_err(err)?;
+    #[cfg(windows)]
+    if let Ok(hwnd) = window.hwnd() {
+        super::desktop::configure_overlay(hwnd.0);
+    }
     let app = app.clone();
     window.on_window_event(move |event| {
         if matches!(event, WindowEvent::Destroyed) {
-            app.state::<Session>().lock().active = None;
+            let session = app.state::<Session>();
+            let _renew = session.lock().destroyed();
+            #[cfg(windows)]
+            {
+                session.changed.notify_all();
+                if _renew {
+                    prewarm(app.clone());
+                }
+            }
         }
     });
     Ok(window)
@@ -166,10 +315,14 @@ fn editor(app: &AppHandle) -> Result<WebviewWindow, String> {
 
 #[cfg(windows)]
 pub(crate) fn prewarm(app: AppHandle) {
-    tauri::async_runtime::spawn(async move {
-        tokio::time::sleep(Duration::from_millis(500)).await;
-        // A failed prewarm is harmless: an actual capture retries construction.
-        let _ = tauri::async_runtime::spawn_blocking(move || editor(&app)).await;
+    // Creating a WebView from the setup thread can deadlock on Windows. Queue
+    // it immediately, but don't block the event loop or read the desktop.
+    app.state::<Session>().lock().warming = Some(Instant::now());
+    tauri::async_runtime::spawn_blocking(move || {
+        if let Err(cause) = editor(&app) {
+            app.state::<Session>().lock().warming = None;
+            eprintln!("[capture] prewarm failed: {cause}");
+        }
     });
 }
 
@@ -181,17 +334,46 @@ pub(super) struct Pending {
 
 impl Pending {
     pub(super) async fn wait(self) -> Result<(), String> {
+        #[cfg(windows)]
+        {
+            let (window, ticket) = (self.window.clone(), self.ticket);
+            tauri::async_runtime::spawn(async move {
+                // A hidden renderer may stop processing IPC, even after a
+                // successful claim. Wake only a known, already-loaded page.
+                for delay in [140, 260] {
+                    tokio::time::sleep(Duration::from_millis(delay)).await;
+                    if delay == 140 {
+                        activation::wake_if_loading(&window, ticket).await;
+                    }
+                    {
+                        let session = window.state::<Session>();
+                        let mut slot = session.lock();
+                        let Ok(active) = slot.current(ticket) else {
+                            return;
+                        };
+                        if active.claimed {
+                            return;
+                        }
+                        trace(active.started, "retrying editor notification");
+                    }
+                    let _ = window.emit_to(EventTarget::window(LABEL), "capture-available", ());
+                }
+            });
+        }
         match tokio::time::timeout(Duration::from_secs(30), self.ready).await {
             Ok(Ok(())) => Ok(()),
             Ok(Err(_)) => Err("Capture editor closed before loading".into()),
             Err(_) => {
-                let expired = self
+                #[cfg(windows)]
+                activation::expire_loading(&self.window, self.ticket);
+                #[cfg(not(windows))]
+                if self
                     .window
                     .state::<Session>()
                     .lock()
                     .release(self.ticket)
-                    .is_ok();
-                if expired {
+                    .is_ok()
+                {
                     let _ = self.window.destroy();
                 }
                 Err("Capture editor did not start".into())
@@ -200,19 +382,38 @@ impl Pending {
     }
 }
 
-pub(super) fn publish(app: &AppHandle, frame: Frame, started: Instant) -> Result<Pending, String> {
+pub(super) fn publish(
+    app: &AppHandle,
+    frame: Frame,
+    started: Instant,
+    #[cfg(windows)] startup: Option<activation::Startup>,
+) -> Result<Pending, String> {
     trace(started, "frame prepared");
     let window = editor(app)?;
     position(&window, &frame.info)?;
     trace(started, "window positioned");
     let session = app.state::<Session>();
-    let (ticket, ready) = session.lock().publish(frame, started)?;
+    let (ticket, ready) = {
+        let mut slot = session.lock();
+        let published = slot.publish(frame, started)?;
+        #[cfg(windows)]
+        {
+            slot.current(published.0)?.startup = startup;
+        }
+        published
+    };
     // The initial pull by a cold page and this wake-up race safely: claim is atomic.
     if let Err(error) = app.emit_to(EventTarget::window(LABEL), "capture-available", ()) {
-        let _ = session.lock().release(ticket);
-        let _ = window.destroy();
+        #[cfg(windows)]
+        activation::expire_loading(&window, ticket);
+        #[cfg(not(windows))]
+        {
+            let _ = session.lock().release(ticket);
+            let _ = window.destroy();
+        }
         return Err(err(error));
     }
+    trace(started, "editor notified");
     Ok(Pending {
         window,
         ticket,
@@ -228,6 +429,15 @@ pub(crate) fn capture_info(
 ) -> Result<Option<Request>, String> {
     require_host(&window)?;
     let mut slot = session.lock();
+    if initial {
+        #[cfg(windows)]
+        {
+            slot.listening = true;
+        }
+        if let Some(started) = slot.warming.take() {
+            trace(started, "prewarm: editor and listener ready");
+        }
+    }
     // A document reload has lost the old canvases and recording controls. Close
     // it rather than leaving an invisible active session or rereading the screen.
     if initial && slot.active.as_ref().is_some_and(|a| a.ready.is_none()) {
@@ -241,9 +451,80 @@ pub(crate) async fn capture_pixels(
     window: WebviewWindow,
     session: State<'_, Session>,
     ticket: u32,
+    frame_id: Option<u32>,
 ) -> Result<Response, String> {
     require_host(&window)?;
-    session.lock().pixels(ticket).map(Response::new)
+    let mut slot = session.lock();
+    #[cfg(windows)]
+    if let Some(id) = frame_id {
+        if slot.current(ticket)?.frame.info.frame_id != id {
+            return Err("Capture frame expired".into());
+        }
+    }
+    #[cfg(not(windows))]
+    let _ = frame_id;
+    slot.pixels(ticket).map(Response::new)
+}
+
+#[cfg(windows)]
+#[tauri::command]
+pub(crate) async fn capture_regions(
+    window: WebviewWindow,
+    session: State<'_, Session>,
+    frame_id: u32,
+    index: usize,
+) -> Result<Vec<super::desktop::Rect>, String> {
+    require_host(&window)?;
+    let target = {
+        let slot = session.lock();
+        let active = slot
+            .active
+            .as_ref()
+            .filter(|a| a.claimed && a.frame.info.frame_id == frame_id)
+            .ok_or("Capture frame expired")?;
+        active
+            .frame
+            .info
+            .window_regions
+            .iter()
+            .find(|g| g.index == index && g.probe)
+            .cloned()
+            .ok_or("Window not available")?
+    };
+    // An unresponsive provider must not block the renderer or create an
+    // unbounded queue of native workers, even across repeated captures.
+    static PROBES: tokio::sync::Semaphore = tokio::sync::Semaphore::const_new(2);
+    let probe = async move {
+        let permit = PROBES.acquire().await.map_err(err)?;
+        tauri::async_runtime::spawn_blocking(move || {
+            let _permit = permit;
+            target.refine()
+        })
+        .await
+        .map_err(err)
+    };
+    let areas = tokio::time::timeout(Duration::from_millis(550), probe)
+        .await
+        .unwrap_or_else(|_| Ok(vec![]))?;
+    let slot = session.lock();
+    if slot
+        .active
+        .as_ref()
+        .is_none_or(|a| a.frame.info.frame_id != frame_id)
+    {
+        return Err("Capture frame expired".into());
+    }
+    Ok(areas)
+}
+
+#[derive(serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct LoadTiming {
+    shared: bool,
+    transfer_ms: u32,
+    canvas_ms: u32,
+    wait_ms: u32,
+    mount_ms: u32,
 }
 
 #[tauri::command]
@@ -251,25 +532,52 @@ pub(crate) async fn present_capture(
     window: WebviewWindow,
     session: State<'_, Session>,
     ticket: u32,
-) -> Result<(), String> {
+    shared_frame_id: Option<u32>,
+    timing: Option<LoadTiming>,
+) -> Result<bool, String> {
     require_host(&window)?;
-    let (started, ready) = {
+    #[cfg(windows)]
+    if let Some(frame_id) = shared_frame_id {
+        let pixels = session.lock().accept_shared(ticket, frame_id)?;
+        drop(pixels);
+    }
+    #[cfg(not(windows))]
+    let _ = shared_frame_id;
+    let started = {
         let mut slot = session.lock();
         let active = slot.current(ticket)?;
-        if active.frame.pixels.is_some() {
+        if !active.claimed || active.frame.pixels.is_some() {
             return Err("Capture not loaded".into());
         }
-        (
-            active.started,
-            active.ready.take().ok_or("Capture already shown")?,
-        )
+        active.started
     };
     trace(started, "canvas mounted");
-    window.show().map_err(err)?;
-    let _ = window.set_focus();
-    trace(started, "window shown");
-    let _ = ready.send(());
-    Ok(())
+    if let Some(t) = timing.filter(|_| cfg!(debug_assertions)) {
+        eprintln!(
+            "[capture] {}: transfer={} ms, canvas={} ms, setup gap={} ms, mount={} ms",
+            if t.shared { "shared" } else { "ipc" },
+            t.transfer_ms,
+            t.canvas_ms,
+            t.wait_ms,
+            t.mount_ms
+        );
+    }
+    #[cfg(windows)]
+    return activation::present(&window, ticket).await;
+    #[cfg(not(windows))]
+    {
+        let ready = session
+            .lock()
+            .current(ticket)?
+            .ready
+            .take()
+            .ok_or("Capture already shown")?;
+        window.show().map_err(err)?;
+        let _ = window.set_focus();
+        trace(started, "window shown");
+        let _ = ready.send(());
+        Ok(true)
+    }
 }
 
 #[tauri::command]
@@ -279,10 +587,24 @@ pub(crate) async fn release_capture(
     ticket: u32,
 ) -> Result<(), String> {
     require_host(&window)?;
-    // The page has already hidden the overlay and unmounted its canvases.
-    session.lock().release(ticket)?;
+    #[cfg(windows)]
+    {
+        // Only a verified, hidden and input-clipped owner can be reused. Vue
+        // has now unmounted the old canvas, key handlers and recording state.
+        let mut slot = session.lock();
+        let active = slot.current(ticket)?;
+        if active.phase != activation::Phase::Parked {
+            return Err("Capture window was not parked".into());
+        }
+        slot.release(ticket)?;
+        drop(slot);
+        session.changed.notify_all();
+    }
     #[cfg(not(windows))]
-    window.destroy().map_err(err)?;
+    {
+        session.lock().release(ticket)?;
+        window.destroy().map_err(err)?;
+    }
     Ok(())
 }
 
@@ -304,6 +626,10 @@ mod tests {
                 monitors: vec![bounds],
                 #[cfg(windows)]
                 monitor_scales: vec![1.0],
+                #[cfg(windows)]
+                frame_id: u32::from(r),
+                #[cfg(windows)]
+                window_regions: vec![],
                 windows: vec![],
                 cursor: (-1, 0),
                 include_cursor: false,
@@ -345,6 +671,40 @@ mod tests {
         session.lock().release(new).unwrap();
         assert!(!session.active());
         assert!(session.info().is_err());
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn a_watchdog_retirement_cancels_the_wait_and_blocks_reuse_until_destroyed() {
+        let mut slot = Slot::default();
+        let (old, mut ready) = slot.publish(frame(1), Instant::now()).unwrap();
+        slot.retire(old).unwrap();
+        assert_eq!(ready.try_recv(), Ok(()));
+        assert!(slot.retiring);
+        assert!(slot.claim().is_none());
+        assert!(slot.publish(frame(2), Instant::now()).is_err());
+        assert!(slot.destroyed());
+        let (new, _ready) = slot.publish(frame(2), Instant::now()).unwrap();
+        assert_ne!(old, new);
+        assert!(slot.retire(old).is_err());
+        assert!(!slot.retiring);
+        assert_eq!(slot.claim().unwrap().ticket, new);
+        assert_eq!(slot.pixels(new).unwrap(), [2, 0, 0, 255]);
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn shared_acceptance_is_bound_to_the_claimed_frame_and_its_ticket() {
+        let mut slot = Slot::default();
+        let (ticket, _ready) = slot.publish(frame(8), Instant::now()).unwrap();
+        assert!(slot.accept_shared(ticket, 8).is_err());
+        slot.claim().unwrap();
+        assert!(slot.accept_shared(ticket, 8).is_err());
+        slot.current(ticket).unwrap().shared_frame = Some(8);
+        assert!(slot.accept_shared(ticket + 1, 8).is_err());
+        assert!(slot.accept_shared(ticket, 9).is_err());
+        assert_eq!(slot.accept_shared(ticket, 8).unwrap(), [8, 0, 0, 255]);
+        assert!(slot.accept_shared(ticket, 8).is_err());
     }
 
     #[test]

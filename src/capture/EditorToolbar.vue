@@ -21,14 +21,19 @@ const {
   main, popup, dock, popupStyle, needsToggle, manual, grab, startDrag, move,
 } = useToolbarPosition(props, menu);
 const { id, trigger, close, dockPress, dismiss } = useToolbarPopup(menu, main, popup);
-// Only an explicitly expanded inspector can overlap the drawing surface.
-const expanded = shallowRef(false);
-const folded = computed(() => !menu.value && needsToggle.value && !expanded.value);
+// Show each tool's presets immediately, even when the crop fills the display.
+// A canvas press can fold an overlapping panel; menus only replace it temporarily.
+const hideOverlay = shallowRef(false);
+const folded = computed(() => !menu.value && needsToggle.value && hideOverlay.value);
+const expanded = computed(() => !menu.value && !folded.value);
 function collapseOptions() {
-  expanded.value = false;
+  hideOverlay.value = true;
 }
-watch([() => props.tool, needsToggle], collapseOptions);
-watch(menu, next => { if (next) collapseOptions(); });
+function toggleOptions() {
+  hideOverlay.value = expanded.value;
+  close(false);
+}
+watch(() => props.tool, () => { hideOverlay.value = false; });
 defineExpose({ interacting: computed(() => Boolean(menu.value || grab.value)), collapseOptions });
 const layout = shallowRef(loadLayout());
 function reload(event: StorageEvent) {
@@ -69,15 +74,17 @@ function act(key: ToolbarAction) {
       <ShotButton v-if="needsToggle" :icon="glyph.options" :class="{ chosen: expanded }" data-annotation-style
         :aria-controls="menu ? undefined : `${id}-options`" :aria-expanded="expanded"
         :label="expanded ? tr('收起标注选项', 'Hide annotation options') : tr('展开标注选项', 'Show annotation options')"
-        @mousedown.prevent @click="close(false); expanded = !expanded" />
+        @mousedown.prevent @click="toggleOptions" />
       <ShotButton v-for="item in visibleTools" :key="item.key" :icon="item.icon" :active="item.key === tool" :label="item.name" @click="choose(item.key)" />
       <ShotButton v-if="groups.extraTools.length" v-bind="trigger('tools', toolLabel)" :icon="overflowIcon"
         :class="{ overflow: selectedExtra || !visibleTools.length }" :active="selectedExtra || menu?.kind === 'tools'" />
     </div>
     <span class="shot-divider" />
     <div class="shot-cluster" role="group" :aria-label="tr('编辑历史', 'History')">
-      <ShotButton :icon="glyph.undo" :label="tr('撤销', 'Undo')" :disabled="!state.undo" @click="layer?.undo()" />
-      <ShotButton :icon="glyph.redo" :label="tr('重做', 'Redo')" :disabled="!state.redo" @click="layer?.redo()" />
+      <ShotButton :icon="glyph.undo" :label="tr('撤销', 'Undo')" aria-keyshortcuts="Control+Z Meta+Z"
+        :disabled="!state.undo" @click="layer?.undo()" />
+      <ShotButton :icon="glyph.redo" :label="tr('重做', 'Redo')" aria-keyshortcuts="Control+Y Control+Shift+Z Meta+Shift+Z"
+        :disabled="!state.redo" @click="layer?.redo()" />
     </div>
     <span class="shot-divider" />
     <div class="shot-cluster" role="group" :aria-label="tr('快捷操作', 'Actions')">

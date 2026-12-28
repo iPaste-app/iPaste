@@ -435,15 +435,16 @@ test("removed actions disappear from stored layouts without changing pin order o
   const actions = [
     { key: "insert", visible: true }, { key: "join", visible: true },
     { key: "redact", visible: true }, { key: "pin", visible: false },
+    { key: "paste", visible: true },
   ];
   storage.set(layoutStorage, JSON.stringify({ actions }));
   const layout = loadLayout();
   assert.deepEqual(layout.actions.slice(0, 2), [actions[1], actions[3]]);
-  assert.ok(!layout.actions.some(item => ["insert", "redact"].includes(item.key)));
+  assert.ok(!layout.actions.some(item => ["insert", "redact", "paste"].includes(item.key)));
   await open();
   assert.equal(toolbarItem("pin").name, "钉图");
   assert.equal(t("context.pinImage"), "钉图");
-  assert.doesNotMatch(root.label(), /智能遮挡|插入剪贴板图片|贴到桌面/);
+  assert.doesNotMatch(root.label(), /智能遮挡|插入剪贴板图片|贴到桌面|直接粘贴/);
   checkPreview(root, layout);
 });
 

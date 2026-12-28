@@ -14,7 +14,10 @@ use tauri::{
     Emitter, Manager, WebviewWindow,
 };
 
-fn png<'a>(window: &WebviewWindow, request: &'a Request<'_>) -> Result<&'a [u8], String> {
+pub(super) fn png<'a>(
+    window: &WebviewWindow,
+    request: &'a Request<'_>,
+) -> Result<&'a [u8], String> {
     if !super::pins::is_pin(window) {
         require_editor(window)?;
     }

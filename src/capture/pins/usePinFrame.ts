@@ -1,50 +1,15 @@
 import { nextTick, ref, shallowRef, type CSSProperties } from "vue";
+import { invoke } from "@tauri-apps/api/core";
 import {
-  currentMonitor, cursorPosition, getAllWindows, getCurrentWindow, monitorFromPoint,
-  PhysicalPosition, PhysicalSize, primaryMonitor, type Monitor,
+  currentMonitor, cursorPosition, getCurrentWindow, monitorFromPoint,
+  PhysicalSize, primaryMonitor, type Monitor,
 } from "@tauri-apps/api/window";
+import type { Point } from "../geometry";
 import { tr } from "../text";
+import { fitPosition, imageStyle, panelBounds, shelfBounds, type Frame, type Panel, type Shelf } from "./pinLayout";
+import { usePinHover } from "./usePinHover";
 
-interface Frame {
-  position: PhysicalPosition;
-  size: PhysicalSize;
-}
-
-type Panel = "menu" | "ocr";
-// CSS pixels. OCR owns the window; only the editor's overlay needs a gutter.
-const panelSize = { menu: [240, 262], ocr: [980, 640] };
 const center = { x: 0.5, y: 0.5 };
-
-// Use physical pixels throughout: at 100% each source pixel covers one screen pixel.
-function fitPosition(x: number, y: number, size: PhysicalSize, area: Frame) {
-  function clamp(value: number, start: number, room: number) {
-    return Math.round(Math.min(start + Math.max(0, room), Math.max(start + Math.min(0, room), value)));
-  }
-  return new PhysicalPosition(
-    clamp(x, area.position.x, area.size.width - size.width),
-    clamp(y, area.position.y, area.size.height - size.height),
-  );
-}
-
-// A menu expands the pin in place. OCR replaces it, even for very large pins.
-function panelBounds(kind: Panel, pin: Frame, { workArea, scaleFactor }: Monitor): Frame {
-  const [width, height] = panelSize[kind];
-  function extent(logical: number, current: number, limit: number) {
-    const pixels = Math.ceil(logical * scaleFactor);
-    return Math.min(limit, kind === "ocr" ? pixels : Math.max(current, pixels));
-  }
-  const size = new PhysicalSize(
-    extent(width, pin.size.width, workArea.size.width),
-    extent(height, pin.size.height, workArea.size.height),
-  );
-  const pivot = kind === "ocr" ? .5 : 0;
-  const position = fitPosition(
-    pin.position.x + (pin.size.width - size.width) * pivot,
-    pin.position.y + (pin.size.height - size.height) * pivot,
-    size, workArea,
-  );
-  return { position, size };
-}
 
 async function display(atCursor = false): Promise<Monitor> {
   if (atCursor) {
@@ -59,23 +24,32 @@ async function display(atCursor = false): Promise<Monitor> {
 
 export function usePinFrame(report: (error: unknown) => void) {
   const win = getCurrentWindow();
+  const windows = window.__IPASTE_DESKTOP__?.os === "windows";
   const scale = ref(1);
   const locked = ref(false);
   const panel = ref<Panel | "opening-ocr">();
   const anchor = shallowRef({ x: 0, y: 0 });
   const canvasStyle = shallowRef<CSSProperties>();
+  const shelf = shallowRef<Shelf>();
   let original: HTMLCanvasElement;
   let previous: Frame | undefined;
   let zooming: Promise<void> | undefined;
   let pending = center;
   let press: PointerEvent | undefined;
+  const hover = usePinHover(
+    () => !!original && !panel.value && !press && !zooming,
+    () => !!shelf.value, showShelf, restore, report,
+  );
 
   async function bounds(): Promise<Frame> {
     const [position, size] = await Promise.all([win.outerPosition(), win.innerSize()]);
     return { position, size };
   }
 
-  async function place({ position, size }: Frame) {
+  async function place({ position, size, clip }: Frame) {
+    if (windows) return invoke<void>("place_capture_pin", {
+      anchor: { position: [position.x, position.y] }, width: size.width, height: size.height, clip,
+    });
     await win.setPosition(position);
     await win.setSize(size);
   }
@@ -87,14 +61,13 @@ export function usePinFrame(report: (error: unknown) => void) {
     );
   }
 
-  async function initialize(canvas: HTMLCanvasElement) {
+  async function initialize(canvas: HTMLCanvasElement, index: number) {
     original = canvas;
-    const [{ workArea, scaleFactor }, windows] = await Promise.all([display(true), getAllWindows()]);
+    const { workArea, scaleFactor } = await display(true);
     const { position, size } = workArea;
     scale.value = Math.min(1, size.width * 0.85 / canvas.width, size.height * 0.85 / canvas.height);
     const target = scaledSize();
-    const count = windows.filter(w => w.label.startsWith("capture-pin-")).length;
-    const offset = ((count - 1) % 7) * 22 * scaleFactor;
+    const offset = (index % 7) * 22 * scaleFactor;
     const x = position.x + (size.width - target.width) / 2 + offset;
     const y = position.y + (size.height - target.height) / 2 + offset;
     await place({ position: fitPosition(x, y, target, workArea), size: target });
@@ -103,53 +76,86 @@ export function usePinFrame(report: (error: unknown) => void) {
   // Collapse a stream of wheel events into the latest target. Never let two
   // position/size updates interleave, or a popup race the last zoom operation.
   async function flushZoom() {
+    await hover.stop();
+    if (shelf.value) await restore();
     let applied: number;
     do {
-      const [{ position, size }, { workArea }] = await Promise.all([bounds(), display()]);
-      const target = scaledSize();
-      const x = position.x + (size.width - target.width) * pending.x;
-      const y = position.y + (size.height - target.height) * pending.y;
+      await new Promise<number>(resolve => requestAnimationFrame(resolve));
       applied = scale.value;
+      const target = scaledSize();
+      const pivot = pending;
+      if (windows) {
+        await invoke("place_capture_pin", {
+          anchor: { pivot: [pivot.x, pivot.y] }, width: target.width, height: target.height,
+        });
+        continue;
+      }
+      const [{ position, size }, { workArea }] = await Promise.all([bounds(), display()]);
+      const x = position.x + (size.width - target.width) * pivot.x;
+      const y = position.y + (size.height - target.height) * pivot.y;
       await place({ position: fitPosition(x, y, target, workArea), size: target });
     } while (applied !== scale.value);
   }
 
   function zoom(value: number, pivot = center) {
-    if (locked.value || panel.value) return;
+    if (locked.value || panel.value || !original) return;
     const edge = Math.max(original.width, original.height);
     const min = Math.min(0.1, 48 / edge);
     const max = Math.max(1, Math.min(8, 16384 / edge));
-    scale.value = Math.min(max, Math.max(min, value));
+    const next = Math.min(max, Math.max(min, value));
+    if (next === scale.value) return;
+    scale.value = next;
     pending = pivot;
     zooming ??= flushZoom().catch(report).finally(() => { zooming = undefined; });
   }
 
   function wheel(event: WheelEvent) {
     const delta = event.deltaY * (event.deltaMode === 0 ? 1 : 32);
+    const box = (event.currentTarget as HTMLCanvasElement).getBoundingClientRect();
+    if (!box.width || !box.height) return;
     zoom(scale.value * Math.exp(-Math.max(-200, Math.min(200, delta)) / 720), {
-      x: event.clientX / innerWidth,
-      y: event.clientY / innerHeight,
+      x: (event.clientX - box.left) / box.width,
+      y: (event.clientY - box.top) / box.height,
     });
   }
 
   function down(event: PointerEvent) {
     if (locked.value || panel.value || event.button !== 0 || !event.isPrimary) return;
+    void hover.stop();
     press = event;
     const el = event.currentTarget as HTMLElement;
     el.setPointerCapture(event.pointerId);
     el.addEventListener("lostpointercapture", () => { press = undefined; }, { once: true });
   }
 
-  function move(event: PointerEvent) {
+  async function move(event: PointerEvent) {
     if (press?.pointerId !== event.pointerId || !(event.buttons & 1)) return;
     if (Math.hypot(event.screenX - press.screenX, event.screenY - press.screenY) < 4) return;
     press = undefined;
-    (event.currentTarget as HTMLElement).releasePointerCapture(event.pointerId);
-    if (!locked.value && !panel.value) void win.startDragging().catch(report);
+    const el = event.currentTarget as HTMLElement;
+    try {
+      await Promise.all([hover.stop(), zooming]);
+      if (shelf.value) await restore();
+      if (!el.hasPointerCapture(event.pointerId)) return;
+      el.releasePointerCapture(event.pointerId);
+      if (!locked.value && !panel.value) await win.startDragging();
+    } catch (error) { report(error); }
+  }
+
+  async function showShelf(point: Point, current: () => boolean) {
+    const [pin, monitor] = await Promise.all([bounds(), display()]);
+    if (!current()) return;
+    const target = shelfBounds(pin, monitor, point);
+    if (!target) return;
+    previous = pin;
+    canvasStyle.value = imageStyle(pin, target.position, monitor.scaleFactor);
+    shelf.value = target.shelf;
+    try { await place(target); }
+    catch (error) { await restore(); throw error; }
   }
 
   async function openPanel(kind: Panel, point?: MouseEvent) {
-    await zooming;
+    await Promise.all([hover.stop(), zooming]);
     const [current, monitor] = await Promise.all([bounds(), display()]);
     // When switching from the expanded menu, center and restore against the
     // original pin without briefly resizing the window back to the image.
@@ -157,16 +163,14 @@ export function usePinFrame(report: (error: unknown) => void) {
     const { position, size } = panelBounds(kind, pin, monitor);
     const changed = size.width !== current.size.width || size.height !== current.size.height ||
       position.x !== current.position.x || position.y !== current.position.y;
+    shelf.value = undefined;
     canvasStyle.value = undefined;
     if (kind === "menu") {
       const { scaleFactor } = monitor;
-      const left = (pin.position.x - position.x) / scaleFactor;
-      const top = (pin.position.y - position.y) / scaleFactor;
+      const left = (current.position.x - position.x) / scaleFactor;
+      const top = (current.position.y - position.y) / scaleFactor;
       if (point) anchor.value = { x: point.clientX + left, y: point.clientY + top };
-      if (changed) canvasStyle.value = {
-        left: `${left}px`, top: `${top}px`,
-        width: `${pin.size.width / scaleFactor}px`, height: `${pin.size.height / scaleFactor}px`,
-      };
+      if (changed || previous) canvasStyle.value = imageStyle(pin, position, scaleFactor);
     } else if (changed) {
       // Hide the pin before moving it, but measure the OCR preview only after resize.
       panel.value = "opening-ocr";
@@ -185,12 +189,19 @@ export function usePinFrame(report: (error: unknown) => void) {
     panel.value = kind;
   }
 
-  async function dismiss() {
+  async function restore() {
     if (previous) await place(previous);
     previous = undefined;
+    shelf.value = undefined;
     canvasStyle.value = undefined;
     panel.value = undefined;
   }
 
-  return { scale, locked, panel, anchor, canvasStyle, initialize, zoom, wheel, down, move, openPanel, dismiss };
+  async function dismiss() {
+    await Promise.all([hover.stop(), zooming]);
+    await restore();
+  }
+
+  return { scale, locked, panel, anchor, shelf, canvasStyle, initialize, zoom, wheel, down, move,
+    hover: hover.hover, leave: hover.leave, openPanel, dismiss };
 }

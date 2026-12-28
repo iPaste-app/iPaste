@@ -4,6 +4,10 @@ use super::{last_error, DpiScope, Rect};
 use std::ptr::null_mut;
 use windows_sys::Win32::{
     Foundation::{HWND, POINT, RECT},
+    Graphics::Dwm::{
+        DwmSetWindowAttribute, DWMWA_TRANSITIONS_FORCEDISABLED, DWMWA_WINDOW_CORNER_PREFERENCE,
+        DWMWCP_DONOTROUND,
+    },
     Graphics::Gdi::{ClientToScreen, MonitorFromRect, MONITOR_DEFAULTTONULL},
     UI::{
         HiDpi::{GetDpiForMonitor, MDT_EFFECTIVE_DPI},
@@ -13,6 +17,24 @@ use windows_sys::Win32::{
         },
     },
 };
+
+pub(crate) fn configure_overlay(hwnd: HWND) {
+    // No shell entrance/exit animation over a full-desktop transparent window.
+    for (attr, value) in [
+        (DWMWA_TRANSITIONS_FORCEDISABLED, 1),
+        (DWMWA_WINDOW_CORNER_PREFERENCE, DWMWCP_DONOTROUND),
+    ] {
+        // Best effort: older Windows builds don't support the corner preference.
+        unsafe {
+            DwmSetWindowAttribute(
+                hwnd,
+                attr as u32,
+                (&raw const value).cast(),
+                size_of::<i32>() as u32,
+            )
+        };
+    }
+}
 
 // Per-display DPI only sizes the controls. Never scale BitBlt's coordinates or
 // the frozen image by a monitor's DPI, including when the primary is on the right.

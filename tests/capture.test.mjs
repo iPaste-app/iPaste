@@ -78,10 +78,11 @@ const { createRenderer } = require("vue");
 const { outputFiles } = await build({
   stdin: { resolveDir: process.cwd(), contents: `
     export { useCapture } from "./src/capture/useCapture.ts";
+    export { shelfBounds, imageStyle } from "./src/capture/pins/pinLayout.ts";
     export { usePinFrame } from "./src/capture/pins/usePinFrame.ts";` },
   bundle: true, write: false, platform: "node", packages: "external", format: "cjs",
   plugins: [{ name: "capture-test", setup(builder) {
-    builder.onResolve({ filter: /\/i18n$/ }, () => ({ path: "language", namespace: "capture-test" }));
+    builder.onResolve({ filter: /\/i18n\/language$/ }, () => ({ path: "language", namespace: "capture-test" }));
     builder.onLoad({ filter: /.*/, namespace: "capture-test" }, () => ({ contents: 'export const currentLanguage = { value: "en" };' }));
   } }],
 });
@@ -144,6 +145,78 @@ test("window hit order, cross-monitor region, and cancel do not publish any orig
   await flush();
   assert.equal(storage.size, 0);
   assert.deepEqual(calls, [["capture_pixels", { ticket: 7 }], ["present_capture", { ticket: 7 }], ["finish"]]);
+});
+
+for (const marked of [false, true]) test(`pin delivers binary pixels and keeps the crop until ready (marked=${marked})`, async t => {
+  const { s, drag, calls } = await mount(t);
+  drag(200, 120, 250, 180);
+  const { x, y, width, height } = s.rect.value;
+  const reads = [];
+  const data = new Uint8ClampedArray(width * height * 4);
+  const ctx = { getImageData(...rect) { reads.push(rect); return { data }; } };
+  const composite = { width, height, getContext: () => ctx };
+  s.source.value.getContext = () => ctx;
+  s.layer.value = { inspector: { total: Number(marked) }, render: () => {
+    assert.equal(marked, true, "unmarked crops should skip compositing");
+    return composite;
+  } };
+  const ready = Promise.withResolvers();
+  mockIPC((cmd, bytes) => {
+    assert.equal(cmd, "pin_capture_pixels");
+    assert.equal(bytes, data.buffer);
+    return ready.promise;
+  });
+  s.action("pin");
+  await flush();
+  assert.deepEqual(reads, [[marked ? 0 : x, marked ? 0 : y, width, height]]);
+  assert.ok(!calls.some(([cmd]) => cmd === "finish"));
+  assert.equal(composite.width, marked ? 0 : width);
+  assert.equal(s.source.value.width, desktop.width);
+  ready.resolve();
+  await flush();
+  assert.deepEqual(calls.at(-1), ["finish"]);
+});
+
+test("window snapping resolves Z order before child panes, and wheel levels survive movement within a page", async t => {
+  const browser = { x: -700, y: 0, width: 275, height: 250 };
+  const page = { ...browser, y: 48, height: 202 };
+  const behind = { x: -690, y: 50, width: 120, height: 130 };
+  const { s, point, drag } = await mount(t, {
+    monitorScales: [1, 2], windows: [browser, desktop], windowRegions: [
+      { index: 0, areas: [page, { ...page }], probe: false }, { index: 1, areas: [behind], probe: false },
+    ],
+  });
+  const wheel = deltaY => s.switchWindowLevel({ ...point(60, 130), deltaY });
+  assert.deepEqual(s.visual.value, { ...page, x: 100, y: 248 });
+  wheel(-120);
+  s.move(point(61, 131));
+  assert.deepEqual(s.visual.value, { ...browser, x: 100, y: 200 });
+  wheel(120);
+  drag(60, 130, 60, 130);
+  assert.deepEqual(s.absolute.value, page);
+  wheel(-120);
+  assert.deepEqual(s.absolute.value, page);
+  s.back();
+  drag(60, 110, 60, 110); // Browser chrome, not the document.
+  assert.deepEqual(s.absolute.value, browser);
+  s.back();
+  drag(60, 130, 80, 150);
+  assert.deepEqual(s.absolute.value, { x: -680, y: 60, width: 40, height: 40 });
+});
+
+test("taskbar sections meet at a single physical edge and the wheel selects the complete bar", async t => {
+  const bar = { x: -800, y: 540, width: 800, height: 60 };
+  const apps = { ...bar, width: 625 }, tray = { ...bar, x: -175, width: 175 };
+  const { s, point, drag } = await mount(t, { windows: [bar], windowRegions: [{ index: 0, areas: [apps, tray], probe: false }] });
+  drag(312, 380, 312, 380);
+  assert.deepEqual(s.absolute.value, apps);
+  s.back();
+  drag(312.5, 380, 312.5, 380);
+  assert.deepEqual(s.absolute.value, tray);
+  s.back();
+  s.switchWindowLevel({ ...point(340, 380), deltaY: -1 });
+  drag(340, 380, 340, 380);
+  assert.deepEqual(s.absolute.value, bar);
 });
 
 test("multi-select masks all gaps, then switches from desktop capture to editing", async t => {
@@ -304,6 +377,74 @@ function mockPin(t, original, workArea, scaleFactor, onResize = () => {}) {
 
 const frameAt = (x, y, width, height) => ({ position: { x, y }, size: { width, height } });
 const leftMonitor = frameAt(-3840, 0, 3840, 2160);
+test("small pins restore their physical image before a burst of wheel ticks, with one placement per frame", async t => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const frames = [], placements = [];
+  globalThis.window = Object.assign(new EventTarget(), {
+    __IPASTE_DESKTOP__: { os: "windows" }, matchMedia: () => ({ matches: true }), setTimeout,
+  });
+  globalThis.requestAnimationFrame = fn => frames.push(fn);
+  mockWindows("capture-pin-42");
+  t.after(() => { clearMocks(); delete globalThis.requestAnimationFrame; delete globalThis.window; });
+  const monitor = { ...leftMonitor, workArea: leftMonitor, scaleFactor: 2 };
+  let bounds;
+  mockIPC(async (cmd, args) => {
+    switch (cmd) {
+      case "plugin:window|cursor_position": return { x: -40, y: 100 };
+      case "plugin:window|monitor_from_point": case "plugin:window|current_monitor": return monitor;
+      case "plugin:window|outer_position": return bounds.position;
+      case "plugin:window|inner_size": return bounds.size;
+      case "place_capture_pin":
+        placements.push(args);
+        if (args.anchor.position) bounds = frameAt(...args.anchor.position, args.width, args.height);
+        return;
+      default: assert.fail(cmd);
+    }
+  });
+  const pin = module.exports.usePinFrame(assert.fail);
+  await pin.initialize({ width: 72, height: 26 }, 0);
+  const original = bounds;
+  const pointer = { buttons: 0, clientX: 2, clientY: 5 };
+  pin.hover(pointer);
+  pin.leave();
+  t.mock.timers.tick(200);
+  await flush();
+  assert.equal(placements.length, 1, "passing over a pin must not resize it");
+  pin.hover(pointer);
+  t.mock.timers.tick(150);
+  await flush();
+  assert.equal(pin.shelf.value.vertical, false);
+  assert.equal(placements.at(-1).clip.length, 2);
+  pin.zoom(1.1); pin.zoom(1.25); pin.zoom(2, { x: 0.25, y: 0.75 });
+  await flush();
+  assert.deepEqual(bounds, original);
+  assert.equal(pin.shelf.value, undefined);
+  assert.equal(frames.length, 1);
+  frames.shift()(1);
+  await flush();
+  assert.deepEqual(placements.filter(p => p.anchor.pivot), [{ anchor: { pivot: [0.25, 0.75] }, width: 144, height: 52 }]);
+});
+
+for (const [name, original, dpi, vertical] of [
+  ["small crop at bottom right", frameAt(-66, 2128, 66, 32), 2, false],
+  ["thin strip along the top", frameAt(-3810, 0, 1600, 8), 1.5, false],
+  ["narrow strip on the right", frameAt(-12, 5, 12, 400), 1.25, true],
+  ["one pixel at top left", frameAt(-3840, 0, 1, 1), 2, false],
+]) test(`pin hover shelf stays outside the original pixels: ${name}`, () => {
+  const { shelfBounds, imageStyle } = module.exports;
+  const { position, size, shelf } = shelfBounds(original, { workArea: leftMonitor, scaleFactor: dpi }, { x: 0, y: 0 });
+  assert.equal(shelf.vertical, vertical);
+  assert.ok(position.x >= -3840 && position.y >= 0 && position.x + size.width <= 0 && position.y + size.height <= 2160);
+  const style = imageStyle(original, position, dpi);
+  const x = parseFloat(style.left), y = parseFloat(style.top);
+  assert.equal(position.x + Math.round(x * dpi), original.position.x);
+  assert.equal(position.y + Math.round(y * dpi), original.position.y);
+  const left = parseFloat(shelf.left), top = parseFloat(shelf.top);
+  const right = left + (vertical ? 34 : 90), bottom = top + (vertical ? 90 : 34);
+  assert.ok(left >= 0 && top >= 0 && right <= size.width / dpi && bottom <= size.height / dpi);
+  assert.ok(right <= x || bottom <= y || left >= x + parseFloat(style.width) || top >= y + parseFloat(style.height));
+});
+
 for (const [name, original, workArea, dpi, expected] of [
   ["small centered image", frameAt(-2020, 1030, 200, 100), leftMonitor, 2, frameAt(-2900, 440, 1960, 1280)],
   ["oversized image", frameAt(-3500, 50, 3000, 1800), leftMonitor, 1.25, frameAt(-2612, 550, 1225, 800)],

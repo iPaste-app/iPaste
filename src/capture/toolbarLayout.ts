@@ -15,7 +15,7 @@ const markup: AnnotationTool[] = [
   "line", "magnify", "spotlight", "bubble", "measure",
 ];
 const actions: ToolbarAction[] = [
-  "ocr", "scroll", "pin", "save", "paste", "category", "document", "style", "join", "gif", "video", "reselect", "size",
+  "ocr", "scroll", "pin", "save", "category", "document", "style", "join", "gif", "video", "reselect", "size",
 ];
 const desktopOnly = new Set<ToolbarKey>(["scroll", "gif", "video", "reselect"]);
 
@@ -25,9 +25,7 @@ export function toolbarItem<K extends ToolbarKey>(key: K): { key: K; name: strin
 }
 
 export function isSupported(key: ToolbarKey, edited = false) {
-  const platform = desktopPlatform();
-  if (key === "ocr") return platform.supportsImageOcr;
-  if (key === "paste" && platform.isWayland) return false;
+  if (key === "ocr") return desktopPlatform().supportsImageOcr;
   return !(edited && desktopOnly.has(key));
 }
 

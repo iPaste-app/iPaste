@@ -4,6 +4,7 @@ import {
   type Handle, type Point, type Rect, type Transform,
 } from "./geometry";
 import { useDesktopViewport } from "./useDesktopViewport";
+import { useWindowSnap } from "./useWindowSnap";
 import { maskImage, type FrameInfo, type SelectionMode } from "./frame";
 
 const LAST_REGION = "ipaste.capture.region";
@@ -17,6 +18,7 @@ export function useSelection(pick: (p: Point) => void, onError: (error: unknown)
   const rect = shallowRef<Rect | null>(null);
   const saved = shallowRef<Rect | null>(null);
   const regions = ref<Rect[]>([]);
+  const removedRegions: Rect[] = [];
   const trail = ref<Point[]>([]);
   const drag = shallowRef<Drag | null>(null);
   const pointer = shallowRef<Point>({ x: 0, y: 0 });
@@ -31,12 +33,8 @@ export function useSelection(pick: (p: Point) => void, onError: (error: unknown)
   const imageView = shallowRef<Transform>({ x: 0, y: 0, scale: 1 });
   const view = computed(() => edited.value ? imageView.value : desktopView.value);
   const pixel = computed(() => unproject(pointer.value, view.value, source.value ?? viewport.value));
-  const hover = computed(() => {
-    if (rect.value || drag.value || edited.value || mode.value !== "region" || !frame.value) return null;
-    const { windows, bounds } = frame.value;
-    const hit = windows.find(r => contains(r, { x: pixel.value.x + bounds.x, y: pixel.value.y + bounds.y }));
-    return hit ? offset(hit, bounds, -1) : displayRect.value;
-  });
+  const canSnap = computed(() => !rect.value && !drag.value && !edited.value && mode.value === "region");
+  const { hover, step } = useWindowSnap(frame, pixel, displayRect, canSnap);
   const selected = computed(() => Boolean(rect.value && !drag.value));
   const visual = computed(() => rect.value ?? hover.value);
   const box = computed(() => visual.value && project(visual.value, view.value));
@@ -50,7 +48,16 @@ export function useSelection(pick: (p: Point) => void, onError: (error: unknown)
     rect.value = null;
     mode.value = next;
     regions.value = [];
+    removedRegions.length = 0;
     trail.value = [];
+  }
+
+  function stepRegion(action: "undo" | "redo") {
+    const undo = action === "undo";
+    const region = (undo ? regions.value : removedRegions).pop();
+    if (!region) return false;
+    (undo ? removedRegions : regions.value).push(region);
+    return true;
   }
 
   function edit(image: HTMLCanvasElement) {
@@ -116,12 +123,18 @@ export function useSelection(pick: (p: Point) => void, onError: (error: unknown)
     try { edit(maskImage(source.value, regions.value)); } catch (error) { onError(error); }
   }
 
-  function point(event: PointerEvent) {
+  function point(event: PointerEvent | WheelEvent) {
     pointer.value = { x: event.clientX, y: event.clientY };
     if (!edited.value && (!rect.value || drag.value)) {
       const index = monitors.value.findIndex(m => contains(m, pointer.value));
       if (index >= 0) display.value = index;
     }
+  }
+
+  function switchWindowLevel(event: WheelEvent) {
+    if (!canSnap.value || !event.deltaY) return;
+    point(event);
+    step(event.deltaY);
   }
 
   function start(event: PointerEvent, kind: Drag["kind"] = "draw") {
@@ -173,7 +186,10 @@ export function useSelection(pick: (p: Point) => void, onError: (error: unknown)
       }
       trail.value = [];
     } else if (mode.value === "multi") {
-      if (rect.value) regions.value.push(rect.value);
+      if (rect.value) {
+        removedRegions.length = 0;
+        regions.value.push(rect.value);
+      }
       rect.value = null;
     } else if (!rect.value) rect.value = d.original ?? d.snap;
   }
@@ -211,6 +227,6 @@ export function useSelection(pick: (p: Point) => void, onError: (error: unknown)
   return {
     frame, source, edited, mode, rect, saved, regions, trail, drag, pointer, monitor, displayRect, hud, ratio,
     view, selected, pixel, box, visual, absolute, fit, edit, load, remember, clearSelection, select, nudge,
-    multiDone, start, move, end, cancelDrag, zoom, pan,
+    multiDone, stepRegion, start, move, end, cancelDrag, switchWindowLevel, zoom, pan,
   };
 }

@@ -85,6 +85,8 @@ function tooltipTargetFromEvent(event: Event) {
 }
 
 function updateTooltipAlignment(target: HTMLElement) {
+  const placement = target.closest<HTMLElement>("[data-tooltip-placement]")?.dataset.tooltipPlacement;
+  if (placement === "none") return hideTooltip();
   const tooltipText = tooltipTextFor(target);
   const view = viewport ?? {
     x: 0, y: 0, width: document.documentElement.clientWidth || window.innerWidth, height: window.innerHeight, zoom: 1,
@@ -92,12 +94,15 @@ function updateTooltipAlignment(target: HTMLElement) {
   const maxWidth = tooltipWidth(view);
   if (!tooltipText || maxWidth <= 0 || view.height <= 16) return hideTooltip();
 
+  const anchor = target.getBoundingClientRect();
+  if (!anchor.width || !anchor.height) return hideTooltip();
   const { element, arrow, text } = ensureTooltipElement();
   // Use the actual localized line breaks, padding and font metrics. Reading
   // offset dimensions also avoids feeding the previous HUD transform back in.
   if (text.textContent !== tooltipText) text.textContent = tooltipText;
   element.style.setProperty("--tooltip-max-width", `${maxWidth}px`);
-  const box = placeTooltip(view, target.getBoundingClientRect(), element.offsetWidth, element.offsetHeight);
+  const box = placeTooltip(view, anchor, element.offsetWidth, element.offsetHeight);
+  if (placement === "vertical" && box.side !== "top" && box.side !== "bottom") return hideTooltip();
   element.classList.toggle("global-tooltip-above", box.side === "top");
   element.classList.toggle("global-tooltip-capture", !!viewport || !!target.closest(".shot-root"));
   element.style.setProperty("--tooltip-scale", String(box.zoom));

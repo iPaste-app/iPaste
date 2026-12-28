@@ -53,8 +53,7 @@ export function placePanel(monitor: Rect, crop: Rect, dock: Rect, size: Size, me
   const slots = menu ? sides : inspectorSlots(sides, crop, width, center);
   const needed = menu ? Math.min(160, size.height) : size.height;
   let slot = slots.find(s => room(s) >= needed) ?? slots.reduce((a, b) => room(b) > room(a) ? b : a);
-  // Allow scrolling a short panel, but don't leave a sliver of controls. The
-  // overlay slot is only shown on explicit request from the dock.
+  // If only a sliver fits outside the crop, use a collapsible panel beside the dock.
   const overlay = !menu && room(slot) < Math.min(size.height, 88);
   if (overlay) slot = room(below) > room(above) ? below : above;
   const maxHeight = Math.max(0, room(slot));

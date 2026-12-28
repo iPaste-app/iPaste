@@ -11,8 +11,8 @@ import { nextItem, toolColumns } from "../src/capture/popup/layout.ts";
 const bundle = await build({
   entryPoints: ["src/capture/EditorToolbar.vue"], write: false, bundle: true, platform: "node", format: "cjs", packages: "external",
   plugins: [{ name: "popup", setup(builder) {
-    builder.onResolve({ filter: /\/(i18n|lib\/tooltips)$/ }, ({ path }) => ({ path, namespace: "stub" }));
-    builder.onLoad({ filter: /.*/, namespace: "stub" }, ({ path }) => ({ contents: path.endsWith("i18n")
+    builder.onResolve({ filter: /\/(i18n\/language|lib\/tooltips)$/ }, ({ path }) => ({ path, namespace: "stub" }));
+    builder.onLoad({ filter: /.*/, namespace: "stub" }, ({ path }) => ({ contents: path.endsWith("i18n/language")
       ? 'export const currentLanguage = { value: "en" }'
       : 'export function dismissTooltipWithin(el) { if (el?.contains(document.hint)) document.hint = null; }' }));
     builder.onLoad({ filter: /\.vue$/ }, ({ path: filename }) => {
@@ -37,7 +37,7 @@ class Host {
   all(match) { return [...(match(this) ? [this] : []), ...this.children.flatMap(el => el.all(match))]; }
   contains(el) { return !!el && (el === this || this.contains(el.parent)); }
   closest(selector) {
-    if (selector === '[aria-haspopup="menu"]' && this.props["aria-haspopup"]) return this;
+    if (selector === "[aria-expanded]" && this.props["aria-expanded"] != null) return this;
     return this.parent?.closest(selector);
   }
   focus() {
@@ -208,7 +208,7 @@ test("color presets apply in place without a dialog, dismiss layer or Escape int
   assert.ok(menu() && !byClass("options"));
 });
 
-test("a full-screen crop folds the inspector without dropping the tool or blocking the canvas", async t => {
+test("full-screen presets open with a tool from More and can fold without dropping the tool", async t => {
   const { props, find, click, byClass, events } = await mount(t);
   props.box = { ...props.monitor };
   props.layer = {
@@ -218,11 +218,9 @@ test("a full-screen crop folds the inspector without dropping the tool or blocki
   await click(tools);
   await click("Callout");
   const options = byClass("options");
-  assert.ok(options.props.inert && options.has("folded"));
-  assert.equal(find("Show annotation options").props["aria-controls"], options.props.id);
-  assert.equal(byClass("dismiss"), undefined);
-  await click("Show annotation options");
   assert.ok(!options.props.inert && !options.has("folded"));
+  assert.equal(find("Hide annotation options").props["aria-controls"], options.props.id);
+  assert.equal(byClass("dismiss"), undefined);
   await click("Red");
   await click("Hide annotation options");
   assert.ok(options.props.inert && options.has("folded"));
@@ -233,10 +231,31 @@ test("a full-screen crop folds the inspector without dropping the tool or blocki
   assert.ok(!byClass("popup").props.inert);
   await click(actions);
   assert.ok(byClass("options").props.inert);
+  await click("Show annotation options");
+  assert.ok(!byClass("options").props.inert);
   props.box = { x: 120, y: 200, width: 720, height: 150 };
   await nextTick();
   assert.ok(!byClass("options").props.inert);
   assert.equal(find("Show annotation options"), undefined);
+  assert.equal(find("Hide annotation options"), undefined);
+});
+
+test("all-display presets stay on the active screen and survive temporary menus", async t => {
+  const { props, click, byClass, dock } = await mount(t);
+  props.monitor = { x: 1920, y: 200, width: 1920, height: 1080 };
+  props.box = { x: 0, y: 0, width: 3840, height: 1280 };
+  await click("Pen");
+  const panel = byClass("options");
+  assert.ok(!panel.props.inert);
+  assert.ok(parseFloat(panel.props.style.left) >= props.monitor.x);
+  assert.equal(panel.props.style.transform, "translateY(-100%)");
+  assert.equal(parseFloat(panel.props.style.top), parseFloat(dock.props.style.top) - 8);
+  await click(actions);
+  await click(actions);
+  assert.ok(!byClass("options").props.inert);
+  await click(actions);
+  await click("Show annotation options");
+  assert.ok(!byClass("options").props.inert);
 });
 
 test("outside presses, context menus, Escape, storage changes and unmount dismiss without executing actions", async t => {
@@ -293,7 +312,8 @@ test("narrow menu is keyboard navigable and edited captures filter desktop-only 
   assert.deepEqual(events, ["measure"]);
   await click(actions);
   assert.equal(find("Record GIF"), undefined);
-  assert.ok(find("Paste into app"));
+  assert.equal(find("Paste into app"), undefined);
+  assert.ok(find("Save to category"));
   assert.equal(keyboard("Tab"), false);
   await nextTick();
   assert.equal(document.activeElement, find(actions));

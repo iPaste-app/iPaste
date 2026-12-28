@@ -6,7 +6,7 @@ import {
 } from "../src/capture/annotations/geometry.ts";
 import { append, createHistory, reorder, selection } from "../src/capture/annotations/history.ts";
 import { drawMarkerSample, markerPresets, markerStrokes } from "../src/capture/annotations/markers.ts";
-import { drawMark } from "../src/capture/annotations/marks.ts";
+import { drawMark, numberMark } from "../src/capture/annotations/marks.ts";
 import { composite, createPainter } from "../src/capture/annotations/render.ts";
 import { sanitize, styleFields, usePreferences } from "../src/capture/annotations/styles.ts";
 import { controls, handleAt, transform } from "../src/capture/annotations/transform.ts";
@@ -251,6 +251,24 @@ function canvasFixture(t) {
   return canvas;
 }
 
+test("number badges center the visible digit bounds on either side of the font midpoint", (t) => {
+  const canvas = canvasFixture(t);
+  for (const [value, fontSize, ascent, descent] of [[1, 24, 11, 7], [27, 32, 10, 13], [1234, 64, 24.5, 22], [8, 48]]) {
+    const output = canvas(), ctx = output.getContext("2d");
+    const badge = numberMark(1, value, { ...prefs.get("number"), fontSize }, point(150, 150));
+    ctx.measureText = label => {
+      assert.equal(label, String(value));
+      return { actualBoundingBoxAscent: ascent, actualBoundingBoxDescent: descent };
+    };
+    createPainter()(ctx, canvas(), bounds, [badge]);
+    const [label, x, y] = output.calls.find(call => call.name === "fillText").args;
+    assert.equal(label, String(value));
+    assert.equal(x, 0);
+    if (ascent === undefined) assert.equal(y, 0);
+    else assert.equal(ascent - y, descent + y);
+  }
+});
+
 test("multiline text, style and IME intermediate values form one edit; empty drafts do not enter history", (t) => {
   canvasFixture(t);
   const { editor, api, scene, drag, props } = fixture(t, "bubble");
@@ -433,15 +451,31 @@ test("legacy defaults snap to available presets without leaking markers to other
   assert.equal(usePreferences().get("highlight").marker, "brush");
 });
 
+test("a new capture starts with a 3px pen while preserving color and other tool widths", t => {
+  const key = "ipaste.capture.annotation-styles.v1";
+  const previous = storage.get(key);
+  t.after(() => previous ? storage.set(key, previous) : storage.delete(key));
+  storage.set(key, JSON.stringify({ pen: { color: "#1285ff", width: 6 }, arrow: { width: 8 } }));
+  const settings = usePreferences();
+  assert.equal(settings.get("pen").width, 3);
+  settings.remember("pen", { width: 10 });
+  settings.persist();
+  assert.equal(settings.get("pen").width, 10);
+  const next = usePreferences();
+  assert.equal(next.get("pen").width, 3);
+  assert.equal(next.get("pen").color, "#1285ff");
+  assert.equal(next.get("arrow").width, 8);
+});
+
 test("retired underlines do not turn the replacement nib into opaque hairlines", (t) => {
   const key = "ipaste.capture.annotation-styles.v1";
   const previous = storage.get(key);
   t.after(() => previous ? storage.set(key, previous) : storage.delete(key));
   for (const marker of ["double", "wave", "dots"]) {
-    storage.set(key, JSON.stringify({ highlight: { marker, width: 2, opacity: 90 }, pen: { width: 6 } }));
+    storage.set(key, JSON.stringify({ highlight: { marker, width: 2, opacity: 90 }, arrow: { width: 8 } }));
     const settings = usePreferences();
     assert.deepEqual(settings.get("highlight"), prefs.get("highlight"));
-    assert.equal(settings.get("pen").width, 6);
+    assert.equal(settings.get("arrow").width, 8);
   }
 });
 

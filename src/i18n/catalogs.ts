@@ -15,6 +15,7 @@ import { tr } from "./locales/tr";
 import { vi } from "./locales/vi";
 import { zhCN } from "./locales/zh-CN";
 import { zhTW } from "./locales/zh-TW";
+import type { Language } from "./supported";
 
 type Catalog = { label: string; locale?: string; messages: Record<I18nKey, string> };
 
@@ -36,14 +37,10 @@ export const catalogs = {
   id: { label: "Bahasa Indonesia", messages: id },
   vi: { label: "Tiếng Việt", messages: vi },
   th: { label: "ไทย", messages: th },
-} satisfies Record<string, Catalog>;
+} satisfies Record<Language, Catalog>;
 
-export type Language = keyof typeof catalogs;
+export { isSupportedLanguage, type Language } from "./supported";
 
 export function getCatalog(language: Language): Catalog {
   return catalogs[language];
-}
-
-export function isSupportedLanguage(value: unknown): value is Language {
-  return typeof value === "string" && Object.prototype.hasOwnProperty.call(catalogs, value);
 }

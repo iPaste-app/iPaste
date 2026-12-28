@@ -15,7 +15,7 @@ const bundle = await build({
   entryPoints: ["src/capture/annotations/AnnotationOptions.vue"], write: false, bundle: true,
   platform: "node", format: "cjs", packages: "external",
   plugins: [{ name: "inspector", setup(builder) {
-    builder.onResolve({ filter: /\/i18n$/ }, () => ({ path: "language", namespace: "stub" }));
+    builder.onResolve({ filter: /\/i18n\/language$/ }, () => ({ path: "language", namespace: "stub" }));
     builder.onLoad({ filter: /.*/, namespace: "stub" }, () => ({ contents: 'export const currentLanguage = { value: "en" }' }));
     builder.onLoad({ filter: /\.vue$/ }, ({ path: filename }) => {
       const { descriptor } = parse(readFileSync(filename, "utf8"), { filename });
@@ -111,6 +111,10 @@ test("all drawing tools expose increasing, in-range visual choices only for thei
       assert.equal(value, tool === "text" ? fontSizes.L : fontSizes.M);
     }
     if (name === width) assert.equal(choices.length, 5);
+    if (tool === "pen") {
+      assert.equal(value, 3);
+      assert.equal(pressed(choices[2]), true);
+    }
     let last = min - 1, lastPreview = 0;
     for (const button of choices) {
       const size = amount(button), sample = button.children[0];

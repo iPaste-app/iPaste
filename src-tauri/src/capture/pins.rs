@@ -1,4 +1,8 @@
+#[cfg(windows)]
+pub(crate) mod placement;
+pub(crate) mod transfer;
 mod tray;
+pub(crate) mod window;
 
 pub(crate) use tray::PinTray;
 
@@ -7,12 +11,9 @@ use serde::Deserialize;
 use std::{
     collections::HashMap,
     sync::{Mutex, MutexGuard},
-    time::Duration,
+    time::{Duration, Instant},
 };
-use tauri::{
-    ipc::Response, AppHandle, Emitter, Manager, WebviewUrl, WebviewWindow, WebviewWindowBuilder,
-    WindowEvent,
-};
+use tauri::{AppHandle, Emitter, EventTarget, Manager, WebviewWindow};
 use tokio::sync::oneshot;
 
 const PREFIX: &str = "capture-pin-";
@@ -21,16 +22,27 @@ const PREFIX: &str = "capture-pin-";
 // requesting webview can take its own image, and only once.
 struct Pin {
     image: Option<Vec<u8>>,
+    rgba: Option<[u32; 2]>,
+    claimed: bool,
+    #[cfg(windows)]
+    shared: bool,
+    started: Instant,
     loading: Option<oneshot::Sender<Result<(), String>>>,
     hidden: bool,
 }
 
 #[derive(Default)]
-pub(crate) struct Pins(Mutex<HashMap<String, Pin>>);
+pub(crate) struct Pins {
+    active: Mutex<HashMap<String, Pin>>,
+    #[cfg(windows)]
+    spare: tokio::sync::Mutex<Option<String>>,
+}
 
 impl Pins {
     fn entries(&self) -> MutexGuard<'_, HashMap<String, Pin>> {
-        self.0.lock().unwrap_or_else(|error| error.into_inner())
+        self.active
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
     }
 }
 
@@ -45,8 +57,7 @@ fn remove_pin(app: &AppHandle, label: &str) {
     let empty = {
         let pins = app.state::<Pins>();
         let mut entries = pins.entries();
-        entries.remove(label);
-        entries.is_empty()
+        entries.remove(label).is_some() && entries.is_empty()
     };
     if empty {
         app.state::<AppState>().tray.pins.set_enabled(false);
@@ -55,67 +66,56 @@ fn remove_pin(app: &AppHandle, label: &str) {
 
 #[tauri::command]
 pub(crate) async fn pin_capture_image(app: AppHandle, data_url: String) -> Result<(), String> {
+    let started = Instant::now();
     let image = super::decode_image(&data_url)?;
     drop(data_url);
-    let label = format!("{PREFIX}{}", uuid::Uuid::new_v4());
+    show(&app, image, None, started).await
+}
+
+fn trace(started: Instant, stage: &str) {
+    if cfg!(debug_assertions) {
+        eprintln!("[pin] +{} ms: {stage}", started.elapsed().as_millis());
+    }
+}
+
+async fn show(
+    app: &AppHandle,
+    image: Vec<u8>,
+    rgba: Option<[u32; 2]>,
+    started: Instant,
+) -> Result<(), String> {
+    let (window, warm) = window::acquire(app).await?;
+    trace(started, if warm { "warm window" } else { "new window" });
+    let label = window.label();
     let (sender, ready) = oneshot::channel();
     app.state::<Pins>().entries().insert(
-        label.clone(),
+        label.to_owned(),
         Pin {
             image: Some(image),
+            rgba,
+            started,
+            claimed: false,
+            #[cfg(windows)]
+            shared: false,
             loading: Some(sender),
             hidden: false,
         },
     );
-
-    let window = WebviewWindowBuilder::new(
-        &app,
-        &label,
-        WebviewUrl::App("index.html?window=capture-pin".into()),
-    )
-    .title("iPaste")
-    .visible(false)
-    .focused(false)
-    .transparent(true)
-    .disable_drag_drop_handler()
-    .decorations(false)
-    .shadow(false)
-    .resizable(false)
-    .maximizable(false)
-    .minimizable(false)
-    .always_on_top(true)
-    .skip_taskbar(true)
-    .build()
-    .map_err(|error| {
-        remove_pin(&app, &label);
-        error.to_string()
-    })?;
-    window.on_window_event(move |event| {
-        if matches!(event, WindowEvent::Destroyed) {
-            remove_pin(&app, &label);
-        }
-    });
-
-    // The caller can safely dismiss the editor once the image has decoded and
-    // been displayed. A failed webview bootstrap mustn't leave a hidden window.
-    let result = match tokio::time::timeout(Duration::from_secs(30), ready).await {
-        Ok(Ok(result)) => result,
-        Ok(Err(_)) => return Err("Pin closed before loading".into()),
-        Err(_) => Err("Pin window timed out".into()),
+    // A cold page also pulls on mount. The claim in transfer is atomic, so
+    // notification and initial load can race without consuming the image twice.
+    let result = match window.emit_to(EventTarget::window(label), "capture-pin-available", ()) {
+        Err(error) => Err(error.to_string()),
+        Ok(()) => match tokio::time::timeout(Duration::from_secs(15), ready).await {
+            Ok(Ok(result)) => result,
+            Ok(Err(_)) => Err("Pin closed before loading".into()),
+            Err(_) => Err("Pin window timed out".into()),
+        },
     };
     if result.is_err() {
+        remove_pin(app, label);
         let _ = window.destroy();
     }
     result
-}
-
-#[tauri::command]
-pub(crate) fn take_capture_pin(window: WebviewWindow) -> Result<Response, String> {
-    window
-        .try_state::<Pins>()
-        .and_then(|pins| pins.entries().get_mut(window.label())?.image.take())
-        .map(Response::new)
-        .ok_or_else(|| "No pending capture for this window".into())
 }
 
 #[derive(Clone, Copy, Deserialize)]
@@ -138,11 +138,17 @@ pub(crate) fn capture_pin_action(window: WebviewWindow, action: PinAction) -> Re
     }
     match action {
         Ready | Failed => {
-            let (sender, hidden) = {
+            let (sender, hidden, started) = {
                 let pins = window.state::<Pins>();
                 let mut entries = pins.entries();
                 let pin = entries.get_mut(window.label()).ok_or("Unknown pin")?;
-                (pin.loading.take().ok_or("Pin already loaded")?, pin.hidden)
+                // A shared mapping kept the original alive for binary fallback.
+                pin.image = None;
+                (
+                    pin.loading.take().ok_or("Pin already loaded")?,
+                    pin.hidden,
+                    pin.started,
+                )
             };
             let result = if matches!(action, Failed) {
                 Err("Could not load capture image".into())
@@ -154,6 +160,14 @@ pub(crate) fn capture_pin_action(window: WebviewWindow, action: PinAction) -> Re
                     window.show().map_err(|e| e.to_string())
                 }
             };
+            trace(
+                started,
+                if result.is_ok() {
+                    "pin ready"
+                } else {
+                    "pin failed"
+                },
+            );
             let _ = sender.send(result);
             Ok(())
         }

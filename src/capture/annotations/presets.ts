@@ -14,6 +14,7 @@ export function colorPresets(highlight = false): readonly { color: string; tone:
 
 export const presetFields = ["width", "fontSize", "blockSize", "opacity", "zoom"] as const;
 export type PresetField = typeof presetFields[number];
+export const defaultPenWidth = 3;
 export const fontScale = { small: 24, medium: 32, large: 48, extraLarge: 64 } as const;
 export const fontSizeLabels: Readonly<Record<number, readonly [string, string]>> = {
   [fontScale.small]: ["小", "S"], [fontScale.medium]: ["中", "M"],
@@ -40,7 +41,7 @@ export function sizePresets(field: PresetField, kind: Inspector["kind"], marker?
 
   switch (kind) {
     case "mosaic": return steps("dot", [8, 16, 32, 48, 64]);
-    case "pen": return steps("dot", [1, 3, 6, 10, 16]);
+    case "pen": return steps("dot", [1, 2, defaultPenWidth, 6, 10]);
     case "magnify": return steps("dot", [1, 2, 3, 5, 8]);
     default: return steps("dot", [1, 2, 4, 8, 12]);
   }

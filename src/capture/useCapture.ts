@@ -3,15 +3,18 @@ import { invoke } from "@tauri-apps/api/core";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import type { AnnotationChange, AnnotationLayerApi, AnnotationTool } from "./annotations/types";
 import { formatColor, type ColorFormat } from "./color";
-import { context, loadFrame, type CaptureRequest, type EditorAction, type DialogMode } from "./frame";
+import { context, loadFrame, type CaptureRequest, type EditorAction, type DialogMode, type FinishCapture, type LoadedFrame } from "./frame";
 import { full, type Point, type Rect } from "./geometry";
 import type { LiveOptions } from "./live/useLiveCapture";
 import type { RecordingMode, RecordingPlan } from "./recording/options";
 import { deliver } from "./outputs/actions";
+import { pinSelection } from "./pins/transfer";
+import { guardPreview } from "./preview";
 import { tr } from "./text";
 import { useSelection } from "./useSelection";
 
-export function useCapture(request: CaptureRequest, close: () => Promise<void>) {
+export function useCapture(request: CaptureRequest, finish: FinishCapture, prepared?: LoadedFrame) {
+  const setupStarted = performance.now();
   const win = getCurrentWindow();
   const busy = ref(false);
   const error = ref("");
@@ -26,7 +29,22 @@ export function useCapture(request: CaptureRequest, close: () => Promise<void>) 
   const selection = useSelection(pick, report);
   const { source, rect, frame, mode, edited, regions, absolute, clearSelection, remember } = selection;
   const cursor = computed(() => !!frame.value?.includeCursor);
+  // Don't start a second WebView on the shortcut path. Once a selection is
+  // confirmed we can prepare a blank pin in parallel with the user's edits.
+  if (request.info.frameId != null) {
+    watch(selection.selected, selected => {
+      if (selected) void invoke("prepare_capture_pin").catch(() => {});
+    }, { once: true, flush: "post" });
+  }
   let errorTimer: number | undefined;
+  let stopPreview: (() => void) | undefined;
+  let closing = false;
+
+  function close(state?: "parked") {
+    closing = true;
+    stopPreview?.();
+    return finish(state);
+  }
 
   function report(cause: unknown) {
     error.value = cause instanceof Error ? cause.message : String(cause);
@@ -41,9 +59,9 @@ export function useCapture(request: CaptureRequest, close: () => Promise<void>) 
     finally { busy.value = false; }
   }
 
-  async function complete() {
+  async function complete(state?: "parked") {
     remember();
-    await close();
+    await close(state);
   }
   async function reveal() {
     await nextTick();
@@ -58,13 +76,28 @@ export function useCapture(request: CaptureRequest, close: () => Promise<void>) 
       } finally { await reveal(); }
     });
   }
-  // The host stays hidden until the canvas is mounted. The first visible
-  // frame is already interactive, with no transient blocking spinner.
+  // Only a focused, drawable editor can request desktop-wide input on Windows.
   onMounted(async () => {
     try {
-      selection.load(await loadFrame(request));
+      const loaded = prepared ?? await loadFrame(request);
+      selection.load(loaded);
       await nextTick();
-      await invoke("present_capture", { ticket: request.ticket });
+      const { shared, transferMs, canvasMs, written } = loaded;
+      // The editor is already imported. This gap now measures scheduling only.
+      const mounting = Math.max(setupStarted, written);
+      const timing = {
+        shared, transferMs, canvasMs,
+        waitMs: Math.round(mounting - written), mountMs: Math.round(performance.now() - mounting),
+      };
+      const { ticket } = request;
+      const shown = await invoke<boolean>("present_capture", {
+        ticket, ...(loaded.info.frameId == null ? {} : { timing }),
+        ...(shared ? { sharedFrameId: loaded.info.frameId } : {}),
+      });
+      if (shown === false) return close(); // Esc while the native window was still hidden.
+      if (!closing && loaded.info.frameId != null && source.value === loaded.source) {
+        stopPreview = guardPreview(ticket, loaded.source, close);
+      }
     } catch (cause) {
       // A failed transfer must never leave a transparent, input-blocking overlay.
       console.error("Capture setup failed", cause);
@@ -77,6 +110,7 @@ export function useCapture(request: CaptureRequest, close: () => Promise<void>) 
     for (const canvas of previous) if (canvas && !current.includes(canvas)) canvas.width = 0;
   }, { flush: "post" });
   onUnmounted(() => {
+    stopPreview?.();
     clearTimeout(errorTimer);
     if (dialog.value) dialog.value.image.width = 0;
     if (source.value) source.value.width = 0;
@@ -138,12 +172,13 @@ export function useCapture(request: CaptureRequest, close: () => Promise<void>) 
         return;
       }
       if (!layer.value) return;
-      const image = layer.value.render();
       if (key === "pin") {
-        await invoke("pin_capture_image", { dataUrl: image.toDataURL("image/png") });
-        return complete();
+        if (!source.value || !rect.value) return;
+        const parked = await pinSelection(request.ticket, source.value, rect.value, layer.value);
+        return complete(parked ? "parked" : undefined);
       }
-      if (key === "copy" || key === "paste" || key === "save") {
+      const image = layer.value.render();
+      if (key === "copy" || key === "save") {
         if (await deliver(key, image)) await complete();
         return;
       }
@@ -151,12 +186,19 @@ export function useCapture(request: CaptureRequest, close: () => Promise<void>) 
     });
   }
 
+  function stepHistory(action: "undo" | "redo") {
+    if (mode.value === "multi") return selection.stepRegion(action);
+    if (!selection.selected.value || !layer.value || !history.value[action]) return false;
+    layer.value[action]();
+    return true;
+  }
+
   function back() {
     if (busy.value || live.value || dialog.value) return;
     if (setup.value) setup.value = undefined;
     else if (sizeOpen.value) sizeOpen.value = false;
     else if (tool.value !== "none") tool.value = "none";
-    else if (regions.value.length) regions.value.pop();
+    else if (regions.value.length) stepHistory("undo");
     else if (!edited.value && (rect.value || mode.value !== "region")) clearSelection();
     else void close();
   }
@@ -166,6 +208,6 @@ export function useCapture(request: CaptureRequest, close: () => Promise<void>) 
   }
   return {
     ...selection, tool, layer, history, dialog, busy, live, sizeOpen, format, error, cursor,
-    close, complete, retake, applyImage, finishScroll, setup, beginRecording, action, back, selectDisplay,
+    close, complete, retake, applyImage, finishScroll, setup, beginRecording, action, back, stepHistory, selectDisplay,
   };
 }

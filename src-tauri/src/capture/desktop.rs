@@ -17,7 +17,10 @@ mod platform;
 #[cfg(target_os = "macos")]
 pub(crate) use platform::coordinate_scale;
 #[cfg(windows)]
-pub(crate) use platform::{monitor_scales, position_overlay, VideoSource};
+pub(crate) use platform::{
+    capture_still, configure_overlay, monitor_scales, position_overlay, screen_layout, VideoSource,
+    WindowRegions,
+};
 
 #[cfg(not(windows))]
 pub(crate) struct VideoSource {
@@ -112,21 +115,29 @@ impl Desktop {
             )
             .ok_or("Invalid display geometry")?;
         }
-        let windows = windows
-            .into_iter()
-            .filter_map(|window| window.intersection(bounds))
-            .filter(|window| {
-                monitors
-                    .iter()
-                    .any(|screen| screen.intersection(*window).is_some())
-            })
-            .collect();
-        Ok(Self {
+        let mut desktop = Self {
             bounds,
             monitors,
-            windows,
+            windows: Vec::with_capacity(windows.len()),
             cursor,
-        })
+        };
+        for window in windows {
+            desktop.add_window(window);
+        }
+        Ok(desktop)
+    }
+
+    fn add_window(&mut self, window: Rect) -> Option<usize> {
+        let clipped = window.intersection(self.bounds)?;
+        if !self
+            .monitors
+            .iter()
+            .any(|screen| screen.intersection(clipped).is_some())
+        {
+            return None;
+        }
+        self.windows.push(clipped);
+        Some(self.windows.len() - 1)
     }
 }
 

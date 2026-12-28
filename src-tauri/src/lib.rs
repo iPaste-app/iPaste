@@ -113,8 +113,22 @@ pub fn run() {
             capture::edit_capture_image,
             capture::host::capture_info,
             capture::host::present_capture,
+            #[cfg(windows)]
+            capture::host::activation::park_capture,
+            #[cfg(windows)]
+            capture::host::activation::capture_preview_status,
+            #[cfg(windows)]
+            capture::host::activation::capture_painted,
+            #[cfg(windows)]
+            capture::host::activation::capture_responsive,
             capture::host::release_capture,
             capture::host::capture_pixels,
+            #[cfg(windows)]
+            capture::host::shared::share_capture_pixels,
+            #[cfg(windows)]
+            capture::host::shared::accept_capture_pixels,
+            #[cfg(windows)]
+            capture::host::capture_regions,
             capture::retake_capture,
             capture::restore_capture,
             capture::clipboard::capture_clipboard_images,
@@ -128,7 +142,15 @@ pub fn run() {
             capture::live::live_save,
             capture::live::live_cancel,
             capture::pins::pin_capture_image,
-            capture::pins::take_capture_pin,
+            #[cfg(windows)]
+            capture::pins::window::prepare_capture_pin,
+            #[cfg(windows)]
+            capture::pins::placement::place_capture_pin,
+            capture::pins::transfer::pin_capture_pixels,
+            capture::pins::transfer::capture_pin_info,
+            capture::pins::transfer::take_capture_pin,
+            #[cfg(windows)]
+            capture::pins::transfer::share_pin_pixels,
             capture::pins::capture_pin_action,
             capture::outputs::save_capture_png,
             capture::outputs::recognize_capture_text,

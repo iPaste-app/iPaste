@@ -56,7 +56,7 @@ function toggle(name: Menu) { popover.value = popover.value === name ? null : na
       <template v-if="count">
         <output class="count" :aria-label="tr(`已选 ${count} 个区域`, `${count} selected`)"><component :is="glyph.multi" :size="18" />{{ count }}</output>
         <span class="shot-divider" />
-        <ShotButton :icon="glyph.undo" :label="tr('移除最后一个区域', 'Remove last region')" @click="emit('undo')" />
+        <ShotButton :icon="glyph.undo" :label="tr('移除最后一个区域', 'Remove last region')" aria-keyshortcuts="Control+Z Meta+Z" @click="emit('undo')" />
       </template>
       <template v-else>
         <div class="shot-cluster">

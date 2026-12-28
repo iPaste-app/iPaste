@@ -1,8 +1,6 @@
 import { createApp } from "vue";
-import { createPinia } from "pinia";
 
 import { installTooltipOverflowGuard } from "./lib/tooltips";
-import { installTrayIconTheme } from "./lib/trayIcon";
 import "./styles/main.css";
 
 // Keep the dynamic imports in separate branches so Vite emits each window's CSS preload.
@@ -26,10 +24,12 @@ function loadWindow(surface: string | null) {
 installTooltipOverflowGuard();
 
 const surface = new URLSearchParams(location.search).get("window");
-void loadWindow(surface).then(({ default: App }) => {
-  const app = createApp(App).use(createPinia());
+const standalone = surface === "capture" || surface === "capture-pin";
+void Promise.all([loadWindow(surface), standalone ? null : import("pinia")]).then(([{ default: App }, pinia]) => {
+  const app = createApp(App);
+  if (pinia) app.use(pinia.createPinia());
   app.mount("#app");
   if (surface === null && "__TAURI_INTERNALS__" in window) {
-    app.onUnmount(installTrayIconTheme());
+    void import("./lib/trayIcon").then(({ installTrayIconTheme }) => app.onUnmount(installTrayIconTheme()));
   }
 });

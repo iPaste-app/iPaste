@@ -13,13 +13,13 @@ import PixelLoupe from "./PixelLoupe.vue";
 import SelectionBar from "./SelectionBar.vue";
 import ShotButton from "./ShotButton.vue";
 import { contains, cssBox, full, handles, placeInside, project, type Handle, type Rect } from "./geometry";
-import type { CaptureRequest } from "./frame";
+import type { CaptureRequest, FinishCapture, LoadedFrame } from "./frame";
 import { glyph } from "./glyphs";
 import { useCapture } from "./useCapture";
 import { tr } from "./text";
 import "./capture.css";
 
-const props = defineProps<{ request: CaptureRequest; finish: () => Promise<void> }>();
+const props = defineProps<{ request: CaptureRequest; finish: FinishCapture; prepared: LoadedFrame }>();
 const LiveCapture = defineAsyncComponent(() => import("./live/LiveCapture.vue"));
 const RecordingSetup = defineAsyncComponent(() => import("./recording/RecordingSetup.vue"));
 const OutputDialog = defineAsyncComponent(() => import("./outputs/OutputDialog.vue"));
@@ -28,8 +28,8 @@ const {
   source, frame, edited, mode, rect, saved, regions, trail, drag, pointer, monitor, hud, ratio, view, selected, pixel,
   box, visual, fit, clearSelection, select, nudge, multiDone, start, move, end, cancelDrag, zoom, pan, tool, layer,
   history, dialog, busy, live, sizeOpen, format, error, cursor, close, complete, retake, applyImage,
-  finishScroll, setup, beginRecording, action, back, selectDisplay,
-} = useCapture(props.request, props.finish);
+  finishScroll, setup, beginRecording, action, back, stepHistory, selectDisplay, switchWindowLevel,
+} = useCapture(props.request, props.finish, props.prepared);
 watch([hud, live], ([ui, recording]) => {
   setTooltipViewport(recording ? undefined : { ...ui.monitor, zoom: ui.zoom });
 }, { immediate: true });
@@ -64,19 +64,31 @@ function requestExit() {
   dismissTooltipWithin(document.body);
   discarding.value = true;
 }
+function historyShortcut(event: KeyboardEvent) {
+  if (event.ctrlKey && event.metaKey) return;
+  const key = event.key.toLowerCase();
+  if (key === "z") return event.shiftKey ? "redo" : "undo";
+  if (key === "y" && event.ctrlKey && !event.shiftKey) return "redo";
+}
 function onKeydown(event: KeyboardEvent) {
-  if (event.defaultPrevented || event.isComposing || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+  if (event.defaultPrevented || event.isComposing) return;
   if (busy.value || live.value || dialog.value) return;
+  // The launch shortcut's modifiers can still be down on the first Escape.
   if (event.key === "Escape") {
     event.preventDefault();
     if (!event.repeat) requestExit();
     return;
   }
-  const step = steps.get(event.key);
-  if (!step || setup.value || discarding.value || !selected.value || tool.value !== "none" || hand.value ||
-      sizeOpen.value || toolbar.value?.interacting) return;
+  if (event.altKey || setup.value || discarding.value || drag.value || sizeOpen.value || toolbar.value?.interacting) return;
   const target = event.target as HTMLElement | null;
   if (target?.isContentEditable || target?.closest?.("input,textarea,select,[role=slider],[role=textbox]")) return;
+  if (event.ctrlKey || event.metaKey) {
+    const command = historyShortcut(event);
+    if (command && stepHistory(command)) event.preventDefault();
+    return;
+  }
+  const step = steps.get(event.key);
+  if (!step || event.shiftKey || !selected.value || tool.value !== "none" || hand.value) return;
   event.preventDefault();
   nudge(step);
 }
@@ -123,7 +135,8 @@ function doubleClick(event: MouseEvent) {
       contains(box.value, { x: event.clientX, y: event.clientY })) action("copy");
 }
 function wheel(event: WheelEvent) {
-  if (!edited.value || drag.value) return;
+  if (drag.value || busy.value || discarding.value) return;
+  if (!edited.value) return switchWindowLevel(event);
   const delta = event.deltaMode === WheelEvent.DOM_DELTA_LINE ? 16 : 1;
   if (source.value!.height * view.value.scale > monitor.value.height || event.deltaX) {
     pan({ x: -delta * event.deltaX, y: -delta * event.deltaY });
@@ -167,7 +180,7 @@ function wheel(event: WheelEvent) {
         <SelectionBar
           v-if="!edited && !rect && !drag" :mode="mode" :format="format" :monitor="hud.monitor" :count="regions.length"
           :multiple="frame.monitors.length > 1" :has-last="!!saved" :cursor="cursor" @mode="clearSelection" @format="format = $event"
-          @last="saved && select(saved)" @screen="selectDisplay" @undo="regions.pop()" @done="multiDone" @retake="retake" @close="close"
+          @last="saved && select(saved)" @screen="selectDisplay" @undo="stepHistory('undo')" @done="multiDone" @retake="retake" @close="close"
         />
         <div v-if="edited && !drag" class="zoom shot-strip shot-shell" :style="center">
           <ShotButton :icon="glyph.hand" :active="hand" :label="tr('移动画布', 'Pan canvas')" @click="hand = !hand" />
@@ -243,7 +256,8 @@ function wheel(event: WheelEvent) {
 .modal-block.discard-shade { z-index: 30; background: #09142445; }
 .modal-block.recording-shade { z-index: 30; background: #07142752; }
 .dialog-screen { position: absolute; transform: translateZ(0); }
-.blocking { z-index: 22; cursor: progress; }
+.blocking { z-index: 22; animation: busy-feedback 180ms step-end both; }
+@keyframes busy-feedback { from { opacity: 0; cursor: default; } to { opacity: 1; cursor: progress; } }
 .blocking svg { position: fixed; color: white; filter: drop-shadow(0 0 3px #111); animation: turning .75s .2s linear infinite; }
 @keyframes turning { to { transform: rotate(360deg); } }
 </style>

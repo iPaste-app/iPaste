@@ -30,6 +30,10 @@ pub(crate) struct FrameInfo {
     monitors: Vec<Rect>,
     #[cfg(windows)]
     monitor_scales: Vec<f64>,
+    #[cfg(windows)]
+    frame_id: u32,
+    #[cfg(windows)]
+    window_regions: Vec<desktop::WindowRegions>,
     windows: Vec<Rect>,
     cursor: (i32, i32),
     include_cursor: bool,
@@ -40,6 +44,14 @@ pub(crate) struct FrameInfo {
 struct Frame {
     info: FrameInfo,
     pixels: Option<Vec<u8>>,
+}
+
+// A delayed retake keeps the editor ticket but replaces the frozen desktop.
+#[cfg(windows)]
+fn next_frame_id() -> u32 {
+    use std::sync::atomic::AtomicU32;
+    static NEXT: AtomicU32 = AtomicU32::new(1);
+    NEXT.fetch_add(1, Ordering::Relaxed)
 }
 
 fn err(error: impl ToString) -> String {
@@ -55,14 +67,24 @@ fn check_size(width: u32, height: u32) -> Result<(), String> {
 }
 
 fn grab(include_cursor: bool) -> Result<Frame, String> {
+    #[cfg(windows)]
+    let mut layout = desktop::screen_layout()?;
+    #[cfg(not(windows))]
     let layout = desktop::layout()?;
     check_size(layout.bounds.width, layout.bounds.height)?;
+    #[cfg(windows)]
+    let (image, window_regions) = desktop::capture_still(&mut layout, include_cursor)?;
+    #[cfg(not(windows))]
     let image = desktop::capture(layout.bounds, include_cursor)?;
     Ok(Frame {
         info: FrameInfo {
             bounds: layout.bounds,
             #[cfg(windows)]
             monitor_scales: desktop::monitor_scales(&layout.monitors)?,
+            #[cfg(windows)]
+            frame_id: next_frame_id(),
+            #[cfg(windows)]
+            window_regions,
             monitors: layout.monitors,
             windows: layout.windows,
             cursor: layout.cursor,
@@ -109,6 +131,10 @@ fn history_frame(app: &AppHandle, data: &str) -> Result<Frame, String> {
             monitors: vec![bounds],
             #[cfg(windows)]
             monitor_scales: vec![monitor.scale_factor()],
+            #[cfg(windows)]
+            frame_id: next_frame_id(),
+            #[cfg(windows)]
+            window_regions: vec![],
             windows: vec![],
             cursor: (cursor.x as i32, cursor.y as i32),
             include_cursor: false,
@@ -148,15 +174,21 @@ fn position(window: &WebviewWindow, info: &FrameInfo) -> Result<(), String> {
 async fn open(app: AppHandle, image: Option<String>, started: Instant) -> Result<(), String> {
     let session = app.state::<Session>();
     if session.opening.swap(true, Ordering::AcqRel) {
+        host::trace(started, "launch already in progress");
         return Ok(());
     }
+    #[cfg(windows)]
+    let startup = image.is_none().then(host::activation::Startup::listen);
     let handle = app.clone();
     let panel_visible = handle
         .get_webview_window("main")
         .is_some_and(|panel| panel.is_visible().unwrap_or(false))
         || is_native_main_panel_visible(&handle);
     let result = tauri::async_runtime::spawn_blocking(move || {
+        #[cfg(windows)]
+        handle.state::<Session>().wait_for_handoff(&handle)?;
         if handle.state::<Session>().active() {
+            host::trace(started, "existing session");
             if let Some(existing) = handle.get_webview_window(LABEL) {
                 if existing.is_visible().unwrap_or(false) {
                     let _ = existing.set_focus();
@@ -175,9 +207,27 @@ async fn open(app: AppHandle, image: Option<String>, started: Instant) -> Result
             if panel_visible {
                 std::thread::sleep(Duration::from_millis(55));
             }
+            #[cfg(windows)]
+            if startup.as_ref().is_some_and(|s| s.cancelled()) {
+                host::trace(started, "cancelled before grab");
+                return Ok(None);
+            }
+            host::trace(started, "reading desktop");
             grab(false)?
         };
-        host::publish(&handle, frame, started).map(Some)
+        #[cfg(windows)]
+        if startup.as_ref().is_some_and(|s| s.cancelled()) {
+            host::trace(started, "cancelled during grab");
+            return Ok(None);
+        }
+        host::publish(
+            &handle,
+            frame,
+            started,
+            #[cfg(windows)]
+            startup,
+        )
+        .map(Some)
     })
     .await;
     let result = match result.map_err(err).and_then(|opened| opened) {
@@ -194,6 +244,7 @@ async fn open(app: AppHandle, image: Option<String>, started: Instant) -> Result
 
 pub(crate) fn launch(app: AppHandle) {
     let started = Instant::now();
+    host::trace(started, "launch received");
     tauri::async_runtime::spawn(async move {
         if let Err(error) = open(app, None, started).await {
             rfd::AsyncMessageDialog::new()

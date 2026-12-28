@@ -6,12 +6,14 @@ import { controlGlyph } from "../controls/glyphs";
 import ShotSlider from "../controls/ShotSlider.vue";
 import { tr } from "../text";
 import ShotButton from "../ShotButton.vue";
+import type { Shelf } from "./pinLayout";
 
 export type PinAction = "copy" | "save" | "edit" | "ocr" | "lock" | "clickThrough" | "close"
   | "hideAll" | "showAll" | "closeAll";
 
 const props = defineProps<{
   expanded: boolean;
+  shelf?: Shelf;
   anchor: { x: number; y: number };
   locked: boolean;
   scale: number;
@@ -38,15 +40,22 @@ const menu = computed(() => [
   { id: "closeAll", icon: glyph.close, label: tr("关闭全部钉图", "Close all pins") },
 ] as const);
 const menuLabel = computed(() => props.expanded ? tr("收起", "Collapse") : tr("更多操作", "More actions"));
+const toolsStyle = computed(() => {
+  if (props.expanded) return { "--x": `${props.anchor.x}px`, "--y": `${props.anchor.y}px` };
+  if (props.shelf) return { top: props.shelf.top, left: props.shelf.left };
+});
 </script>
 
 <template>
   <div
-    class="pin-tools shot-shell" :class="{ expanded }" role="toolbar" :aria-label="tr('钉图工具', 'Pin controls')"
-    :style="expanded ? { '--x': `${anchor.x}px`, '--y': `${anchor.y}px` } : undefined"
+    class="pin-tools shot-shell" :class="{ expanded, shelf: !!shelf, vertical: shelf?.vertical }"
+    role="toolbar" :aria-label="tr('钉图工具', 'Pin controls')" :aria-orientation="shelf?.vertical ? 'vertical' : 'horizontal'"
+    :style="toolsStyle"
     @contextmenu.prevent.stop="emit('menu', $event)" @dblclick.stop
   >
-    <div class="tools-row">
+    <!-- The native shelf is clipped to the strip and the image. On a regular
+         pin, a sideways tooltip would cover the neighboring buttons. -->
+    <div class="tools-row" :data-tooltip-placement="shelf ? 'none' : 'vertical'">
       <ShotButton
         v-for="item in actions" :key="item.id" :class="item.id" compact
         :icon="item.icon" :label="item.label" :active="item.id === 'lock' ? locked : undefined"
@@ -89,7 +98,7 @@ const menuLabel = computed(() => props.expanded ? tr("收起", "Collapse") : tr(
   padding: 3px;
   font-variant-numeric: tabular-nums;
 }
-.pin-tools:not(.expanded) {
+.pin-tools:not(.expanded, .shelf) {
   opacity: 0;
   pointer-events: none;
   transition: opacity 100ms;
@@ -98,6 +107,14 @@ const menuLabel = computed(() => props.expanded ? tr("收起", "Collapse") : tr(
   opacity: 1;
   pointer-events: auto;
 }
+.shelf {
+  inset: auto;
+  width: max-content;
+  border-radius: 8px;
+  box-shadow: 0 0 0 1px rgb(15 23 42 / .12), 0 2px 5px rgb(15 23 42 / .14);
+}
+.shelf.vertical .tools-row { flex-direction: column; }
+.shelf :is(.edit, .save, .ocr, .lock) { display: none; }
 .expanded {
   width: min(224px, 100vw - 12px);
   max-height: calc(100vh - 12px);
@@ -129,12 +146,10 @@ svg { width: 15px; height: 15px; color: var(--shot-icon); flex: none; }
 button.menu-item { width: 100%; justify-content: flex-start; gap: 9px; padding: 0 9px; height: 30px; }
 .menu-item.hideAll { border-top: 1px solid var(--shot-border); border-radius: 0; }
 @media (max-width: 222px) {
-  .pin-tools:not(.expanded) :is(.edit, .copy, .save, .ocr) { display: none; }
+  .pin-tools:not(.expanded) :is(.edit, .save, .ocr, .lock) { display: none; }
 }
-@media (max-width: 105px) {
-  .pin-tools:not(.expanded) :is(.lock, .close) { display: none; }
-}
-@media (max-width: 49px), (max-height: 49px) {
-  .pin-tools:not(.expanded) { display: none; }
+@media (width < 102px), (height < 52px) {
+  /* Don't obscure a tiny crop during the short dwell before its shelf opens. */
+  .pin-tools:not(.expanded, .shelf, :has(:focus-visible)) { visibility: hidden; }
 }
 </style>

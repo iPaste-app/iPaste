@@ -17,6 +17,14 @@ export default defineConfig(async () => ({
   server: {
     port: 1420,
     strictPort: true,
+    warmup: {
+      // Transform the still editor while Tauri is starting, not on Alt+S.
+      clientFiles: [
+        "./src/main.ts", "./src/styles/main.css",
+        "./src/capture/{CaptureHost,CaptureWindow,EditorToolbar}.vue", "./src/capture/annotations/AnnotationLayer.vue",
+        "./src/capture/pins/PinWindow.vue",
+      ],
+    },
     host: host || false,
     hmr: host
       ? {

@@ -21,7 +21,7 @@ const stubs = {
     export const cursorPosition = async () => null, monitorFromPoint = currentMonitor, primaryMonitor = currentMonitor;
     export class PhysicalPosition { constructor(x, y) { this.x = x; this.y = y; } }
     export class PhysicalSize { constructor(width, height) { this.width = width; this.height = height; } }`,
-  "../i18n": "export const currentLanguage = { value: 'zh-CN' }",
+  "../i18n/language": "export const currentLanguage = { value: 'zh-CN' }",
 };
 const bundle = await build({
   stdin: { resolveDir: process.cwd(), contents: `
@@ -35,7 +35,8 @@ const bundle = await build({
     builder.onLoad({ filter: /\.vue$/ }, async ({ path: filename }) => {
       const { descriptor } = parse(await readFile(filename, "utf8"), { filename });
       const { content } = compileScript(descriptor, { id: filename, inlineTemplate: true });
-      return { contents: content, loader: "ts", resolveDir: path.dirname(filename) };
+      // Match Vite's ESM namespace when Vue unwraps the lazy OCR dialog.
+      return { contents: content + "\nexport const __esModule = true;", loader: "ts", resolveDir: path.dirname(filename) };
     });
   } }],
 });
@@ -199,7 +200,13 @@ test("pin OCR replaces the pin while resizing, reuses its pixels and restores it
   };
   globalThis.createImageBitmap = async () => ({ ...source(), close() {} });
   t.after(() => { delete globalThis.pinWindow; delete globalThis.createImageBitmap; });
-  const { byClass, byTag, button, frame, calls } = await mount(t, cmd => {
+  const { byClass, byTag, button, frame, calls } = await mount(t, async (cmd, args) => {
+    if (cmd === "place_capture_pin") {
+      const [x, y] = args.anchor.position;
+      await pinWindow.setPosition({ x, y });
+      return pinWindow.setSize({ width: args.width, height: args.height });
+    }
+    if (cmd === "capture_pin_info") return { index: 0, rgba: null };
     if (cmd === "take_capture_pin") return Uint8Array.of(1, 2, 3).buffer;
     if (cmd === "recognize_capture_text") return result;
     assert.ok(["capture_pin_action", "copy_clip"].includes(cmd));
@@ -242,7 +249,7 @@ test("pin OCR replaces the pin while resizing, reuses its pixels and restores it
   await nextTick();
   assert.ok(byClass("ocr-mark"));
   await button("复制所选").click();
-  assert.deepEqual(calls.at(-1), ["copy_clip", { clipType: "text", text: "World!" }]);
+  assert.deepEqual(calls.filter(([cmd]) => cmd === "copy_clip"), [["copy_clip", { clipType: "text", text: "World!" }]]);
   assert.deepEqual({ position, size }, original);
   assert.equal(byClass("capture-output"), undefined);
   assert.ok(byClass("pin-tools"));

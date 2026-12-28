@@ -17,7 +17,7 @@ const compiled = await build({
   entryPoints: ["src/capture/CaptureHost.vue"], platform: "node", packages: "external", format: "cjs",
   bundle: true, write: false, loader: { ".css": "empty" },
   plugins: [{ name: "capture-window", setup(builder) {
-    builder.onResolve({ filter: /\/i18n$/ }, () => ({ path: "language", namespace: "test" }));
+    builder.onResolve({ filter: /\/i18n\/language$/ }, () => ({ path: "language", namespace: "test" }));
     builder.onLoad({ filter: /.*/, namespace: "test" }, () => ({ contents: `
       export const currentLanguage = { value: "zh-CN" };
       export const cleanLanguage = value => value || "zh-CN";
@@ -95,7 +95,7 @@ async function mount(t, width, origin = 0, settings = {}, frame, ratio = 1) {
   const globals = {
     innerWidth: width, innerHeight: frame?.bounds.height ?? 500, devicePixelRatio: ratio,
     window: Object.assign(new EventTarget(), { crypto: webcrypto, devicePixelRatio: ratio, __IPASTE_DESKTOP__: { os: "windows" }, setTimeout }),
-    document: { createElement: tag => new Element(tag) }, localStorage: { getItem: key => settings[key] ?? null, setItem() {} },
+    document: { createElement: tag => new Element(tag), hasFocus: () => false }, localStorage: { getItem: key => settings[key] ?? null, setItem() {} },
     HTMLElement: Element, ImageData: class {}, ResizeObserver: class { observe() {} disconnect() {} },
     requestAnimationFrame() { return 1; }, cancelAnimationFrame() {}, getComputedStyle: () => ({ getPropertyValue: () => "" }),
   };
@@ -106,8 +106,8 @@ async function mount(t, width, origin = 0, settings = {}, frame, ratio = 1) {
   const info = frame ?? { bounds, cursor: [origin + 10, 10], monitors: [bounds], windows: [], includeCursor: false };
   let pending = frame === null ? null : { ticket: 1, info };
   let broken;
-  async function publish(ticket, fail = false) {
-    pending = { ticket, info };
+  async function publish(ticket, fail = false, next = info) {
+    pending = { ticket, info: next };
     broken = fail ? ticket : undefined;
     await Promise.all([emit("capture-available"), emit("capture-available")]);
     await flush();
@@ -172,19 +172,25 @@ test("annotating, reselecting, undoing and redoing share the same editor", async
   assert.deepEqual(calls.slice(-2).map(([cmd]) => cmd), ["plugin:window|hide", "release_capture"]);
 });
 
-test("the first canvas press folds full-screen options and still starts the annotation", async t => {
+test("full-screen presets open on tool changes and fold on the first stroke without swallowing it", async t => {
   const { root, find, click, draw } = await mount(t, 1280);
   await click("全屏截图");
   await click("矩形");
   assert.equal(find("调整尺寸和位置"), undefined);
-  await click("展开标注选项");
-  assert.ok(find("收起标注选项"));
+  assert.equal(find("收起标注选项").props["aria-expanded"], true);
+  await click("蓝色");
+  await click("粗细 8px");
+  assert.equal(find("蓝色").props["aria-pressed"], true);
+  assert.equal(find("粗细 8px").props["aria-pressed"], true);
   const selection = root.find(el => el.props.class === "selection");
   selection.props.onPointerdownCapture({ button: 0 });
   await draw(find("截图标注"));
   assert.ok(find("展开标注选项"));
   assert.equal(find("矩形").props["aria-pressed"], true);
   assert.equal(find("撤销").props.disabled, false);
+  await click("画笔");
+  assert.equal(find("收起标注选项").props["aria-expanded"], true);
+  assert.ok(find("颜色") && find("粗细"));
 });
 
 test("compact toolbar keeps completion visible and moves secondary tools and output actions into menus", async t => {
@@ -196,7 +202,7 @@ test("compact toolbar keeps completion visible and moves secondary tools and out
   assert.ok(find("标注选项"));
   await click("更多操作");
   for (const label of ["提取文字", "录制 GIF", "屏幕录制", "滚动长截图", "钉图", "精确调整", "拼图", "美化"]) assert.ok(find(label), label);
-  for (const label of ["智能遮挡", "插入剪贴板图片", "贴到桌面"]) assert.equal(find(label), undefined);
+  for (const label of ["智能遮挡", "插入剪贴板图片", "贴到桌面", "直接粘贴"]) assert.equal(find(label), undefined);
   await click("精确调整");
   assert.ok(find("X +1 px"));
 });
@@ -207,6 +213,72 @@ function keydown(key, modifiers = {}) {
   return event.defaultPrevented;
 }
 
+test("editor undo and redo shortcuts share the toolbar history, even after switching tools", async t => {
+  const { click, draw, surface, find } = await mount(t, 1440);
+  const ctrl = { ctrlKey: true }, cmd = { metaKey: true };
+  await draw(surface);
+  assert.equal(keydown("z", ctrl), false);
+  await click("矩形");
+  await draw(find("截图标注"));
+  assert.equal(keydown("z", ctrl), true);
+  await nextTick();
+  assert.equal(find("撤销").props.disabled, true);
+  assert.equal(find("重做").props.disabled, false);
+  assert.equal(keydown("y", ctrl), true);
+  await nextTick();
+  await click("调整选区");
+  await click("撤销");
+  assert.equal(keydown("Z", { ...ctrl, shiftKey: true }), true);
+  await nextTick();
+  assert.equal(keydown("z", cmd), true);
+  await nextTick();
+  assert.equal(keydown("Z", { ...cmd, shiftKey: true }), true);
+  await nextTick();
+  assert.equal(find("重做").props.disabled, true);
+  assert.equal(find("撤销").props.disabled, false);
+});
+
+test("history shortcuts leave text input, composition and open panels alone", async t => {
+  const { click, draw, surface, find } = await mount(t, 1440);
+  await draw(surface);
+  await click("矩形");
+  await draw(find("截图标注"));
+  const undo = (mods = {}) => keydown("z", { ctrlKey: true, ...mods });
+  for (const key of ["altKey", "metaKey", "isComposing"]) assert.equal(undo({ [key]: true }), false);
+  // The renderer dispatches on window, so model an editable event target there.
+  window.closest = selector => selector.includes("textarea") ? {} : null;
+  assert.equal(undo(), false);
+  delete window.closest;
+  await click("更多操作");
+  assert.equal(undo(), false);
+  await click("精确调整");
+  assert.equal(undo(), false);
+  await click("完成");
+  keydown("Escape");
+  await nextTick();
+  assert.ok(find("放弃这次截图？"));
+  assert.equal(undo(), false);
+  assert.equal(find("重做").props.disabled, true);
+});
+
+test("removing a region via the icon or keyboard can be redone until the next region is drawn", async t => {
+  const { click, draw, surface, find } = await mount(t, 1440);
+  const ctrl = { ctrlKey: true };
+  await click("多区域截图");
+  await draw(surface);
+  await draw(surface);
+  await click("移除最后一个区域");
+  assert.equal(keydown("z", ctrl), true);
+  await nextTick();
+  assert.ok(find("多区域截图"));
+  assert.equal(keydown("y", ctrl), true);
+  await nextTick();
+  assert.ok(find("已选 1 个区域"));
+  await draw(surface);
+  assert.ok(find("已选 2 个区域"));
+  assert.equal(keydown("y", ctrl), false);
+});
+
 test("Escape discards an unmarked selection directly, but never during composition or key repeat", async t => {
   const { draw, surface, calls } = await mount(t, 1440);
   await draw(surface);
@@ -216,6 +288,105 @@ test("Escape discards an unmarked selection directly, but never during compositi
   assert.equal(keydown("Escape"), true);
   await flush();
   assert.equal(calls.at(-1)[0], "release_capture");
+});
+
+test("the first Escape can still have the shortcut modifier down", async t => {
+  const { calls } = await mount(t, 1280);
+  assert.equal(keydown("Escape", { altKey: true }), true);
+  await flush();
+  assert.deepEqual(calls.filter(([cmd]) => cmd === "release_capture"), [["release_capture", { ticket: 1 }]]);
+});
+
+test("Esc during native startup retires the hidden frame before accepting another hotkey", async t => {
+  const { publish, commands, calls, find } = await mount(t, 800, 0, {}, null);
+  const bounds = { x: -800, y: 0, width: 800, height: 500 };
+  const info = { bounds, monitors: [bounds], windows: [], cursor: [-50, 25], frameId: 10 };
+  const retired = Promise.withResolvers();
+  commands.set("present_capture", ({ ticket }) => ticket !== 1);
+  commands.set("release_capture", () => retired.promise);
+  await publish(1, false, info);
+  assert.deepEqual(calls.at(-1), ["release_capture", { ticket: 1 }]);
+  assert.deepEqual(calls.at(-2), ["park_capture", { ticket: 1 }]);
+  await publish(2, false, { ...info, frameId: 11 });
+  assert.equal(calls.filter(([cmd]) => cmd === "present_capture").length, 1);
+  retired.resolve();
+  await flush();
+  assert.ok(find("区域截图"));
+  assert.deepEqual(calls.filter(([cmd]) => cmd === "present_capture").map(([, args]) => args.ticket), [1, 2]);
+});
+
+test("Windows preview needs consecutive drawable, focused frames before it can take input", async t => {
+  const { publish, commands, calls, root } = await mount(t, 1440, 0, {}, null);
+  const frames = [];
+  Object.defineProperty(globalThis, "requestAnimationFrame", { configurable: true, value: fn => frames.push(fn) });
+  const tick = async () => { for (const f of frames.splice(0)) await f(); };
+  const bounds = { x: -1440, y: 0, width: 1440, height: 500 };
+  commands.set("capture_painted", () => true);
+  await publish(1, false, { bounds, monitors: [bounds], windows: [], cursor: [-80, 10], frameId: 1 });
+  const canvas = root.find(el => el.props.class === "bitmap").firstChild;
+  document.visibilityState = "visible";
+  document.hasFocus = () => true;
+  canvas.getBoundingClientRect = () => bounds;
+  canvas.closest = () => ({ querySelector: () => ({ getBoundingClientRect: () => bounds }) });
+  await tick(); // detached
+  canvas.isConnected = true;
+  await tick();
+  document.hasFocus = () => false;
+  await tick(); // lost focus must reset the frame count
+  document.hasFocus = () => true;
+  await tick();
+  assert.ok(!calls.some(([cmd]) => cmd === "capture_painted"));
+  await tick();
+  assert.deepEqual(calls.at(-1), ["capture_painted", { ticket: 1 }]);
+  keydown("s", { altKey: true, repeat: true });
+  assert.ok(!calls.some(([cmd]) => cmd === "capture_responsive"));
+  window.dispatchEvent(new Event("pointerdown"));
+  assert.deepEqual(calls.at(-1), ["capture_responsive", { ticket: 1, interacted: true }]);
+});
+
+test("a preview without animation frames reports focus once but cannot enable input on a timer", async t => {
+  const { publish, calls } = await mount(t, 1440, 0, {}, null);
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  window.setTimeout = setTimeout;
+  const bounds = { x: 0, y: 0, width: 1440, height: 500 };
+  document.visibilityState = "visible";
+  await publish(1, false, { bounds, monitors: [bounds], windows: [], cursor: [10, 10], frameId: 10 });
+  t.mock.timers.tick(750);
+  assert.deepEqual(calls.filter(([cmd]) => cmd === "capture_preview_status"), [["capture_preview_status", {
+    ticket: 1, frames: 0, focused: false, visible: true, layout: false,
+  }]]);
+  assert.ok(!calls.some(([cmd]) => cmd === "capture_painted" || cmd === "capture_responsive"));
+  keydown("Escape");
+  await flush();
+  assert.deepEqual(calls.at(-1), ["release_capture", { ticket: 1 }]);
+});
+
+for (const native of [true, false]) test(`pinning parks before teardown and reuses the host (native handoff=${native})`, async t => {
+  const { publish, commands, calls, root, draw, click, find } = await mount(t, 1440, 0, {}, null);
+  const bounds = { x: 0, y: 0, width: 1440, height: 500 };
+  const info = { bounds, monitors: [bounds], windows: [], cursor: [10, 10], frameId: 10 };
+  const hidden = Promise.withResolvers();
+  commands.set("pin_capture_pixels", () => native ? hidden.promise : false);
+  commands.set("park_capture", () => hidden.promise);
+  await publish(1, false, info);
+  const canvas = root.find(el => el.props.class === "bitmap").firstChild;
+  await draw(root.find(el => el.props.class?.split(" ").includes("surface")));
+  await click("钉图");
+  await flush();
+  assert.equal(calls.at(-1)[0], native ? "pin_capture_pixels" : "park_capture");
+  assert.equal(canvas.width, 1440);
+  hidden.resolve(native);
+  await flush();
+  assert.equal(canvas.width, 0);
+  assert.equal(calls.filter(([cmd]) => cmd === "park_capture").length, native ? 0 : 1);
+  assert.deepEqual(calls.at(-1), ["release_capture", { ticket: 1 }]);
+  assert.ok(!calls.some(([cmd]) => cmd === "plugin:window|close"));
+  await publish(2, false, { ...info, frameId: 11 });
+  assert.notEqual(root.find(el => el.props.class === "bitmap").firstChild, canvas);
+  assert.ok(find("区域截图"));
+  assert.equal(keydown("Escape"), true);
+  await flush();
+  assert.deepEqual(calls.at(-1), ["release_capture", { ticket: 2 }]);
 });
 
 test("Escape protects the current annotation scene, not an empty undo history", async t => {
@@ -470,6 +641,36 @@ test("prewarming is idle; duplicate wakeups, close and a second hotkey never reu
     ["capture_pixels", { ticket: 2 }], ["present_capture", { ticket: 2 }],
   ]);
   assert.ok(!calls.some(([cmd]) => cmd === "plugin:window|close" || cmd === "retake_capture"));
+});
+
+test("shared pixels are released after a write, stale mappings are ignored, and a malformed delivery falls back once", async t => {
+  const { publish, commands, calls, click } = await mount(t, 800, 0, {}, null);
+  const bounds = { x: 0, y: 0, width: 800, height: 500 };
+  const info = { bounds, monitors: [bounds], windows: [], cursor: [5, 5], frameId: 11 };
+  let receive;
+  const released = [];
+  window.chrome = { webview: {
+    addEventListener(name, fn) { assert.equal(name, "sharedbufferreceived"); receive = fn; },
+    releaseBuffer(bytes) { released.push(bytes.byteLength); },
+  } };
+  const deliver = (additionalData, size) => receive({ additionalData, getBuffer: () => new ArrayBuffer(size) });
+  commands.set("share_capture_pixels", meta => {
+    deliver({ ...meta, frameId: meta.frameId - 1 }, 8);
+    deliver(meta, meta.frameId === 11 ? 800 * 500 * 4 : 12);
+  });
+  await publish(1, false, info);
+  assert.equal(calls.at(-1)[1].timing.shared, true);
+  assert.equal(calls.at(-1)[1].sharedFrameId, 11);
+  assert.ok(!calls.some(([key]) => key === "accept_capture_pixels"));
+  assert.ok(!calls.some(([key]) => key === "capture_pixels"));
+  await click("取消截图");
+  await flush();
+  await publish(2, false, { ...info, frameId: 12 });
+  assert.equal(calls.at(-1)[1].timing.shared, false);
+  assert.equal(calls.at(-1)[1].sharedFrameId, undefined);
+  assert.deepEqual(calls.filter(([key]) => key === "capture_pixels"), [["capture_pixels", { ticket: 2, frameId: 12 }]]);
+  deliver({ ticket: 2, frameId: 12 }, 16);
+  assert.deepEqual(released, [8, 800 * 500 * 4, 8, 12, 16]);
 });
 
 test("a failed pixel transfer releases the session without exposing a blank window, then allows retry", async t => {

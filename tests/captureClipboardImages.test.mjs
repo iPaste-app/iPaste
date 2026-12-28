@@ -13,7 +13,7 @@ const bundle = await build({
   entryPoints: ["src/capture/studio/ClipboardImages.vue"], bundle: true, platform: "node", format: "cjs",
   write: false, packages: "external",
   plugins: [{ name: "clipboard-picker", setup(builder) {
-    builder.onResolve({ filter: /\/i18n$/ }, () => ({ path: "locale", namespace: "stub" }));
+    builder.onResolve({ filter: /\/i18n\/language$/ }, () => ({ path: "locale", namespace: "stub" }));
     builder.onLoad({ filter: /.*/, namespace: "stub" }, () => ({ contents: 'export const currentLanguage = { value: "zh-CN" }' }));
     builder.onLoad({ filter: /\.vue$/ }, async ({ path: filename }) => {
       const { descriptor } = parse(await readFile(filename, "utf8"), { filename });

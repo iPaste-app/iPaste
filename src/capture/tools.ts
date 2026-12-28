@@ -28,7 +28,6 @@ export const tools = {
   scroll: [glyph.scroll, "滚动长截图", "Scroll capture"],
   pin: [glyph.pin, "钉图", "Pin image"],
   save: [glyph.save, "另存为", "Save as"],
-  paste: [glyph.paste, "直接粘贴", "Paste into app"],
   category: [glyph.category, "保存到分类", "Save to category"],
   document: [glyph.document, "插入轻文档", "Add to document"],
   style: [glyph.style, "美化", "Style image"],

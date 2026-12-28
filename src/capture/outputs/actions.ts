@@ -1,9 +1,8 @@
 import { invoke } from "@tauri-apps/api/core";
-import { getCurrentWindow } from "@tauri-apps/api/window";
 import type { ImageOcrResult } from "../../types";
 import { tr } from "../text";
 
-function png(canvas: HTMLCanvasElement) {
+export function png(canvas: HTMLCanvasElement) {
   return new Promise<Blob>((resolve, reject) => {
     canvas.toBlob(blob => {
       if (blob?.size && blob.type === "image/png") resolve(blob);
@@ -12,8 +11,7 @@ function png(canvas: HTMLCanvasElement) {
   });
 }
 
-// The shared clipboard commands accept encoded sources. They own the command lock,
-// watcher marker, history deduplication and (for apply_clip) previous-app activation.
+// The shared copy command handles the clipboard watcher and history deduplication.
 function clipboardSource(blob: Blob) {
   return new Promise<string>((resolve, reject) => {
     const reader = new FileReader();
@@ -30,30 +28,11 @@ export async function copyPng(blob: Blob) {
   await invoke("copy_clip", { clipType: "image", text });
 }
 
-export async function deliver(
-  action: "copy" | "paste" | "save",
-  canvas: HTMLCanvasElement,
-): Promise<boolean> {
+export async function deliver(action: "copy" | "save", canvas: HTMLCanvasElement): Promise<boolean> {
   const blob = await png(canvas);
   if (action === "save") return invoke<boolean>("save_capture_png", await blob.arrayBuffer());
-
-  if (action === "copy") {
-    await copyPng(blob);
-    return true;
-  }
-
-  const text = await clipboardSource(blob);
-  const win = getCurrentWindow();
-  try {
-    await win.hide();
-    // An image always yields a new capture; the existing-row fallback id is unused.
-    await invoke("apply_clip", { id: "", clipType: "image", text });
-    return true;
-  } catch (error) {
-    await win.show();
-    await win.setFocus();
-    throw error;
-  }
+  await copyPng(blob);
+  return true;
 }
 
 export async function recognize(image: HTMLCanvasElement) {

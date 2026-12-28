@@ -1,7 +1,7 @@
 import { shallowRef } from "vue";
 import { typefaces } from "./typefaces.ts";
 import { markerPresets } from "./markers.ts";
-import { colorPresets, fontScale, presetFields, sizePresets } from "./presets.ts";
+import { colorPresets, defaultPenWidth, fontScale, presetFields, sizePresets } from "./presets.ts";
 import type { Kind, Style, ToolStyle } from "./types.ts";
 
 const key = "ipaste.capture.annotation-styles.v1";
@@ -14,7 +14,7 @@ const defaults: Omit<Style, "marker"> = {
 const { key: marker, color, width, opacity } = markerPresets[0];
 const overrides: Partial<Record<Kind, Partial<Style>>> = {
   highlight: { marker, color, width, opacity },
-  pen: { width: 3 },
+  pen: { width: defaultPenWidth },
   mosaic: { width: 32, color: "#000000" },
   spotlight: { color: "#ffffff", width: 2 },
   measure: { color: "#1285ff", width: 2 },
@@ -104,17 +104,26 @@ function toolPreferences(kind: Kind, input: Partial<Style>) {
   return style;
 }
 
+type Preferences = Partial<Record<Kind, Partial<Style>>>;
+
+// Pen thickness is local to one capture. Keep its color and all other tool
+// preferences, but don't restore an old stroke width or save it again.
+function persistentStyles(styles: Preferences) {
+  if (!styles?.pen) return styles;
+  return { ...styles, pen: { ...styles.pen, width: undefined } };
+}
+
 // Persist only validated tool settings, never pixels, annotation text or OCR data.
 export function usePreferences() {
-  const saved = shallowRef<Partial<Record<Kind, Partial<Style>>>>({});
+  const saved = shallowRef<Preferences>({});
   try {
-    const data = JSON.parse(localStorage.getItem(key) || "{}");
+    const data = persistentStyles(JSON.parse(localStorage.getItem(key) || "{}"));
     for (const kind of Object.keys(fields) as Kind[]) {
       const entry = data?.[kind];
       if (!entry) continue;
       // Retired underlines had hairline widths and near-opaque ink. Do not
       // apply those values to a highlighter or reset unrelated preferences.
-      if (kind === "highlight" && ["double", "wave", "dots"].includes(entry.marker)) continue;
+      if (kind === "highlight" && entry.marker && ["double", "wave", "dots"].includes(entry.marker)) continue;
       saved.value[kind] = toolPreferences(kind, entry);
     }
   } catch { /* Storage may be unavailable in a private webview. */ }
@@ -128,7 +137,7 @@ export function usePreferences() {
     saved.value = { ...saved.value, [kind]: toolPreferences(kind, { ...saved.value[kind], ...patch }) };
   }
   function persist() {
-    try { localStorage.setItem(key, JSON.stringify(saved.value)); } catch { /* Keep session settings. */ }
+    try { localStorage.setItem(key, JSON.stringify(persistentStyles(saved.value))); } catch { /* Keep session settings. */ }
   }
   return { get, remember, persist };
 }
