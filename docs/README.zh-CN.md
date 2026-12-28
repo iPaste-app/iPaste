@@ -15,7 +15,9 @@
 
 </div>
 
-![iPaste 剪贴板面板，显示图片的右键菜单](assets/screenshots/zh-CN/clipboard-menu.webp)
+<p align="center">
+  <a href="assets/screenshots/zh-CN/clipboard-menu.webp"><img src="assets/screenshots/zh-CN/clipboard-menu.webp" width="420" alt="iPaste 剪贴板面板，显示图片的右键菜单"></a>
+</p>
 
 ## 主要特性
 

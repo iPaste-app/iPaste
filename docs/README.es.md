@@ -15,7 +15,9 @@
 
 </div>
 
-![Portapapeles de iPaste con el menú contextual de una imagen abierto](assets/screenshots/es/clipboard-menu.webp)
+<p align="center">
+  <a href="assets/screenshots/es/clipboard-menu.webp"><img src="assets/screenshots/es/clipboard-menu.webp" width="420" alt="Portapapeles de iPaste con el menú contextual de una imagen abierto"></a>
+</p>
 
 ## Funciones
 

@@ -15,7 +15,9 @@
 
 </div>
 
-![Bir görselin sağ tıklama menüsü açıkken iPaste panosu](assets/screenshots/tr/clipboard-menu.webp)
+<p align="center">
+  <a href="assets/screenshots/tr/clipboard-menu.webp"><img src="assets/screenshots/tr/clipboard-menu.webp" width="420" alt="Bir görselin sağ tıklama menüsü açıkken iPaste panosu"></a>
+</p>
 
 ## Özellikler
 

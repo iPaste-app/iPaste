@@ -15,7 +15,9 @@
 
 </div>
 
-![Papan klip iPaste dengan menu konteks gambar terbuka](assets/screenshots/id/clipboard-menu.webp)
+<p align="center">
+  <a href="assets/screenshots/id/clipboard-menu.webp"><img src="assets/screenshots/id/clipboard-menu.webp" width="420" alt="Papan klip iPaste dengan menu konteks gambar terbuka"></a>
+</p>
 
 ## Fitur
 

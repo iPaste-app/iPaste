@@ -15,7 +15,9 @@
 
 </div>
 
-![iPaste-klembord met het contextmenu van een afbeelding geopend](assets/screenshots/nl/clipboard-menu.webp)
+<p align="center">
+  <a href="assets/screenshots/nl/clipboard-menu.webp"><img src="assets/screenshots/nl/clipboard-menu.webp" width="420" alt="iPaste-klembord met het contextmenu van een afbeelding geopend"></a>
+</p>
 
 ## Functies
 

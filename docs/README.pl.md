@@ -15,7 +15,9 @@
 
 </div>
 
-![Schowek iPaste z otwartym menu kontekstowym obrazu](assets/screenshots/pl/clipboard-menu.webp)
+<p align="center">
+  <a href="assets/screenshots/pl/clipboard-menu.webp"><img src="assets/screenshots/pl/clipboard-menu.webp" width="420" alt="Schowek iPaste z otwartym menu kontekstowym obrazu"></a>
+</p>
 
 ## Funkcje
 

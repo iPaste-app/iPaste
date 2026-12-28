@@ -15,7 +15,9 @@
 
 </div>
 
-![คลิปบอร์ดของ iPaste ขณะเปิดเมนูคลิกขวาของรูปภาพ](assets/screenshots/th/clipboard-menu.webp)
+<p align="center">
+  <a href="assets/screenshots/th/clipboard-menu.webp"><img src="assets/screenshots/th/clipboard-menu.webp" width="420" alt="คลิปบอร์ดของ iPaste ขณะเปิดเมนูคลิกขวาของรูปภาพ"></a>
+</p>
 
 ## คุณสมบัติ
 

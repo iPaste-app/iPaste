@@ -15,7 +15,9 @@
 
 </div>
 
-![Bảng tạm iPaste với menu chuột phải của một hình ảnh đang mở](assets/screenshots/vi/clipboard-menu.webp)
+<p align="center">
+  <a href="assets/screenshots/vi/clipboard-menu.webp"><img src="assets/screenshots/vi/clipboard-menu.webp" width="420" alt="Bảng tạm iPaste với menu chuột phải của một hình ảnh đang mở"></a>
+</p>
 
 ## Tính năng
 

@@ -15,7 +15,9 @@
 
 </div>
 
-![Pannello degli appunti di iPaste con il menu contestuale di un’immagine aperto](assets/screenshots/it/clipboard-menu.webp)
+<p align="center">
+  <a href="assets/screenshots/it/clipboard-menu.webp"><img src="assets/screenshots/it/clipboard-menu.webp" width="420" alt="Pannello degli appunti di iPaste con il menu contestuale di un’immagine aperto"></a>
+</p>
 
 ## Funzionalità
 

@@ -15,7 +15,9 @@
 
 </div>
 
-![iPaste-Zwischenablage mit geöffnetem Kontextmenü eines Bildes](assets/screenshots/de/clipboard-menu.webp)
+<p align="center">
+  <a href="assets/screenshots/de/clipboard-menu.webp"><img src="assets/screenshots/de/clipboard-menu.webp" width="420" alt="iPaste-Zwischenablage mit geöffnetem Kontextmenü eines Bildes"></a>
+</p>
 
 ## Funktionen
 

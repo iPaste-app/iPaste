@@ -15,7 +15,9 @@
 
 </div>
 
-![Presse-papiers iPaste avec le menu contextuel d’une image ouvert](assets/screenshots/fr/clipboard-menu.webp)
+<p align="center">
+  <a href="assets/screenshots/fr/clipboard-menu.webp"><img src="assets/screenshots/fr/clipboard-menu.webp" width="420" alt="Presse-papiers iPaste avec le menu contextuel d’une image ouvert"></a>
+</p>
 
 ## Fonctionnalités
 

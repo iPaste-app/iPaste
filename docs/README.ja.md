@@ -15,7 +15,9 @@
 
 </div>
 
-![画像のコンテキストメニューを開いた iPaste のクリップボードパネル](assets/screenshots/ja/clipboard-menu.webp)
+<p align="center">
+  <a href="assets/screenshots/ja/clipboard-menu.webp"><img src="assets/screenshots/ja/clipboard-menu.webp" width="420" alt="画像のコンテキストメニューを開いた iPaste のクリップボードパネル"></a>
+</p>
 
 ## 主な機能
 

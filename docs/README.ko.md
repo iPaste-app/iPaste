@@ -15,7 +15,9 @@
 
 </div>
 
-![이미지의 컨텍스트 메뉴가 열린 iPaste 클립보드 패널](assets/screenshots/ko/clipboard-menu.webp)
+<p align="center">
+  <a href="assets/screenshots/ko/clipboard-menu.webp"><img src="assets/screenshots/ko/clipboard-menu.webp" width="420" alt="이미지의 컨텍스트 메뉴가 열린 iPaste 클립보드 패널"></a>
+</p>
 
 ## 주요 기능
 

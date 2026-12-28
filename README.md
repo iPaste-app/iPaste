@@ -15,7 +15,9 @@
 
 </div>
 
-![iPaste clipboard with the context menu for an image open](docs/assets/screenshots/en/clipboard-menu.webp)
+<p align="center">
+  <a href="docs/assets/screenshots/en/clipboard-menu.webp"><img src="docs/assets/screenshots/en/clipboard-menu.webp" width="420" alt="iPaste clipboard with the context menu for an image open"></a>
+</p>
 
 ## Features
 

@@ -15,7 +15,9 @@
 
 </div>
 
-![Панель буфера обмена iPaste с открытым контекстным меню изображения](assets/screenshots/ru/clipboard-menu.webp)
+<p align="center">
+  <a href="assets/screenshots/ru/clipboard-menu.webp"><img src="assets/screenshots/ru/clipboard-menu.webp" width="420" alt="Панель буфера обмена iPaste с открытым контекстным меню изображения"></a>
+</p>
 
 ## Возможности
 

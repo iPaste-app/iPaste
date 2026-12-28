@@ -15,7 +15,9 @@
 
 </div>
 
-![iPaste 剪貼簿面板，已開啟圖片的右鍵選單](assets/screenshots/zh-TW/clipboard-menu.webp)
+<p align="center">
+  <a href="assets/screenshots/zh-TW/clipboard-menu.webp"><img src="assets/screenshots/zh-TW/clipboard-menu.webp" width="420" alt="iPaste 剪貼簿面板，已開啟圖片的右鍵選單"></a>
+</p>
 
 ## 功能
 

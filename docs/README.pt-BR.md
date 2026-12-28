@@ -15,7 +15,9 @@
 
 </div>
 
-![Área de transferência do iPaste com o menu de contexto de uma imagem aberto](assets/screenshots/pt-BR/clipboard-menu.webp)
+<p align="center">
+  <a href="assets/screenshots/pt-BR/clipboard-menu.webp"><img src="assets/screenshots/pt-BR/clipboard-menu.webp" width="420" alt="Área de transferência do iPaste com o menu de contexto de uma imagem aberto"></a>
+</p>
 
 ## Recursos
 
