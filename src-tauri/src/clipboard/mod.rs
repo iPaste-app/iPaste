@@ -5,7 +5,9 @@ pub(crate) mod marker;
 mod native_image;
 mod paste;
 pub(crate) mod png;
+pub(crate) mod privacy;
 pub(crate) mod reader;
+pub(crate) mod sensitive;
 mod watcher;
 pub(crate) mod writer;
 
@@ -14,30 +16,30 @@ pub(crate) use watcher::spawn_clipboard_watcher;
 
 use crate::{
     models::{CapturedClipboardItem, ClipboardCaptured},
-    AppState, Store,
+    AppState,
 };
 use append::AppendCopyState;
 use serde::Serialize;
-use std::sync::Mutex;
+use std::sync::{Mutex, RwLock};
 use tauri::Emitter;
 
 pub(crate) struct ClipboardState {
+    pub(crate) privacy: RwLock<privacy::PrivacyRules>,
     is_listening: Mutex<bool>,
     append_copy: Mutex<AppendCopyState>,
     marker: marker::ClipboardMarker,
 }
 
-impl Default for ClipboardState {
-    fn default() -> Self {
+impl ClipboardState {
+    pub(crate) fn new(rules: privacy::PrivacyRules) -> Self {
         Self {
+            privacy: RwLock::new(rules),
             is_listening: Mutex::new(true),
             append_copy: Mutex::default(),
             marker: marker::ClipboardMarker::default(),
         }
     }
-}
 
-impl ClipboardState {
     pub(crate) fn is_listening(&self) -> Result<bool, String> {
         self.is_listening
             .lock()
@@ -83,10 +85,19 @@ pub(crate) fn update_listening(
 
 pub(crate) fn record_capture(
     app: &tauri::AppHandle,
-    store: &Store,
+    state: &AppState,
     item: CapturedClipboardItem,
 ) -> Result<(), String> {
-    let captured = store.insert_captured_item(item)?;
+    if state
+        .clipboard
+        .privacy
+        .read()
+        .map_err(|e| e.to_string())?
+        .ignores(&item)
+    {
+        return Ok(());
+    }
+    let captured = state.store.insert_captured_item(item)?;
     emit_captured(app, captured);
     Ok(())
 }

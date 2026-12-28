@@ -38,6 +38,21 @@ fn poll(app: &tauri::AppHandle, store: &Store, clipboard: &ClipboardState) -> u6
     // the payload as ephemeral. Take the command lock before reading it.
     #[cfg(target_os = "linux")]
     let _capture_guard = super::access::lock_capture();
+    let check_flags = clipboard
+        .privacy
+        .read()
+        .map(|rules| rules.sensitive)
+        .unwrap_or(true);
+    if check_flags {
+        match super::sensitive::is_sensitive() {
+            Some(true) => {
+                clipboard.marker.remember(before_change_id, None);
+                return 150;
+            }
+            None => return 150,
+            Some(false) => {}
+        }
+    }
     match read_clipboard_item() {
         Ok(ClipboardRead::Item(item)) => {
             let after_change_id = observed_clipboard_change_id();
@@ -71,7 +86,8 @@ fn poll(app: &tauri::AppHandle, store: &Store, clipboard: &ClipboardState) -> u6
             }
 
             match capture_result {
-                Ok(captured) => emit_captured(app, captured),
+                Ok(Some(captured)) => emit_captured(app, captured),
+                Ok(None) => {}
                 Err(error) => {
                     let _ = app.emit("ipaste://capture-error", error);
                 }
@@ -97,12 +113,24 @@ fn persist_capture(
     clipboard: &ClipboardState,
     item: CapturedClipboardItem,
     change_id: Option<u64>,
-) -> Result<ClipboardCaptured, String> {
+) -> Result<Option<ClipboardCaptured>, String> {
+    let rules = clipboard.privacy.read().map_err(|e| e.to_string())?;
+    if rules.ignores(&item) {
+        // Without sequence numbers, remember only the in-memory deduplication hash.
+        clipboard
+            .marker
+            .remember(change_id, change_id.is_none().then_some(item.content_hash));
+        return Ok(None);
+    }
     // Append-copy records the marker for its newly combined text, not the input.
-    if let Some(captured) =
-        capture_append_copy_item(store, &clipboard.append_copy, &clipboard.marker, &item)?
-    {
-        return Ok(captured);
+    if let Some(captured) = capture_append_copy_item(
+        store,
+        &clipboard.append_copy,
+        &clipboard.marker,
+        &item,
+        &rules,
+    )? {
+        return Ok(Some(captured));
     }
     let content_hash = item.content_hash.clone();
     let captured = store.insert_captured_item(item)?;
@@ -110,5 +138,36 @@ fn persist_capture(
     if observed_clipboard_change_id() == change_id {
         clipboard.marker.remember(change_id, Some(content_hash));
     }
-    Ok(captured)
+    Ok(Some(captured))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::clipboard::capture::captured_text;
+
+    #[test]
+    fn privacy_skip_never_enters_history_or_append_buffer() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = Store::new(dir.path().join("private.sqlite")).unwrap();
+        let clipboard = ClipboardState::new(Default::default());
+        let before = store.snapshot().unwrap().0.total_count;
+        for enabled in [false, true] {
+            {
+                let mut append = clipboard.append_copy.lock().unwrap();
+                append.is_enabled = enabled;
+                append.session_id = Some("session".into());
+                append.text = "keep".into();
+            }
+            let item = captured_text(None, "password=example").unwrap();
+            let id = if enabled { Some(42) } else { None };
+            let hash = item.content_hash.clone();
+            assert!(persist_capture(&store, &clipboard, item, id)
+                .unwrap()
+                .is_none());
+            assert!(!clipboard.marker.should_capture(id, &hash));
+            assert_eq!(clipboard.append_copy.lock().unwrap().text, "keep");
+            assert_eq!(store.snapshot().unwrap().0.total_count, before);
+        }
+    }
 }

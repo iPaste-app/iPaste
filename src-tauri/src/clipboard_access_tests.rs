@@ -332,7 +332,29 @@ fn run_isolated_child() {
 
     reproduce_cross_thread_close_error(private.desktop_handle());
     verify_project_clipboard_access(private.desktop_handle());
+    verify_privacy_markers();
     compare_image_paste_latency();
+}
+
+fn verify_privacy_markers() {
+    use crate::clipboard::sensitive::is_sensitive;
+    use arboard::SetExtWindows;
+
+    let mut clipboard = Clipboard::new().unwrap();
+    clipboard
+        .set()
+        .exclude_from_history()
+        .text("private")
+        .unwrap();
+    assert_eq!(is_sensitive(), Some(true));
+    clipboard
+        .set()
+        .exclude_from_monitoring()
+        .text("concealed")
+        .unwrap();
+    assert_eq!(is_sensitive(), Some(true));
+    clipboard.set_text("ordinary").unwrap();
+    assert_eq!(is_sensitive(), Some(false));
 }
 
 fn reproduce_cross_thread_close_error(desktop: usize) {

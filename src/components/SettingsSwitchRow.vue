@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { useId, type Component } from "vue";
 import { AlertCircle } from "lucide-vue-next";
+import SettingsSwitch from "./SettingsSwitch.vue";
 
 defineProps<{
   icon: Component;
@@ -27,21 +28,14 @@ const descriptionId = useId();
         <span class="min-w-0 wrap-anywhere">{{ error }}</span>
       </p>
     </div>
-    <button
+    <SettingsSwitch
       v-if="enabled !== null"
-      type="button"
-      role="switch"
-      class="switch-control"
-      :class="{ 'switch-control-active': enabled }"
-      :aria-label="title"
+      :enabled="enabled"
+      :label="title"
       :aria-describedby="descriptionId"
-      :aria-checked="enabled"
-      :aria-busy="busy"
-      :disabled="busy"
-      @click="$emit('toggle')"
-    >
-      <span aria-hidden="true" />
-    </button>
+      :busy="busy"
+      @toggle="$emit('toggle')"
+    />
     <slot v-else name="pending" />
   </section>
 </template>

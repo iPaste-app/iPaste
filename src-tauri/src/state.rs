@@ -45,8 +45,8 @@ impl AppState {
         let tray = TrayMenu::new(app, settings)?;
         Ok(Self {
             tray,
+            clipboard: Arc::new(ClipboardState::new(store.privacy_rules()?)),
             store,
-            clipboard: Arc::default(),
             lan_share: lan_share::ShareManager::default(),
             settings_target: Mutex::new(None),
             #[cfg(target_os = "windows")]

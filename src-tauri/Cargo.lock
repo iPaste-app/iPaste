@@ -2655,6 +2655,7 @@ dependencies = [
  "rand 0.9.4",
  "rapidocr-core",
  "rayon",
+ "regex",
  "reqwest",
  "rfd",
  "rusqlite",

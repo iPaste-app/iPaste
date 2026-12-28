@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { createRenderer, h, markRaw, nextTick, ref } from "vue";
-import LanguageSelect from "../src/components/LanguageSelect.vue";
+import SettingsSelect from "../src/components/SettingsSelect.vue";
 import { cleanLanguage, currentLanguage, currentLocale, languageOptions, setLanguage, t } from "../src/i18n";
 import { catalogs, getCatalog, type Language } from "../src/i18n/catalogs";
 
@@ -70,6 +70,8 @@ class HostNode {
 
   constructor(public tag: string) {}
 
+  closest() { return null; }
+
   focus() {
     focused = this;
     this.props.onFocus?.();
@@ -108,9 +110,10 @@ test("keyboard navigation can reach and select the end of the scrollable languag
   const root = new HostNode("root");
   const selected = ref<Language>("pt-BR");
   const app = renderer.createApp({
-    render: () => h(LanguageSelect, {
+    render: () => h(SettingsSelect, {
       modelValue: selected.value,
       options: languageOptions,
+      label: t("settings.language.title"),
       "onUpdate:modelValue": (value: Language) => { selected.value = value; },
     }),
   });

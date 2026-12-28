@@ -265,7 +265,14 @@ fn file_capture_does_not_enter_or_mutate_append_copy_session() {
     }));
     let marker = ClipboardMarker::default();
     marker.remember(Some(42), Some("existing-hash".into()));
-    let result = capture_append_copy_item(&fixture.store, &append_state, &marker, &item).unwrap();
+    let result = capture_append_copy_item(
+        &fixture.store,
+        &append_state,
+        &marker,
+        &item,
+        &Default::default(),
+    )
+    .unwrap();
 
     assert!(result.is_none());
     let state = append_state.lock().unwrap();

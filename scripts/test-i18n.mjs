@@ -23,13 +23,13 @@ const { outputFiles } = await build({
   platform: "node",
   format: "cjs",
   plugins: [{
-    name: "compile-language-select",
+    name: "compile-settings-select",
     setup(builder) {
-      builder.onLoad({ filter: /LanguageSelect\.vue$/ }, async ({ path: filename }) => {
+      builder.onLoad({ filter: /SettingsSelect\.vue$/ }, async ({ path: filename }) => {
         const source = await readFile(filename, "utf8");
         // Exercise real component state and callbacks without a DOM or CSS transitions.
         const { descriptor } = parse(source.replace("<Transition ", '<Transition :css="false" '), { filename });
-        const { content } = compileScript(descriptor, { id: "language-select-test", inlineTemplate: true });
+        const { content } = compileScript(descriptor, { id: "settings-select-test", inlineTemplate: true });
         return { contents: content, loader: "ts" };
       });
     },

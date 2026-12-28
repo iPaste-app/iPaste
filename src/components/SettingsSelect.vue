@@ -1,34 +1,26 @@
-<script setup lang="ts">
+<script setup lang="ts" generic="T extends string">
 import { Check, ChevronDown } from "lucide-vue-next";
 import { computed, nextTick, onMounted, onUnmounted, ref, useId } from "vue";
-import { t } from "../i18n";
-import type { Language } from "../types";
-
-type LanguageSelectOption = {
-  value: Language;
-  label: string;
-};
 
 const props = defineProps<{
-  modelValue: Language;
-  options: LanguageSelectOption[];
-  label?: string;
+  modelValue: T;
+  options: readonly { value: T; label: string; lang?: string }[];
+  label: string;
+  disabled?: boolean;
+  compact?: boolean;
 }>();
-
-const emit = defineEmits<{
-  "update:modelValue": [value: Language];
-}>();
+const emit = defineEmits<{ "update:modelValue": [value: T] }>();
 
 const root = ref<HTMLElement | null>(null);
 const trigger = ref<HTMLButtonElement | null>(null);
-const optionRefs = new Map<Language, HTMLButtonElement>();
+const optionRefs = new Map<T, HTMLButtonElement>();
 const isOpen = ref(false);
+const opensUp = ref(false);
 const activeIndex = ref(0);
 const listboxId = useId();
 const labelId = `${listboxId}-label`;
 const valueId = `${listboxId}-value`;
 
-const selectLabel = computed(() => props.label ?? t("settings.language.title"));
 const selectedIndex = computed(() => props.options.findIndex((option) => option.value === props.modelValue));
 const selectedOption = computed(() => props.options[selectedIndex.value] ?? props.options[0]);
 
@@ -40,9 +32,9 @@ onUnmounted(() => {
   document.removeEventListener("pointerdown", handleDocumentPointerDown);
 });
 
-function setOptionRef(element: unknown, language: Language) {
-  if (element instanceof HTMLButtonElement) optionRefs.set(language, element);
-  else optionRefs.delete(language);
+function setOptionRef(element: unknown, value: T) {
+  if (element instanceof HTMLButtonElement) optionRefs.set(value, element);
+  else optionRefs.delete(value);
 }
 
 function focusOption(index: number) {
@@ -54,7 +46,13 @@ function focusOption(index: number) {
 }
 
 function openMenu() {
-  if (!props.options.length) return;
+  if (props.disabled || !props.options.length) return;
+  const container = root.value?.closest(".settings-content");
+  if (container && root.value) {
+    const bounds = container.getBoundingClientRect();
+    const rect = root.value.getBoundingClientRect();
+    opensUp.value = rect.top - bounds.top > bounds.bottom - rect.bottom;
+  }
   isOpen.value = true;
   focusOption(Math.max(selectedIndex.value, 0));
 }
@@ -74,7 +72,7 @@ function toggleMenu() {
   }
 }
 
-function chooseLanguage(value: Language) {
+function chooseOption(value: T) {
   if (value !== props.modelValue) {
     emit("update:modelValue", value);
   }
@@ -145,11 +143,17 @@ function handleDocumentPointerDown(event: PointerEvent) {
 </script>
 
 <template>
-  <div ref="root" class="language-select" :class="{ 'language-select-open': isOpen }" @focusout="handleFocusOut">
+  <div
+    ref="root"
+    class="settings-select"
+    :class="{ 'settings-select-open': isOpen, 'settings-select-up': opensUp, 'settings-select-compact': compact }"
+    @focusout="handleFocusOut"
+  >
     <button
       ref="trigger"
       type="button"
-      class="language-select-trigger"
+      class="settings-select-trigger"
+      :disabled="disabled"
       :aria-labelledby="`${labelId} ${valueId}`"
       aria-haspopup="listbox"
       :aria-expanded="isOpen"
@@ -157,32 +161,32 @@ function handleDocumentPointerDown(event: PointerEvent) {
       @click="toggleMenu"
       @keydown="handleTriggerKeydown"
     >
-      <span :id="labelId" class="sr-only">{{ selectLabel }}</span>
-      <span :id="valueId" class="language-select-value" :lang="selectedOption?.value">{{ selectedOption?.label }}</span>
-      <ChevronDown class="language-select-chevron size-4" aria-hidden="true" />
+      <span :id="labelId" class="sr-only">{{ label }}</span>
+      <span :id="valueId" class="settings-select-value" :lang="selectedOption?.lang">{{ selectedOption?.label }}</span>
+      <ChevronDown class="settings-select-chevron size-4" aria-hidden="true" />
     </button>
 
-    <Transition name="language-select-popover">
-      <div v-if="isOpen" :id="listboxId" class="language-select-menu subtle-scrollbar" role="listbox" :aria-label="selectLabel">
+    <Transition name="settings-select-popover">
+      <div v-if="isOpen" :id="listboxId" class="settings-select-menu subtle-scrollbar" role="listbox" :aria-label="label">
         <button
           v-for="(option, index) in options"
           :id="`${listboxId}-option-${index}`"
           :key="option.value"
           :ref="(element) => setOptionRef(element, option.value)"
           type="button"
-          class="language-select-option"
+          class="settings-select-option"
           :class="{
-            'language-select-option-active': activeIndex === index,
-            'language-select-option-selected': modelValue === option.value,
+            'settings-select-option-active': activeIndex === index,
+            'settings-select-option-selected': modelValue === option.value,
           }"
           role="option"
           :tabindex="activeIndex === index ? 0 : -1"
           :aria-selected="modelValue === option.value"
-          @click="chooseLanguage(option.value)"
+          @click="chooseOption(option.value)"
           @keydown="handleOptionKeydown"
           @focus="activeIndex = index"
         >
-          <span :lang="option.value">{{ option.label }}</span>
+          <span :lang="option.lang">{{ option.label }}</span>
           <Check v-if="modelValue === option.value" class="size-4" aria-hidden="true" />
         </button>
       </div>

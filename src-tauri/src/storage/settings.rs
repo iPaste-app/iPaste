@@ -1,6 +1,7 @@
 use super::{err, Store};
 use crate::{
     app_locale::{clean_language, DEFAULT_LANGUAGE},
+    clipboard::privacy::PrivacyRules,
     models::AppSettings,
     settings::{
         clean_append_copy_timeout_minutes, clean_ocr_mode, clean_panel_layout,
@@ -26,6 +27,24 @@ pub(super) fn write_setting(conn: &Connection, key: &str, value: &str) -> Result
 }
 
 impl Store {
+    // Keep private keywords out of app snapshots, cloud settings and broadcast events.
+    pub(crate) fn privacy_rules(&self) -> Result<PrivacyRules, String> {
+        let Some(json) = self.setting_value_with_conn(&self.connect()?, "privacy_rules")? else {
+            return Ok(PrivacyRules::default());
+        };
+        serde_json::from_str::<PrivacyRules>(&json)
+            .map_err(|_| "Invalid privacy rules".to_string())?
+            .validated()
+    }
+
+    pub(crate) fn save_privacy_rules(&self, rules: &PrivacyRules) -> Result<(), String> {
+        write_setting(
+            &self.connect()?,
+            "privacy_rules",
+            &serde_json::to_string(rules).map_err(err)?,
+        )
+    }
+
     pub(crate) fn settings(&self) -> Result<AppSettings, String> {
         let conn = self.connect()?;
         self.settings_with_conn(&conn)

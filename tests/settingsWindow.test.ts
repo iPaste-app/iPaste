@@ -22,6 +22,13 @@ function node(tag = "", text = "") {
   return markRaw({
     tag, tagName: tag.toUpperCase(), text, props: {}, children: [], parent: null,
     style: {}, value: "", addEventListener() {}, removeEventListener() {},
+    closest(selector) {
+      for (let el = this; el; el = el.parent) if (hasClass(el, selector.slice(1))) return el;
+      return null;
+    },
+    getBoundingClientRect() {
+      return hasClass(this, "settings-content") ? { top: 64, bottom: 520 } : { top: 450, bottom: 486 };
+    },
     setAttribute(key, value) { this.props[key] = value; },
     removeAttribute(key) { delete this.props[key]; },
     getRootNode() { return globalThis.document; },
@@ -1155,5 +1162,87 @@ test("cloud status supports retry, editing without revealing the key, and confir
     assert.equal(disconnects, 1);
     assert.equal(toggle.props["aria-checked"], false);
     assert.ok(!text(panel).includes("https://sync.example.org"));
+  } finally { f.preferences.resolve(); f.autostart.resolve(false); f.app.unmount(); }
+});
+
+test("privacy rules persist after navigation and failed updates keep the last saved settings", async () => {
+  const f = fixture();
+  let rules = {
+    apiKeys: true, tokens: true, sensitive: true, credentials: true, privateKeys: true,
+    randomPasswords: false, codes: false, custom: [],
+  };
+  let fail = false;
+  state.api.privacyRules = async () => structuredClone(rules);
+  state.api.updatePrivacyRules = async next => {
+    if (fail) throw new Error("unavailable");
+    rules = structuredClone(next);
+    return rules;
+  };
+  const submit = async () => {
+    all(f.root, el => el.tag === "form")[0].props.onSubmit({ preventDefault() {} });
+    await flush();
+  };
+  const setKeyword = value => all(f.root, el => el.tag === "input")[0].props["onUpdate:modelValue"](value);
+  const chooseMode = async mode => {
+    const trigger = all(f.root, el => el.props["aria-haspopup"] === "listbox")[0];
+    trigger.props.onClick();
+    await nextTick();
+    assert.equal(trigger.props["aria-expanded"], true);
+    assert.ok(hasClass(trigger.parent, "settings-select-up"));
+    const options = all(f.root, el => el.props.role === "option");
+    assert.equal(options.length, 3);
+    assert.equal(options.filter(el => el.props["aria-selected"]).length, 1);
+    options.find(el => text(el) === `privacy.${mode}`).props.onClick();
+    await nextTick();
+    assert.equal(trigger.props["aria-expanded"], false);
+  };
+  try {
+    await f.select("privacy");
+    await flush();
+    assert.equal(all(f.root, el => el.props.role === "switch").length, 7);
+    button(f.root, "privacy.apiKeys").props.onClick();
+    await flush();
+    assert.equal(rules.apiKeys, false);
+    fail = true;
+    button(f.root, "privacy.tokens").props.onClick();
+    await flush();
+    assert.equal(button(f.root, "privacy.tokens").props["aria-checked"], true);
+    assert.ok(text(f.root).includes("privacy.saveError"));
+    fail = false;
+    button(f.root, "privacy.add").props.onClick();
+    await nextTick();
+    setKeyword("   ");
+    await submit();
+    assert.equal(rules.custom.length, 0);
+    setKeyword(" Team- ");
+    await chooseMode("startsWith");
+    await submit();
+    assert.deepEqual(rules.custom, [{ mode: "startsWith", value: "Team-", enabled: true }]);
+    await f.select("general");
+    await f.select("privacy");
+    await flush();
+    button(f.root, "privacy.startsWith Team-").props.onClick();
+    await flush();
+    assert.equal(rules.custom[0].enabled, false);
+    button(f.root, "privacy.add").props.onClick();
+    await nextTick();
+    setKeyword("team-");
+    await chooseMode("startsWith");
+    await submit();
+    assert.ok(text(f.root).includes("privacy.duplicate"));
+    button(f.root, "common.cancel").props.onClick();
+    await nextTick();
+    button(f.root, "common.edit").props.onClick();
+    await nextTick();
+    await chooseMode("endsWith");
+    setKeyword("@site.dev");
+    await submit();
+    assert.deepEqual(rules.custom, [{ mode: "endsWith", value: "@site.dev", enabled: false }]);
+    button(f.root, "common.delete").props.onClick();
+    await nextTick();
+    assert.equal(rules.custom.length, 1);
+    button(f.root, "common.confirmDelete").props.onClick();
+    await flush();
+    assert.equal(rules.custom.length, 0);
   } finally { f.preferences.resolve(); f.autostart.resolve(false); f.app.unmount(); }
 });

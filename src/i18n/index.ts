@@ -10,6 +10,7 @@ export { cleanLanguage, currentLanguage, DEFAULT_LANGUAGE, setLanguage } from ".
 export const languageOptions = (Object.keys(catalogs) as Language[]).map((value) => ({
   value,
   label: catalogs[value].label,
+  lang: value,
 }));
 
 export const currentLocale = computed(() => getCatalog(currentLanguage.value).locale ?? currentLanguage.value);

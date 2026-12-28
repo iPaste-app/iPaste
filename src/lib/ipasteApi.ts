@@ -23,6 +23,7 @@ import type {
   MfaAccountInput,
   OcrMode,
   OcrInstallStatus,
+  PrivacyRules,
   SettingsTarget,
   StarPromptState,
   StorageCleanupTarget,
@@ -30,6 +31,10 @@ import type {
 } from "../types";
 
 const isTauri = "__TAURI_INTERNALS__" in window;
+let fallbackPrivacyRules: PrivacyRules = {
+  apiKeys: true, tokens: true, sensitive: true, credentials: true, privateKeys: true,
+  randomPasswords: false, codes: false, custom: [],
+};
 const fallbackAppInfo: AppInfo = {
   version: appPackage.version,
 };
@@ -183,6 +188,13 @@ export const ipasteApi = {
   },
   imageThumbnail(path: string): Promise<string> {
     return isTauri ? invoke<string>("image_thumbnail", { path }) : Promise.resolve(path);
+  },
+  privacyRules() {
+    return call<PrivacyRules>("get_privacy_rules", undefined, fallbackPrivacyRules);
+  },
+  updatePrivacyRules(rules: PrivacyRules) {
+    if (!isTauri) fallbackPrivacyRules = structuredClone(rules);
+    return call<PrivacyRules>("update_privacy_rules", { rules }, fallbackPrivacyRules);
   },
   settings() {
     return call<AppSettings>("get_app_settings", undefined, mockSnapshot.settings);

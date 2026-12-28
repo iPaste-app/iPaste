@@ -1,6 +1,7 @@
 use crate::{
     app_locale::localized_text,
     app_shortcuts,
+    clipboard::privacy::PrivacyRules,
     models::AppSettings,
     settings::emit_settings_changed,
     window::{
@@ -10,6 +11,34 @@ use crate::{
     AppState,
 };
 use tauri::{Emitter, Manager};
+
+#[tauri::command]
+pub(crate) fn get_privacy_rules(state: tauri::State<'_, AppState>) -> Result<PrivacyRules, String> {
+    state
+        .clipboard
+        .privacy
+        .read()
+        .map(|rules| rules.clone())
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub(crate) async fn update_privacy_rules(
+    state: tauri::State<'_, AppState>,
+    rules: PrivacyRules,
+) -> Result<PrivacyRules, String> {
+    let rules = rules.validated()?;
+    let store = state.store.clone();
+    let clipboard = state.clipboard.clone();
+    tokio::task::spawn_blocking(move || {
+        let mut current = clipboard.privacy.write().map_err(|e| e.to_string())?;
+        store.save_privacy_rules(&rules)?;
+        *current = rules.clone();
+        Ok(rules)
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
 
 #[tauri::command]
 pub(crate) async fn get_app_settings(

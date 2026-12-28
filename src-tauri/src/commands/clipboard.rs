@@ -13,7 +13,7 @@ pub(crate) async fn copy_clip(
 ) -> Result<(), String> {
     let _operation = access::lock_command().await;
     if let Some(item) = state.clipboard.write_clip(&clip_type, text).await? {
-        record_capture(&app, &state.store, item)?;
+        record_capture(&app, &state, item)?;
     }
     Ok(())
 }
@@ -32,7 +32,7 @@ pub(crate) async fn apply_clip(
     // A failed paste must not refresh history or count towards the star prompt.
     paste_to_previous_app(&app, target_app_bundle_id)?;
     if let Some(item) = captured {
-        record_capture(&app, &state.store, item)?;
+        record_capture(&app, &state, item)?;
     } else {
         state.store.touch_clip(&id)?;
     }

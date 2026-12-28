@@ -25,6 +25,7 @@ import {
   Keyboard,
   ListOrdered,
   LoaderCircle,
+  LockKeyhole,
   Move,
   Power,
   RefreshCw,
@@ -39,9 +40,10 @@ import {
   Zap,
 } from "lucide-vue-next";
 import CloudSettingsPanel from "./CloudSettingsPanel.vue";
-import LanguageSelect from "./LanguageSelect.vue";
+import SettingsSelect from "./SettingsSelect.vue";
 import SettingsSwitchRow from "./SettingsSwitchRow.vue";
 import ShortcutBindings from "./ShortcutBindings.vue";
+import PrivacySettingsPanel from "./PrivacySettingsPanel.vue";
 import StorageSettingsPanel from "./StorageSettingsPanel.vue";
 import OcrSettingsPanel from "./OcrSettingsPanel.vue";
 import { desktopPlatform } from "../lib/platform";
@@ -61,7 +63,7 @@ import type { AppInfo, Language, PanelLayout, PanelOpenBehavior } from "../types
 
 const logoUrl = new URL("../../assets/branding/stack/app-source.svg", import.meta.url).href;
 const store = useIpasteStore();
-type SettingsTab = "general" | "shortcuts" | "ocr" | "storage" | "dataManagement" | "permissions" | "about";
+type SettingsTab = "general" | "shortcuts" | "ocr" | "privacy" | "storage" | "dataManagement" | "permissions" | "about";
 const activeTab = ref<SettingsTab>("general");
 const hasOpenedOcr = ref(false);
 const ocrNavigationRevision = ref(0);
@@ -118,6 +120,7 @@ const tabs = computed(() => {
   const items: Array<{ id: SettingsTab; label: string; icon: typeof SlidersHorizontal }> = [
     { id: "general", label: t("settings.tabs.general"), icon: SlidersHorizontal },
     { id: "shortcuts", label: t("settings.tabs.shortcuts"), icon: Keyboard },
+    { id: "privacy", label: t("settings.tabs.privacy"), icon: LockKeyhole },
     { id: "storage", label: t("settings.tabs.storage"), icon: HardDrive },
     { id: "dataManagement", label: t("settings.tabs.dataManagement"), icon: Cloud },
     { id: "about", label: t("settings.tabs.about"), icon: Info },
@@ -301,7 +304,7 @@ async function updateLanguage(language: Language) {
                 <p class="mt-1 text-sm text-slate-500">{{ t("settings.language.description") }}</p>
               </div>
 
-              <LanguageSelect
+              <SettingsSelect
                 class="settings-language-select"
                 :model-value="store.language"
                 :options="languageOptions"
@@ -460,6 +463,7 @@ async function updateLanguage(language: Language) {
           </div>
         </div>
 
+        <PrivacySettingsPanel v-else-if="activeTab === 'privacy'" />
         <StorageSettingsPanel v-else-if="activeTab === 'storage'" :preferences-loaded="preferencesLoaded" @open-ocr="activeTab = 'ocr'" />
         <CloudSettingsPanel v-else-if="activeTab === 'dataManagement' && preferencesLoaded" />
         <div v-else-if="activeTab === 'permissions'" class="settings-section">

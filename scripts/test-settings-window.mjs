@@ -13,6 +13,7 @@ globalThis.window = {
   removeEventListener(name, handler) { if (keyListeners.get(name) === handler) keyListeners.delete(name); },
 };
 globalThis.Document = class {};
+globalThis.HTMLButtonElement = class {};
 globalThis.ShadowRoot = class {};
 globalThis.document = { activeElement: null, createElement() { return {}; }, addEventListener() {}, removeEventListener() {} };
 Object.defineProperty(globalThis, "navigator", { configurable: true, value: { platform: "Win32", userAgent: "Windows" } });
@@ -55,6 +56,7 @@ const stubs = {
 };
 const components = new Map(await Promise.all([
   "components/CloudSettingsPanel.vue", "components/StorageSettingsPanel.vue", "components/SettingsWindow.vue", "components/SettingsSwitchRow.vue",
+  "components/SettingsSelect.vue", "components/PrivacySettingsPanel.vue", "components/SettingsSwitch.vue",
   "components/ShortcutBindings.vue", "components/OcrSettingsPanel.vue",
   "components/OcrSetupGuide.vue", "documents/DocumentLibrary.vue", "components/ShortcutBindingDialog.vue",
 ].map(async name => {
@@ -62,7 +64,7 @@ const components = new Map(await Promise.all([
   return [filename, await readFile(filename, "utf8")];
 })));
 const icons = new Set([...components.values()].flatMap(source =>
-  source.match(/import\s*{([^}]+)}\s*from "lucide-vue-next"/s)[1].split(",").map(x => x.trim().split(/\s+as\s+/)[0]).filter(Boolean),
+  source.match(/import\s*{([^}]+)}\s*from "lucide-vue-next"/s)?.[1].split(",").map(x => x.trim().split(/\s+as\s+/)[0]).filter(Boolean) ?? [],
 ));
 stubs.icons = [...icons].map(name => `export const ${name} = {render: () => null};`).join("\n");
 const routes = [
@@ -88,7 +90,7 @@ const result = await build({
     });
     builder.onLoad({ filter: /.*/, namespace: "settings-test" }, ({ path: name }) => ({ contents: stubs[name], resolveDir: process.cwd() }));
     builder.onLoad({ filter: /\.vue$/ }, ({ path: filename }) => {
-      const { descriptor } = parse(components.get(filename), { filename });
+      const { descriptor } = parse(components.get(filename).replace("<Transition ", '<Transition :css="false" '), { filename });
       const compiled = compileScript(descriptor, {
         id: path.basename(filename, ".vue"), inlineTemplate: true,
         templateOptions: { compilerOptions: { hoistStatic: false } },

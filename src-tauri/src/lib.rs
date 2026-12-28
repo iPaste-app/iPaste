@@ -160,6 +160,8 @@ pub fn run() {
             commands::settings::save_main_window_size,
             commands::app::get_snapshot,
             commands::settings::get_app_settings,
+            commands::settings::get_privacy_rules,
+            commands::settings::update_privacy_rules,
             storage::maintenance::get_storage_usage,
             storage::maintenance::cleanup_storage,
             storage::maintenance::open_storage_directory,

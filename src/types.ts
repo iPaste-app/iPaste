@@ -2,6 +2,23 @@ import type { Language } from "./i18n/catalogs";
 
 export type { Language } from "./i18n/catalogs";
 
+export type PrivacyKeyword = {
+  mode: "contains" | "startsWith" | "endsWith";
+  value: string;
+  enabled: boolean;
+};
+
+export type PrivacyRules = {
+  apiKeys: boolean;
+  tokens: boolean;
+  sensitive: boolean;
+  credentials: boolean;
+  privateKeys: boolean;
+  randomPasswords: boolean;
+  codes: boolean;
+  custom: PrivacyKeyword[];
+};
+
 export type ClipType = "text" | "link" | "color" | "image" | "file" | "html";
 
 // A file clip stores an immutable absolute path in `text`, never file contents.

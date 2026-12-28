@@ -116,6 +116,7 @@ pub(crate) fn capture_append_copy_item(
     append_copy_state: &Mutex<AppendCopyState>,
     marker: &ClipboardMarker,
     item: &CapturedClipboardItem,
+    rules: &super::privacy::PrivacyRules,
 ) -> Result<Option<ClipboardCaptured>, String> {
     if matches!(item.clip_type.as_str(), "image" | "file") || item.text.trim().is_empty() {
         return Ok(None);
@@ -134,11 +135,13 @@ pub(crate) fn capture_append_copy_item(
             return Ok(None);
         };
 
-        (
-            append_copy.clip_id.clone(),
-            session_id,
-            append_copy_text(&append_copy.text, &item.text),
-        )
+        let next_text = append_copy_text(&append_copy.text, &item.text);
+        // A newly enabled rule may protect an earlier part of this session.
+        // Never republish it; only record the already checked new item separately.
+        if !append_copy.text.is_empty() && rules.ignores_text(&next_text) {
+            return Ok(None);
+        }
+        (append_copy.clip_id.clone(), session_id, next_text)
     };
 
     let captured = store.upsert_append_copy_item(clip_id, &session_id, next_text)?;
