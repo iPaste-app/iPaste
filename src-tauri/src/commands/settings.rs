@@ -109,6 +109,51 @@ pub(crate) async fn set_app_shortcut_enabled(
     app_shortcuts::set_enabled(&app, &state, enabled)
 }
 
+#[cfg(target_os = "macos")]
+#[tauri::command]
+pub(crate) fn update_dock_icon(
+    app: tauri::AppHandle,
+    state: tauri::State<'_, AppState>,
+    visible: bool,
+) -> Result<AppSettings, String> {
+    let previous = state.store.settings()?;
+    if previous.show_dock_icon == visible {
+        return Ok(previous);
+    }
+
+    let settings = state.store.update_dock_icon(visible)?;
+    let policy = if visible {
+        tauri::ActivationPolicy::Regular
+    } else {
+        tauri::ActivationPolicy::Accessory
+    };
+    let focused_settings = app
+        .get_webview_window(SETTINGS_WINDOW)
+        .filter(|window| !visible && window.is_focused().unwrap_or(false));
+    if let Err(error) = app.set_activation_policy(policy) {
+        state.store.update_dock_icon(previous.show_dock_icon)?;
+        return Err(error.to_string());
+    }
+    if let Some(window) = focused_settings {
+        tauri::async_runtime::spawn(restore_settings_focus(window));
+    }
+    emit_settings_changed(&app, &settings);
+    Ok(settings)
+}
+
+#[cfg(target_os = "macos")]
+async fn restore_settings_focus(window: tauri::WebviewWindow) {
+    // AppKit deactivates the app when the Dock icon disappears and may ignore
+    // the first focus request while that transition is still in progress.
+    for delay_ms in [32, 80] {
+        tokio::time::sleep(std::time::Duration::from_millis(delay_ms)).await;
+        if !window.is_visible().unwrap_or(false) || window.is_focused().unwrap_or(true) {
+            break;
+        }
+        let _ = window.set_focus();
+    }
+}
+
 #[tauri::command]
 pub(crate) fn update_panel_open_behavior(
     app: tauri::AppHandle,

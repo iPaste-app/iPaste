@@ -60,6 +60,7 @@ export const useIpasteStore = defineStore("ipaste", () => {
   const error = ref<string | null>(null);
   const retentionDays = ref(DEFAULT_RETENTION_DAYS);
   const appendCopyTimeoutMinutes = ref(DEFAULT_APPEND_COPY_TIMEOUT_MINUTES);
+  const showDockIcon = ref(false);
   const panelOpenBehavior = ref<PanelOpenBehavior>("history");
   const panelLayout = ref<PanelLayout>(DEFAULT_PANEL_LAYOUT);
   const ocrMode = ref<OcrMode>(DEFAULT_OCR_MODE);
@@ -585,6 +586,10 @@ export const useIpasteStore = defineStore("ipaste", () => {
     applySettings(await ipasteApi.setAppShortcutEnabled(enabled));
   }
 
+  async function updateDockIcon(visible: boolean) {
+    applySettings(await ipasteApi.updateDockIcon(visible));
+  }
+
   async function updatePanelOpenBehavior(behavior: PanelOpenBehavior) {
     const settings = await ipasteApi.updatePanelOpenBehavior(behavior);
     applySettings(settings);
@@ -761,6 +766,7 @@ export const useIpasteStore = defineStore("ipaste", () => {
     if (settings.captureShortcut !== undefined) captureShortcut.value = settings.captureShortcut;
     retentionDays.value = settings.retentionDays;
     appendCopyTimeoutMinutes.value = cleanAppendCopyTimeoutMinutes(settings.appendCopyTimeoutMinutes);
+    if (settings.showDockIcon !== undefined) showDockIcon.value = settings.showDockIcon;
     panelOpenBehavior.value = settings.panelOpenBehavior;
     panelLayout.value = cleanPanelLayout(settings.panelLayout);
     ocrMode.value = cleanOcrMode(settings.ocrMode);
@@ -954,6 +960,7 @@ export const useIpasteStore = defineStore("ipaste", () => {
     error,
     retentionDays,
     appendCopyTimeoutMinutes,
+    showDockIcon,
     panelOpenBehavior,
     panelLayout,
     ocrMode,
@@ -995,6 +1002,7 @@ export const useIpasteStore = defineStore("ipaste", () => {
     updateShortcut,
     updateAppCenterShortcut,
     setAppShortcutEnabled,
+    updateDockIcon,
     updatePanelOpenBehavior,
     updatePanelLayout,
     updateOcrMode,

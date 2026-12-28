@@ -116,6 +116,7 @@ export type AppSettings = {
   captureShortcut?: string;
   retentionDays: number;
   appendCopyTimeoutMinutes: number;
+  showDockIcon?: boolean;
   panelOpenBehavior: PanelOpenBehavior;
   panelLayout: PanelLayout;
   ocrMode: OcrMode;

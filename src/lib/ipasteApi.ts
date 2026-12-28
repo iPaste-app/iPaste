@@ -155,6 +155,7 @@ const mockSnapshot: AppSnapshot = {
     captureShortcut: shortcutDefaults.capture,
     retentionDays: 30,
     appendCopyTimeoutMinutes: 1,
+    showDockIcon: false,
     panelOpenBehavior: "history",
     panelLayout: "top",
     ocrMode: "fast",
@@ -549,6 +550,10 @@ export const ipasteApi = {
   },
   setAppShortcutEnabled(enabled: boolean) {
     return call<AppSettings>("set_app_shortcut_enabled", { enabled }, mockSnapshot.settings);
+  },
+  updateDockIcon(visible: boolean) {
+    if (!isTauri) mockSnapshot.settings.showDockIcon = visible;
+    return call<AppSettings>("update_dock_icon", { visible }, mockSnapshot.settings);
   },
   updatePanelOpenBehavior(behavior: AppSettings["panelOpenBehavior"]) {
     return call<AppSettings>("update_panel_open_behavior", { behavior }, {

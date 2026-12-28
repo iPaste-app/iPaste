@@ -38,7 +38,7 @@ mod window_size_tests;
 use platform::is_wayland_session;
 use state::AppState;
 use storage::Store;
-use tauri::Manager;
+use tauri::{Manager, RunEvent};
 use tauri_plugin_autostart::MacosLauncher;
 use window::{show_main_window, MainWindowActivation};
 
@@ -49,6 +49,10 @@ fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
     let db_path = app.path().app_data_dir()?.join("ipaste.sqlite3");
     let store = Store::new(db_path)?;
     let settings = store.settings()?;
+    #[cfg(target_os = "macos")]
+    if settings.show_dock_icon {
+        app.set_activation_policy(tauri::ActivationPolicy::Regular);
+    }
     let state = AppState::new(app.handle(), store.clone(), &settings)?;
     #[cfg(target_os = "linux")]
     linux::observe_clipboard_changes();
@@ -83,7 +87,7 @@ pub fn run() {
     let builder = builder.plugin(tauri_plugin_single_instance::init(|app, _, _| {
         let _ = show_main_window(app, MainWindowActivation::Activate);
     }));
-    builder
+    let app = builder
         .append_invoke_initialization_script(format!(
             "\nwindow.__IPASTE_DESKTOP__ = {{ os: '{}', wayland: {} }};",
             std::env::consts::OS,
@@ -192,6 +196,8 @@ pub fn run() {
             commands::settings::update_authenticator_shortcut,
             commands::settings::update_app_center_shortcut,
             commands::settings::set_app_shortcut_enabled,
+            #[cfg(target_os = "macos")]
+            commands::settings::update_dock_icon,
             commands::settings::update_panel_open_behavior,
             commands::settings::update_panel_layout,
             commands::ocr::update_ocr_mode,
@@ -226,12 +232,31 @@ pub fn run() {
         .on_window_event(window::on_window_event)
         .on_menu_event(tray::on_menu_event)
         .build(tauri::generate_context!())
-        .expect("error while building tauri application")
-        .run(|app, event| {
-            if matches!(event, tauri::RunEvent::Exit) {
-                if let Some(state) = app.try_state::<AppState>() {
-                    tauri::async_runtime::block_on(state.lan_share.stop(None));
-                }
+        .expect("error while building tauri application");
+
+    // Match LSUIElement before the event loop applies its default policy and calls setup.
+    #[cfg(target_os = "macos")]
+    let app = {
+        let mut app = app;
+        app.set_activation_policy(tauri::ActivationPolicy::Accessory);
+        app
+    };
+
+    app.run(|app, event| match event {
+        #[cfg(target_os = "macos")]
+        RunEvent::Reopen {
+            has_visible_windows: false,
+            ..
+        } => {
+            if let Err(error) = show_main_window(app, MainWindowActivation::Activate) {
+                eprintln!("Failed to reopen iPaste: {error}");
             }
-        });
+        }
+        RunEvent::Exit => {
+            if let Some(state) = app.try_state::<AppState>() {
+                tauri::async_runtime::block_on(state.lan_share.stop(None));
+            }
+        }
+        _ => {}
+    });
 }

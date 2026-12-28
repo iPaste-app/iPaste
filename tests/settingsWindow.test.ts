@@ -482,7 +482,7 @@ function fixture(options: { library?: boolean; initialTab?: "ocr" | "shortcuts";
   };
   state.store = reactive({
     language: "en", retentionDays: 30, appendCopyTimeoutMinutes: 1,
-    panelOpenBehavior: "history", panelLayout: "top", ocrMode: "fast",
+    panelOpenBehavior: "history", panelLayout: "top", ocrMode: "fast", showDockIcon: false,
     shortcut: "CommandOrControl+Shift+V", cloud: disconnectedCloudSettings(),
     appCenterShortcut: "CommandOrControl+Shift+A",
     documentShortcut: "CommandOrControl+Alt+N",
@@ -524,7 +524,73 @@ test("opening settings performs no OCR mount or clipboard snapshot; autostart re
     const control = all(f.root, el => el.props.role === "switch")[0];
     assert.equal(control.props["aria-checked"], true);
     assert.equal(state.writes, 0, "reading must not enable or disable autostart");
+    assert.ok(!text(f.root).includes("settings.dock.title"));
   } finally { f.preferences.resolve(); f.app.unmount(); }
+});
+
+for (const os of ["windows", "linux"]) {
+  test(`${os} omits the Dock setting after preferences load`, async () => {
+    window.__IPASTE_DESKTOP__ = { os, wayland: false };
+    const f = fixture();
+    try {
+      f.preferences.resolve();
+      f.autostart.resolve(false);
+      await flush();
+      assert.ok(!text(f.root).includes("settings.dock.title"));
+      assert.ok(!text(f.root).includes("settings.dock.description"));
+      const labels = all(f.root, el => el.props.role === "switch").map(el => el.props["aria-label"]);
+      assert.ok(labels.includes("settings.autostart.title"));
+      assert.ok(!labels.includes("settings.dock.title"));
+    } finally {
+      f.app.unmount();
+      delete window.__IPASTE_DESKTOP__;
+    }
+  });
+}
+
+test("macOS Dock switch waits for preferences, guards repeated clicks and retries failed saves", async () => {
+  window.__IPASTE_DESKTOP__ = { os: "macos", wayland: false };
+  const f = fixture();
+  const pending = deferred();
+  const writes: boolean[] = [];
+  state.store.updateDockIcon = async (visible: boolean) => {
+    writes.push(visible);
+    if (writes.length === 1) await pending.promise;
+    if (writes.length === 2) throw new Error("save failed");
+    state.store.showDockIcon = visible;
+  };
+  try {
+    assert.equal(all(f.root, el => el.props.role === "switch").length, 0);
+    f.preferences.resolve();
+    await flush();
+    const control = button(f.root, "settings.dock.title");
+    assert.equal(control.props["aria-checked"], false);
+    control.props.onClick();
+    control.props.onClick();
+    await nextTick();
+    assert.deepEqual(writes, [true]);
+    assert.equal(control.props.disabled, true);
+    pending.resolve();
+    await flush();
+    assert.equal(control.props["aria-checked"], true);
+    control.props.onClick();
+    await flush();
+    assert.equal(control.props["aria-checked"], true);
+    assert.equal(control.props.disabled, false);
+    assert.ok(text(f.root).includes("settings.dock.updateError"));
+    control.props.onClick();
+    await flush();
+    assert.equal(control.props["aria-checked"], false);
+    assert.ok(!text(f.root).includes("settings.dock.updateError"));
+    assert.deepEqual(writes, [true, false, false]);
+    assert.equal(state.writes, 0);
+  } finally {
+    pending.resolve();
+    f.preferences.resolve();
+    f.autostart.resolve(false);
+    f.app.unmount();
+    delete window.__IPASTE_DESKTOP__;
+  }
 });
 
 test("OCR and About are mutually exclusive, and revisiting OCR retains its component", async () => {

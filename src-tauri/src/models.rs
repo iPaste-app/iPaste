@@ -82,6 +82,9 @@ pub(crate) struct AppSettings {
     pub(crate) capture_shortcut: String,
     pub(crate) retention_days: i64,
     pub(crate) append_copy_timeout_minutes: i64,
+    #[cfg(target_os = "macos")]
+    #[serde(default)]
+    pub(crate) show_dock_icon: bool,
     pub(crate) panel_open_behavior: String,
     pub(crate) panel_layout: String,
     pub(crate) ocr_mode: String,

@@ -14,6 +14,7 @@ import {
   ClipboardPlus,
   Cpu,
   Database,
+  Dock,
   Download,
   ExternalLink,
   Eye,
@@ -39,6 +40,7 @@ import {
 } from "lucide-vue-next";
 import CloudSettingsPanel from "./CloudSettingsPanel.vue";
 import LanguageSelect from "./LanguageSelect.vue";
+import SettingsSwitchRow from "./SettingsSwitchRow.vue";
 import ShortcutBindings from "./ShortcutBindings.vue";
 import StorageSettingsPanel from "./StorageSettingsPanel.vue";
 import OcrSettingsPanel from "./OcrSettingsPanel.vue";
@@ -80,6 +82,8 @@ const autostartEnabled = ref<boolean | null>(null);
 const isLoadingAutostart = ref(true);
 const isUpdatingAutostart = ref(false);
 const autostartError = ref<string | null>(null);
+const isUpdatingDockIcon = ref(false);
+const dockIconError = ref<string | null>(null);
 const updater = useUpdater();
 
 useSettingsNavigation((target) => {
@@ -228,6 +232,19 @@ async function toggleAutostart() {
   }
 }
 
+async function toggleDockIcon() {
+  if (!preferencesLoaded.value || isUpdatingDockIcon.value) return;
+  isUpdatingDockIcon.value = true;
+  dockIconError.value = null;
+  try {
+    await store.updateDockIcon(!store.showDockIcon);
+  } catch (error) {
+    dockIconError.value = t("settings.dock.updateError", { error: String(error) });
+  } finally {
+    isUpdatingDockIcon.value = false;
+  }
+}
+
 async function updatePanelOpenBehavior(behavior: PanelOpenBehavior) {
   await store.updatePanelOpenBehavior(behavior);
 }
@@ -293,40 +310,34 @@ async function updateLanguage(language: Language) {
               />
             </section>
 
-            <section class="settings-general-item">
-              <div class="settings-icon">
-                <Power class="size-5" />
-              </div>
+            <SettingsSwitchRow
+              :icon="Power"
+              :title="t('settings.autostart.title')"
+              :description="t('settings.autostart.description')"
+              :enabled="autostartEnabled"
+              :busy="isLoadingAutostart || isUpdatingAutostart"
+              :error="autostartError"
+              @toggle="toggleAutostart"
+            >
+              <template #pending>
+                <div class="autostart-pending" role="status">
+                  <LoaderCircle v-if="isLoadingAutostart" class="size-4 update-spin" aria-hidden="true" />
+                  <span v-if="isLoadingAutostart" class="sr-only">{{ t("settings.autostart.checking") }}</span>
+                  <button v-else type="button" class="permission-link" @click="loadAutostartStatus">{{ t("settings.retry") }}</button>
+                </div>
+              </template>
+            </SettingsSwitchRow>
 
-              <div class="min-w-0 flex-1">
-                <h2 class="text-sm font-semibold text-slate-950">{{ t("settings.autostart.title") }}</h2>
-                <p class="mt-1 text-sm text-slate-500">{{ t("settings.autostart.description") }}</p>
-                <p v-if="autostartError" class="mt-2 flex items-start gap-1.5 text-xs leading-5 text-red-700" role="alert">
-                  <AlertCircle class="mt-0.5 size-3.5 shrink-0" />
-                  <span>{{ autostartError }}</span>
-                </p>
-              </div>
-
-              <button
-                v-if="autostartEnabled !== null"
-                type="button"
-                role="switch"
-                class="switch-control"
-                :class="{ 'switch-control-active': autostartEnabled }"
-                :aria-label="t('settings.autostart.title')"
-                :aria-checked="autostartEnabled"
-                :aria-busy="isLoadingAutostart || isUpdatingAutostart"
-                :disabled="isLoadingAutostart || isUpdatingAutostart"
-                @click="toggleAutostart"
-              >
-                <span aria-hidden="true" />
-              </button>
-              <div v-else class="autostart-pending" role="status">
-                <LoaderCircle v-if="isLoadingAutostart" class="size-4 update-spin" aria-hidden="true" />
-                <span v-if="isLoadingAutostart" class="sr-only">{{ t("settings.autostart.checking") }}</span>
-                <button v-else type="button" class="permission-link" @click="loadAutostartStatus">{{ t("settings.retry") }}</button>
-              </div>
-            </section>
+            <SettingsSwitchRow
+              v-if="isMacOs"
+              :icon="Dock"
+              :title="t('settings.dock.title')"
+              :description="t('settings.dock.description')"
+              :enabled="preferencesLoaded ? store.showDockIcon : null"
+              :busy="isUpdatingDockIcon"
+              :error="dockIconError"
+              @toggle="toggleDockIcon"
+            />
 
             <section class="settings-general-item">
               <div class="settings-icon">

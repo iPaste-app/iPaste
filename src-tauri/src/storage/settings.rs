@@ -114,6 +114,11 @@ impl Store {
             capture_shortcut,
             retention_days,
             append_copy_timeout_minutes,
+            #[cfg(target_os = "macos")]
+            show_dock_icon: self
+                .setting_value_with_conn(conn, "show_dock_icon")?
+                .as_deref()
+                == Some("true"),
             panel_open_behavior,
             panel_layout,
             ocr_mode,
@@ -196,6 +201,11 @@ impl Store {
         self.update_setting("append_copy_timeout_minutes", &minutes.to_string())
     }
 
+    #[cfg(target_os = "macos")]
+    pub(crate) fn update_dock_icon(&self, visible: bool) -> Result<AppSettings, String> {
+        self.update_setting("show_dock_icon", &visible.to_string())
+    }
+
     pub(crate) fn update_panel_open_behavior(
         &self,
         behavior: String,
@@ -246,6 +256,23 @@ impl Store {
 #[cfg(test)]
 mod tests {
     use super::Store;
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn dock_icon_defaults_to_hidden_and_survives_restarts() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("settings.sqlite");
+        let store = Store::new(path.clone()).unwrap();
+        assert!(!store.settings().unwrap().show_dock_icon);
+        for visible in [true, false] {
+            assert_eq!(
+                store.update_dock_icon(visible).unwrap().show_dock_icon,
+                visible
+            );
+            let reopened = Store::new(path.clone()).unwrap();
+            assert_eq!(reopened.settings().unwrap().show_dock_icon, visible);
+        }
+    }
 
     #[test]
     fn independent_settings_survive_reopening_and_invalid_edits() {
