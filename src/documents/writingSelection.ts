@@ -80,7 +80,8 @@ export function createWritingSelection(viewport: () => HTMLElement | undefined) 
     const { dom } = view;
     const win = dom.ownerDocument.defaultView;
     if (!writing || !win || !view.editable || !down.isPrimary || down.button !== 0) return false;
-    if ((down.target as Element).closest("input, button, label, [contenteditable='false']")) return false;
+    const target = down.target as Element;
+    if (target.closest("input, button, label, [contenteditable='false'], .resize-cursor")) return false;
 
     cancel?.();
     selecting.value = true;
@@ -104,6 +105,8 @@ export function createWritingSelection(viewport: () => HTMLElement | undefined) 
     // It leaves the default action intact for selected text and draggable nodes.
     dom.addEventListener("mousedown", (event) => {
       if (released || down.pointerType !== "mouse" || !event.defaultPrevented || event.detail !== 1) return;
+      // Table editing owns drags across cells; pointer capture would turn them into text ranges.
+      if (target.closest(".tableWrapper")) return;
       const { selection } = view.state;
       if (!(selection instanceof TextSelection) || (!selection.empty && !event.shiftKey)) return;
       const inset = parseFloat(win.getComputedStyle(dom).paddingLeft);

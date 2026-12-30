@@ -1,6 +1,7 @@
 import { computed, onMounted, onUnmounted, ref, shallowRef } from "vue";
 import { EditorState } from "@tiptap/pm/state";
-import { isNodeEmpty, type Editor } from "@tiptap/core";
+import type { Editor } from "@tiptap/core";
+import { isNoteBodyEmpty } from "./schema";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import {
@@ -34,7 +35,7 @@ export function useNoteSession(
   // Selection-only transactions reuse the document. Keep document-derived
   // data independent from the much more frequent selection changes.
   const body = computed(() => getEditor()?.state.doc);
-  const bodyEmpty = computed(() => !body.value || isNodeEmpty(body.value));
+  const bodyEmpty = computed(() => !body.value || isNoteBodyEmpty(body.value));
   const firstLine = computed(() => {
     let line = "";
     body.value?.descendants((node) => {
@@ -62,7 +63,7 @@ export function useNoteSession(
   const autosave = createAutosave(
     async () => {
       const ed = getEditor();
-      if (!ed || (!persisted && ed.isEmpty && !title.value.trim())) return;
+      if (!ed || (!persisted && !title.value.trim() && isNoteBodyEmpty(ed.state.doc))) return;
       const note = content();
       await docApi.save(note, !persisted);
       savedRevision.value++;

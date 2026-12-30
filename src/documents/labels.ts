@@ -62,6 +62,19 @@ const en = {
   list: "List",
   tasks: "Checklist",
   code: "Code block",
+  inlineCode: "Inline code",
+  insertTable: "Insert table",
+  tableOptions: "Table options",
+  headerRow: "Header row",
+  addHeader: "Use first row as header",
+  removeHeader: "Remove header style",
+  rowAbove: "Insert row above",
+  rowBelow: "Insert row below",
+  columnLeft: "Insert column left",
+  columnRight: "Insert column right",
+  deleteRow: "Delete row",
+  deleteColumn: "Delete column",
+  deleteTable: "Delete table",
   image: "Insert image",
   close: "Hide",
   format: "Format",
@@ -146,6 +159,19 @@ const zh: typeof en = {
   list: "列表",
   tasks: "待办",
   code: "代码块",
+  inlineCode: "行内代码",
+  insertTable: "插入表格",
+  tableOptions: "表格操作",
+  headerRow: "首行表头",
+  addHeader: "将首行设为表头",
+  removeHeader: "取消表头样式",
+  rowAbove: "在上方插入行",
+  rowBelow: "在下方插入行",
+  columnLeft: "在左侧插入列",
+  columnRight: "在右侧插入列",
+  deleteRow: "删除行",
+  deleteColumn: "删除列",
+  deleteTable: "删除表格",
   image: "插入图片",
   close: "隐藏",
   format: "格式",
@@ -170,3 +196,8 @@ const zh: typeof en = {
 const { language } = useI18n();
 export const d = (key: keyof typeof en) =>
   (language.value.startsWith("zh") ? zh : en)[key];
+
+export const tableSize = (rows: number, cols: number) =>
+  language.value.startsWith("zh")
+    ? `${rows} 行 × ${cols} 列`
+    : `${rows} row${rows === 1 ? "" : "s"} × ${cols} column${cols === 1 ? "" : "s"}`;

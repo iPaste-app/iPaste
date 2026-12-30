@@ -1,6 +1,8 @@
 import { Image } from "@tiptap/extension-image";
+import { isNodeEmpty } from "@tiptap/core";
+import type { Node } from "@tiptap/pm/model";
 import { headingLevels } from "./headingLevels.ts";
-import StarterKit from "@tiptap/starter-kit";
+import { StarterKit } from "@tiptap/starter-kit";
 import { TaskItem, TaskList } from "@tiptap/extension-list";
 import { TableKit } from "@tiptap/extension-table";
 import { docApi } from "./api.ts";
@@ -48,8 +50,20 @@ export const extensions = [
   NoteImage,
   TaskList,
   TaskItem,
-  TableKit.configure({ table: { cellMinWidth: 88 } }),
+  TableKit.configure({ table: { resizable: true, cellMinWidth: 56 } }),
 ];
+
+// An empty grid still carries structure and column widths worth saving.
+export function isNoteBodyEmpty(doc: Node) {
+  if (!isNodeEmpty(doc)) return false;
+  let hasTable = false;
+  doc.descendants((node) => {
+    if (node.type.name === "table") hasTable = true;
+    return !hasTable;
+  });
+  return !hasTable;
+}
+
 export function blobBase64(blob: Blob) {
   return new Promise<string>((resolve, reject) => {
     const reader = new FileReader();

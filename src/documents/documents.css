@@ -270,6 +270,19 @@
   background: var(--theme-topbar-background);
   user-select: none;
 }
+.note-chrome .note-pin {
+  border-radius: 5px;
+}
+.note-chrome .note-pin[aria-pressed="true"] {
+  color: var(--ink);
+  background: var(--field-focus);
+}
+.note-pin[aria-pressed="true"] svg {
+  fill: currentColor;
+}
+.note-chrome .note-pin[aria-pressed="true"]:hover {
+  background: var(--theme-accent-border);
+}
 .note-menu-panel button span {
   overflow: hidden;
   white-space: nowrap;
@@ -391,14 +404,31 @@ input.chrome-title {
   aspect-ratio: 1;
   padding: 0;
 }
-.heading-menu > button {
+@container (max-width: 375px) {
+  .note-toolbar {
+    gap: 1px;
+  }
+  .note-toolbar > button,
+  .note-toolbar > .note-menu > button {
+    --icon-size: 28px;
+  }
+}
+.note-toolbar > .note-menu > button {
   gap: 0;
 }
-.heading-menu .heading-caret {
+.note-toolbar .menu-caret {
   width: 10px;
 }
+.note-toolbar .table-menu > button {
+  margin-left: 4px;
+}
+.note-toolbar .table-menu.in-table > button,
+.note-toolbar .table-menu > button[aria-expanded="true"] {
+  background: var(--field-focus);
+  color: var(--ink);
+}
 .heading-menu .note-menu-panel {
-  min-width: 6rem;
+  --menu-min-width: 6rem;
 }
 .heading-menu [aria-checked="true"] {
   color: var(--ink);
@@ -433,9 +463,6 @@ input.chrome-title {
 .note-window :is(.note-toolbar, .note-bubble) button[aria-pressed="true"] {
   color: var(--ink);
   background: var(--field-focus);
-}
-.note-toolbar > button:last-child {
-  margin-left: 4px;
 }
 .note-writing {
   container-type: size;
@@ -536,8 +563,15 @@ input.chrome-title {
 }
 .note-prose .tableWrapper {
   margin: 0.55em 0;
-  overflow-x: auto;
-  scrollbar-width: thin;
+  overflow: auto hidden;
+}
+/* Keep a 5px thumb like the editor rail, with a wider drag target. */
+.note-prose .tableWrapper::-webkit-scrollbar {
+  height: 11px;
+}
+.note-prose .tableWrapper::-webkit-scrollbar-thumb {
+  min-width: 28px;
+  border-width: 3px 1px;
 }
 .note-prose table {
   width: 100%;
@@ -545,6 +579,7 @@ input.chrome-title {
   table-layout: fixed;
 }
 .note-prose :is(th, td) {
+  position: relative;
   border: 1px solid var(--line);
   padding: 5px 9px;
   text-align: start;
@@ -554,11 +589,32 @@ input.chrome-title {
   background: var(--field);
   font-weight: 600;
 }
-.note-prose :is(th, td) > :last-child {
+/* Resizing appends a widget after the last block in each cell of the column. */
+.note-prose :is(th, td) > :is(:last-child, :has(+ .column-resize-handle)) {
   margin-bottom: 0;
 }
 .note-prose .selectedCell {
   background: var(--field-focus);
+}
+.note-prose:focus .note-active-cell,
+.note-page:has(.table-menu.in-table > [aria-expanded="true"]) .note-active-cell {
+  box-shadow: inset 0 0 0 1px var(--theme-accent);
+}
+.note-prose .column-resize-handle {
+  position: absolute;
+  inset-block: 0;
+  right: -2px;
+  width: 3px;
+  z-index: 1;
+  background: var(--theme-accent);
+  pointer-events: none;
+}
+.note-prose :is(th, td):last-child .column-resize-handle {
+  right: 0;
+}
+.note-prose.resize-cursor,
+.note-prose.resize-cursor * {
+  cursor: col-resize;
 }
 .note-prose pre {
   white-space: pre-wrap;
@@ -595,8 +651,12 @@ input.chrome-title {
   right: 0;
   top: calc(100% + 5px);
   z-index: 5;
-  min-width: 150px;
-  max-width: calc(100vw - 30px);
+  /* Size to the widest action, not the sum of the inline buttons. */
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  width: max-content;
+  min-width: min(var(--menu-min-width, 150px), var(--menu-room));
+  max-width: var(--menu-room);
   overflow: auto;
   padding: 4px;
   background: white;
@@ -624,6 +684,12 @@ input.chrome-title {
 }
 .note-menu-panel button:focus-visible {
   outline-offset: -2px;
+}
+.note-menu-panel button.destructive {
+  color: #c2410c;
+}
+.note-menu-panel button.destructive:hover {
+  background: #fff7ed;
 }
 .note-tab,
 .note-tab:hover,

@@ -75,6 +75,20 @@ function fixture() {
   return { view, writing, menu, messages, hits, frame, select, fire, press };
 }
 
+test("column resizing and table cell drags do not get captured as text selections", () => {
+  const { view, menu, press, fire, frame } = fixture();
+  view.dom.closest = selector => selector.includes(".resize-cursor") ? view.dom : null;
+  press();
+  assert.equal(menu.selecting.value, false);
+  assert.equal(view.dom.hasPointerCapture(1), false);
+  view.dom.closest = selector => selector.includes(".tableWrapper") ? view.dom : null;
+  press();
+  assert.equal(view.dom.hasPointerCapture(1), false);
+  fire("pointerup");
+  frame();
+  assert.equal(menu.selecting.value, false);
+});
+
 test("dragging rapidly beyond the left gutter includes the first character and waits for release", () => {
   const { view, menu, frame, select, press, fire, messages, writing } = fixture();
   select(2, 6);

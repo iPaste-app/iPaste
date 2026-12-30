@@ -1,11 +1,13 @@
 import { computed, type Ref } from "vue";
 import { isActive, type Editor } from "@tiptap/core";
 import { NodeSelection, type EditorState } from "@tiptap/pm/state";
-import { Bold, Italic, List, ListChecks, Code2, Quote } from "lucide-vue-next";
+import { Bold, Italic, List, ListChecks, CodeXml, SquareCode, Quote } from "lucide-vue-next";
 import type { NoteAction } from "./NoteActionMenu.vue";
 import { activeTextStyle, selectBlocks, setTextStyle } from "./blockFormatting";
 import { textStyles } from "./headingLevels";
 import { d } from "./labels";
+import { useTableTools } from "./tableTools";
+import { desktopPlatform } from "../lib/platform";
 
 export function useEditorTools(editor: Ref<Editor | undefined>, selecting: Ref<boolean>) {
   // Don't scan an expanding range for marks and block types on every move.
@@ -13,6 +15,7 @@ export function useEditorTools(editor: Ref<Editor | undefined>, selecting: Ref<b
     selecting.value ? previous : editor.value?.state,
   );
   const nodeSelected = computed(() => state.value?.selection instanceof NodeSelection);
+  const table = useTableTools(editor, state);
   const pressed = (mark: string) => !!state.value && isActive(state.value, mark);
   const focus = () => editor.value?.chain().focus(undefined, { scrollIntoView: false });
   const blocks = () => focus()?.command(selectBlocks);
@@ -28,6 +31,12 @@ export function useEditorTools(editor: Ref<Editor | undefined>, selecting: Ref<b
       mark: "italic",
       icon: Italic,
       apply: () => focus()?.toggleItalic().run(),
+    },
+    {
+      key: "inlineCode",
+      mark: "code",
+      icon: CodeXml,
+      apply: () => focus()?.toggleCode().run(),
     },
   ] as const;
   const tools = [
@@ -53,23 +62,51 @@ export function useEditorTools(editor: Ref<Editor | undefined>, selecting: Ref<b
     {
       key: "code",
       mark: "codeBlock",
-      icon: Code2,
+      icon: SquareCode,
       apply: () => blocks()?.toggleCodeBlock().run(),
     },
   ] as const;
-  const inlineTools = computed(() => nodeSelected.value ? [] : inline);
+  const inlineDisabled = computed(() => nodeSelected.value || pressed("codeBlock"));
+  const inlineTools = computed(() => inlineDisabled.value ? [] : inline);
+  const { isMacOs } = desktopPlatform();
+  const mod = isMacOs ? "⌘" : "Ctrl+";
+  const modShift = isMacOs ? "⇧⌘" : "Ctrl+Shift+";
+  const modAlt = isMacOs ? "⌥⌘" : "Ctrl+Alt+";
+  const shortcuts = {
+    bold: mod + "B",
+    italic: mod + "I",
+    inlineCode: mod + "E",
+    list: modShift + "8",
+    tasks: modShift + "9",
+    quote: modShift + "B",
+    code: modAlt + "C",
+    close: mod + "W",
+  };
+  const withShortcut = (label: string, shortcut: string) => `${label} (${shortcut})`;
+  const toolTitle = (key: keyof typeof shortcuts) => withShortcut(d(key), shortcuts[key]);
+
+  function disabled(mark: string) {
+    return inlineDisabled.value && inline.some((tool) => tool.mark === mark);
+  }
   const headingActions = computed<NoteAction[]>(() => {
     const active = state.value && activeTextStyle(state.value.selection);
-    return textStyles.map((level) => ({
-      label: level ? "H" + level : d("text"),
-      checked: active === level,
-      disabled: nodeSelected.value,
-      run: () => focus()?.command(setTextStyle(level)).run(),
-    }));
+    return textStyles.map((level) => {
+      const label = level ? "H" + level : d("text");
+      return {
+        label,
+        title: withShortcut(label, modAlt + level),
+        checked: active === level,
+        disabled: nodeSelected.value,
+        run: () => focus()?.command(setTextStyle(level)).run(),
+      };
+    });
   });
   const formats = computed<NoteAction[]>(() => [
-    ...tools.map((t) => ({ label: d(t.key), icon: t.icon, run: t.apply })),
-    ...headingActions.value.map(({ label, run }) => ({ label, run })),
+    table.tableAction.value,
+    ...tools.map((t) => ({
+      label: d(t.key), title: toolTitle(t.key), icon: t.icon, run: t.apply, disabled: disabled(t.mark),
+    })),
+    ...headingActions.value.map(({ label, title, run }) => ({ label, title, run })),
   ]);
-  return { tools, inlineTools, pressed, headingActions, formats };
+  return { tools, inlineTools, pressed, disabled, toolTitle, headingActions, formats, ...table };
 }

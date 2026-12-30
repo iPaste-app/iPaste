@@ -22,6 +22,7 @@ import {
   Maximize2,
 } from "lucide-vue-next";
 import NoteActionMenu, { type NoteAction } from "./NoteActionMenu.vue";
+import NoteTablePicker from "./NoteTablePicker.vue";
 import QuickLibraryDrawer from "./QuickLibraryDrawer.vue";
 import DockBadge from "./DockBadge.vue";
 import DockAppearancePicker from "./DockAppearancePicker.vue";
@@ -35,6 +36,7 @@ import { insertPendingImages, selectedBody } from "./selection";
 import { createWritingSelection } from "./writingSelection";
 import { NoteStyleShortcuts } from "./blockFormatting";
 import { useEditorTools } from "./editorTools";
+import { activeTableCell, handleTableDelete } from "./tableTools";
 import { importImages } from "./images";
 import { createNotePasteHandler } from "./paste";
 import { extensions } from "./schema";
@@ -105,6 +107,7 @@ const editor = useEditor({
   extensions: [...extensions, NoteStyleShortcuts],
   editorProps: {
     attributes: { class: "note-prose", spellcheck: "true" },
+    decorations: activeTableCell,
     handleDOMEvents: selectionMenu.handleDOMEvents,
     handleScrollToSelection: selectionMenu.handleScrollToSelection,
     handlePaste: createNotePasteHandler(insert),
@@ -117,6 +120,7 @@ const editor = useEditor({
     },
     handleKeyDown(view, e) {
       if (e.isComposing || view.composing) return false;
+      if (handleTableDelete(view, e)) return true;
       if (e.key === "Escape" && formatOpen.value) {
         formatOpen.value = false;
         return true;
@@ -191,7 +195,7 @@ watch([busy, dock.collapsed], ([loading, collapsed]) => {
   if (!loading && !collapsed) return;
   selectionMenu.cancel();
   dismissSelectionMenu();
-  formatOpen.value = headingOpen.value = moreOpen.value = false;
+  formatOpen.value = headingOpen.value = tableOpen.value = moreOpen.value = false;
 });
 async function run(job: () => Promise<unknown>) {
   try {
@@ -216,10 +220,10 @@ function insert(files: File[], dropPos?: number) {
     });
   return imageWrites;
 }
-const { tools, inlineTools, pressed, headingActions, formats } = useEditorTools(
-  editor,
-  selectionMenu.selecting,
-);
+const {
+  tools, inlineTools, pressed, disabled, toolTitle, headingActions, formats,
+  tableOpen, inTable, tableAction, tableActions, insertTable,
+} = useEditorTools(editor, selectionMenu.selecting);
 async function share(part = false) {
   const ed = editor.value;
   if (!ed || (!hasContent.value && !part)) return;
@@ -337,8 +341,8 @@ onUnmounted(() => window.removeEventListener("keydown", closeShortcut, true));
       />
 
       <button
-        class="icon-button"
-        :class="{ 'icon-button-selected': pin }"
+        class="icon-button note-pin"
+        :aria-label="d('pin')"
         :title="d(pin ? 'unpin' : 'pin')"
         :aria-pressed="pin"
         @click="run(togglePin)"
@@ -351,7 +355,7 @@ onUnmounted(() => window.removeEventListener("keydown", closeShortcut, true));
       <NoteActionMenu v-model="moreOpen" trigger-class="icon-button" :label="d('more')" :actions="actions"
         ><MoreHorizontal
       /></NoteActionMenu>
-      <button class="icon-button" :title="d('close')" aria-keyshortcuts="Control+W Meta+W" @click="hide"><X /></button>
+      <button class="icon-button" :title="toolTitle('close')" :aria-label="d('close')" aria-keyshortcuts="Control+W Meta+W" @click="hide"><X /></button>
     </header>
     <div class="note-workspace">
       <QuickLibraryDrawer
@@ -384,18 +388,34 @@ onUnmounted(() => window.removeEventListener("keydown", closeShortcut, true));
             :actions="headingActions"
             @escape="editor?.view.focus()"
           >
-            <Heading /><ChevronDown class="heading-caret" />
+            <Heading /><ChevronDown class="menu-caret" />
           </NoteActionMenu>
           <button
             v-for="tool in tools"
             :key="tool.key"
-            :title="d(tool.key)"
+            :title="toolTitle(tool.key)"
+            :aria-label="d(tool.key)"
+            :disabled="disabled(tool.mark)"
             :aria-pressed="pressed(tool.mark)"
             @mousedown.prevent
             @click="tool.apply"
           >
             <component :is="tool.icon" />
           </button>
+          <NoteActionMenu
+            v-model="tableOpen"
+            class="table-menu"
+            :class="{ 'in-table': inTable }"
+            :label="tableAction.label"
+            :disabled="tableAction.disabled"
+            :actions="tableActions"
+            @escape="editor?.view.focus()"
+          >
+            <component :is="tableAction.icon" /><ChevronDown class="menu-caret" />
+            <template v-if="!inTable" #panel>
+              <NoteTablePicker @insert="insertTable" />
+            </template>
+          </NoteActionMenu>
           <button
             :title="d('image')"
             @mousedown.prevent
@@ -437,7 +457,8 @@ onUnmounted(() => window.removeEventListener("keydown", closeShortcut, true));
           <button
             v-for="tool in inlineTools"
             :key="tool.key"
-            :title="d(tool.key)"
+            :title="toolTitle(tool.key)"
+            :aria-label="d(tool.key)"
             :aria-pressed="pressed(tool.mark)"
             @click="tool.apply"
           >
