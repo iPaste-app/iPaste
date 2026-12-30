@@ -1,12 +1,12 @@
-import { onScopeDispose, reactive, ref } from "vue";
+import { onScopeDispose, reactive, ref, shallowRef } from "vue";
 import { d } from "../documents/labels";
 import { t } from "../i18n";
 import { getShortcutErrorMessage, shortcutConflictMessage } from "../lib/shortcutError";
 import { desktopPlatform } from "../lib/platform";
-import { shortcutDefaults, shortcutFromKeyboardEvent, shortcutsEqual, type ShortcutTarget } from "../lib/shortcuts";
+import { readShortcutStroke, shortcutDefaults, shortcutsEqual, type ShortcutStroke, type ShortcutTarget } from "../lib/shortcuts";
 import { useIpasteStore } from "../stores/ipasteStore";
 
-export function useShortcutRecorder({ inMainPanel = false } = {}) {
+export function useShortcutRecorder({ inMainPanel = false, livePreview = false } = {}) {
   const store = useIpasteStore();
   // The main panel already subscribes via store.bindEvents().
   const subscription = !inMainPanel && store.listenForSettings().catch(error => {
@@ -23,6 +23,7 @@ export function useShortcutRecorder({ inMainPanel = false } = {}) {
   const targets = Object.keys(bindings) as ShortcutTarget[];
   const drafts = reactive<Partial<Record<ShortcutTarget, string>>>({});
   const recording = ref<ShortcutTarget | null>(null);
+  const stroke = shallowRef<ShortcutStroke>();
   const saving = ref<ShortcutTarget | null>(null);
   const feedback = ref<{ target: ShortcutTarget; text: string; error: boolean } | null>(null);
   let pause: Promise<void> | null = null;
@@ -78,8 +79,10 @@ export function useShortcutRecorder({ inMainPanel = false } = {}) {
     const target = recording.value ?? feedback.value?.target;
     recordingRequest++;
     recording.value = null;
+    stroke.value = undefined;
     ready = false;
     window.removeEventListener("keydown", recordKey, true);
+    window.removeEventListener("keyup", releaseKey, true);
     window.removeEventListener("blur", stopRecording);
     if (restoring) return restoring;
     if (!pause) return Promise.resolve(true);
@@ -98,14 +101,16 @@ export function useShortcutRecorder({ inMainPanel = false } = {}) {
     return restoring;
   }
 
-  async function startRecording(target: ShortcutTarget) {
+  async function startRecording(target: ShortcutTarget, firstKey?: KeyboardEvent) {
     if (recording.value || saving.value) return;
     const request = ++recordingRequest;
     recording.value = target;
     feedback.value = null;
-    // Intercept panel shortcuts (including Esc and Cmd/Ctrl+F) even while the
-    // native registrations are still being paused or another window owns the lock.
-    if (inMainPanel) window.addEventListener("keydown", recordKey, true);
+    // Show input immediately while native registration is being paused. A complete
+    // chord is only accepted once this window owns the recording lock.
+    if (inMainPanel || livePreview) window.addEventListener("keydown", recordKey, true);
+    if (livePreview) window.addEventListener("keyup", releaseKey, true);
+    if (firstKey) recordKey(firstKey);
     window.addEventListener("blur", stopRecording);
     if (restoring) await restoring;
     if (request !== recordingRequest) return;
@@ -114,7 +119,8 @@ export function useShortcutRecorder({ inMainPanel = false } = {}) {
       await pause;
       if (request !== recordingRequest) return;
       ready = true;
-      if (!inMainPanel) window.addEventListener("keydown", recordKey, true);
+      if (!inMainPanel && !livePreview) window.addEventListener("keydown", recordKey, true);
+      acceptStroke();
     } catch (error) {
       pause = null;
       void stopRecording();
@@ -138,13 +144,23 @@ export function useShortcutRecorder({ inMainPanel = false } = {}) {
       cancelRecording();
       return;
     }
-    if (!ready || ["Shift", "Control", "Alt", "Meta", "Command"].includes(event.key)) return;
-    const value = shortcutFromKeyboardEvent(event);
-    if (!value) {
-      feedback.value = { target, text: t("settings.shortcuts.invalid"), error: true };
-      return;
-    }
-    setDraft(target, value);
+    if ((!ready && !livePreview) || event.repeat || event.isComposing) return;
+    stroke.value = readShortcutStroke(event);
+    feedback.value = stroke.value.kind === "invalid"
+      ? { target, text: t("settings.shortcuts.invalid"), error: true }
+      : null;
+    acceptStroke();
+  }
+
+  function releaseKey(event: KeyboardEvent) {
+    if (stroke.value?.kind !== "modifiers") return;
+    const next = readShortcutStroke(event);
+    if (next.kind === "modifiers") stroke.value = next;
+  }
+
+  function acceptStroke() {
+    if (!ready || !recording.value || stroke.value?.kind !== "complete") return;
+    setDraft(recording.value, stroke.value.keys.join("+"));
     void stopRecording();
   }
 
@@ -152,6 +168,17 @@ export function useShortcutRecorder({ inMainPanel = false } = {}) {
     drafts[target] = value;
     const text = conflict(target, value);
     feedback.value = text ? { target, text, error: true } : null;
+  }
+
+  function hasDraft(target: ShortcutTarget) {
+    return drafts[target] !== undefined;
+  }
+
+  function discardDraft(target: ShortcutTarget) {
+    if (saving.value) return;
+    if (recording.value === target) cancelRecording();
+    if (feedback.value?.target === target) feedback.value = null;
+    delete drafts[target];
   }
 
   function restoreDefault(target: ShortcutTarget) {
@@ -181,5 +208,8 @@ export function useShortcutRecorder({ inMainPanel = false } = {}) {
     void stopRecording();
     if (subscription) void subscription.then(unlisten => unlisten?.());
   });
-  return { recording, saving, feedback, valueFor, canSave, startRecording, cancelRecording, restoreDefault, save };
+  return {
+    recording, stroke, saving, feedback, valueFor, canSave, startRecording, cancelRecording,
+    hasDraft, discardDraft, restoreDefault, save,
+  };
 }

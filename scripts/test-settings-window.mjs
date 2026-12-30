@@ -55,9 +55,9 @@ const stubs = {
   `,
 };
 const components = new Map(await Promise.all([
-  "components/CloudSettingsPanel.vue", "components/StorageSettingsPanel.vue", "components/SettingsWindow.vue", "components/SettingsSwitchRow.vue",
+  "components/AboutSettingsPanel.vue", "components/CloudSettingsPanel.vue", "components/StorageSettingsPanel.vue", "components/SettingsWindow.vue", "components/SettingsSwitchRow.vue",
   "components/SettingsSelect.vue", "components/PrivacySettingsPanel.vue", "components/SettingsSwitch.vue",
-  "components/ShortcutBindings.vue", "components/OcrSettingsPanel.vue",
+  "components/ShortcutBindings.vue", "components/ShortcutsSettingsPanel.vue", "components/OcrSettingsPanel.vue",
   "components/OcrSetupGuide.vue", "documents/DocumentLibrary.vue", "components/ShortcutBindingDialog.vue",
 ].map(async name => {
   const filename = path.resolve("src", name);

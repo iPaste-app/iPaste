@@ -1,8 +1,9 @@
 <script setup lang="ts">
 import { openPath, openUrl } from "@tauri-apps/plugin-opener";
 import { computed, ref, watch } from "vue";
-import { AlertCircle, Check, CheckCircle2, ChevronDown, Download, ExternalLink, FolderOpen, LoaderCircle, Trash2 } from "lucide-vue-next";
+import { AlertCircle, Check, CheckCircle2, ChevronDown, Crosshair, Download, ExternalLink, FolderOpen, LoaderCircle, Trash2, Zap } from "lucide-vue-next";
 import { OCR_MODELS, formatOcrBytes, useOcrModels } from "../composables/useOcrModels";
+import { vSettingsTrack } from "../directives/settingsTrack";
 import { t } from "../i18n";
 import type { OcrMode } from "../types";
 
@@ -58,9 +59,9 @@ async function openSource() {
 
 <template>
   <section class="settings-panel settings-column-panel ocr-settings" :aria-label="t('ocr.modelSelectionTitle')">
-    <h2 class="ocr-heading">{{ t("ocr.modelSelectionTitle") }}</h2>
+    <h2 class="settings-group-heading">{{ t("ocr.modelSelectionTitle") }}</h2>
 
-    <div class="ocr-cards">
+    <div v-settings-track="'.ocr-card-active'" class="ocr-cards settings-track">
       <article
         v-for="model in OCR_MODELS"
         :key="model.mode"
@@ -75,11 +76,15 @@ async function openSource() {
         />
         <div class="ocr-card-body">
           <div class="ocr-card-heading">
+            <component :is="model.mode === 'fast' ? Zap : Crosshair" :size="19" aria-hidden="true" />
             <h3 :id="`ocr-title-${model.mode}`">{{ t(`ocr.mode.${model.mode}.title`) }}</h3>
+            <span class="ocr-selection" aria-hidden="true"><Check :size="12" :stroke-width="3" /></span>
+          </div>
+          <p class="ocr-description">{{ t(`ocr.mode.${model.mode}.description`) }}</p>
+          <div class="ocr-model-name">
+            <span>{{ model.name }}</span>
             <span class="ocr-size">{{ formatOcrBytes(statuses[model.mode]?.totalBytes ?? model.totalBytes) }}</span>
           </div>
-          <p class="ocr-model-name">{{ model.name }}</p>
-          <p class="ocr-description">{{ t(`ocr.mode.${model.mode}.description`) }}</p>
         </div>
 
         <div class="ocr-card-footer">
@@ -102,11 +107,13 @@ async function openSource() {
           <div v-else class="ocr-card-actions">
             <span v-if="loading" class="ocr-state"><LoaderCircle :size="14" class="update-spin" aria-hidden="true" />{{ t("ocr.status.checking") }}</span>
             <template v-else>
-              <span v-if="inUse(model.mode)" class="ocr-state ocr-state-active"><Check :size="14" aria-hidden="true" />{{ t("ocr.status.inUse") }}</span>
+              <span v-if="inUse(model.mode)" class="ocr-state ocr-state-active">{{ t("ocr.status.inUse") }}</span>
               <span v-else-if="installed(model.mode)" class="ocr-state">{{ t("ocr.status.downloadedBadge") }}</span>
               <button
                 v-if="!inUse(model.mode) || failure?.mode === model.mode"
                 type="button" class="settings-action-button ocr-model-action" :disabled="busy"
+                :class="{ 'ocr-model-switch': installed(model.mode) && !needsRepair(model.mode) && failure?.mode !== model.mode }"
+                :aria-describedby="`ocr-title-${model.mode}`"
                 @click="choose(model.mode)"
               >
                 <LoaderCircle v-if="operation?.mode === model.mode" :size="15" class="update-spin" aria-hidden="true" />
@@ -164,101 +171,65 @@ async function openSource() {
 </template>
 
 <style scoped>
-.ocr-settings {
-  color: #334155;
-}
-
-.ocr-heading {
-  margin: 0;
-  color: #0f172a;
-  font-size: 0.875rem;
-  font-weight: 600;
-}
-
+.ocr-settings { padding-top: 22px; color: #334155; }
 .ocr-cards {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 0.75rem;
+  gap: 12px;
 }
-
+.ocr-cards::before { border-radius: 8px; }
 .ocr-card {
   position: relative;
   isolation: isolate;
   display: flex;
   min-width: 0;
   flex-direction: column;
-  gap: 1rem;
+  gap: 12px;
   overflow: hidden;
-  border: 1px solid #e2e8f0;
-  border-radius: 0.75rem;
-  background: #f8fafc;
-  padding: 1rem;
-  transition: border-color 160ms ease, background-color 160ms ease;
+  border: 1px solid #dce2eb;
+  border-radius: 8px;
+  padding: 17px;
+  transition: border-color 160ms;
 }
-
-.ocr-card-active {
-  border-color: var(--theme-accent);
-  background: var(--theme-accent-soft);
+.ocr-card:has(.ocr-model-switch:enabled):hover { border-color: #9bb9e7; }
+.ocr-card-busy { border-color: var(--theme-accent-border); }
+.ocr-card-active { border-color: transparent; color: #1d59cc; }
+.ocr-card-body { display: flex; flex-direction: column; flex: 1; gap: 11px; }
+.ocr-card-heading { display: flex; align-items: center; gap: 8px; font-size: 14px; }
+.ocr-card-heading h3 { font-weight: 600; }
+.ocr-selection {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 17px;
+  height: 17px;
+  margin-left: auto;
+  color: transparent;
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 1.5px #cbd5e1;
+  transition: color 150ms, background-color 150ms, box-shadow 150ms;
 }
-
-.ocr-card-busy {
-  border-color: var(--theme-accent-border);
-  background: #ffffff;
-}
-
-.ocr-card-body,
-.ocr-card-footer {
-  position: relative;
-}
-
-.ocr-card-heading {
+.ocr-card-active .ocr-selection { background: #3478ee; box-shadow: none; color: white; }
+.ocr-description { font-size: 13px; line-height: 1.55; color: #526074; }
+.ocr-model-name {
   display: flex;
-  align-items: baseline;
   justify-content: space-between;
+  gap: 6px;
   flex-wrap: wrap;
-  gap: 0.375rem 0.75rem;
-}
-
-.ocr-card-heading h3 {
-  margin: 0;
-  color: #0f172a;
-  font-size: 0.875rem;
-  font-weight: 600;
-}
-
-.ocr-size,
-.ocr-model-name {
-  color: #64748b;
-  font-size: 0.75rem;
-  line-height: 1.5;
-}
-
-.ocr-size {
-  white-space: nowrap;
-  font-variant-numeric: tabular-nums;
-}
-
-.ocr-model-name {
-  margin: 0.375rem 0 0;
-}
-
-.ocr-description {
-  margin: 0.75rem 0 0;
-  color: #64748b;
-  font-size: 0.875rem;
-  line-height: 1.6;
-}
-
-.ocr-card-footer {
   margin-top: auto;
+  font-size: 12px;
+  color: var(--settings-muted);
 }
+.ocr-size { white-space: nowrap; font-variant-numeric: tabular-nums; }
+/* Installed models can switch by clicking the card. Downloads and repairs stay explicit. */
+.ocr-model-switch:enabled::after { content: ""; position: absolute; inset: 0; }
 
 .ocr-card-actions {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
   gap: 0.5rem;
-  min-height: 2.25rem;
+  min-height: 32px;
   justify-content: space-between;
 }
 
@@ -281,6 +252,7 @@ async function openSource() {
 
 .ocr-progress-fill {
   position: absolute;
+  z-index: -1;
   inset: 0;
   background: var(--theme-accent-selected);
   transform-origin: left;
@@ -330,7 +302,7 @@ async function openSource() {
 }
 
 .ocr-intro {
-  font-size: 0.875rem;
+  font-size: 13px;
 }
 
 .ocr-path {
@@ -445,7 +417,11 @@ summary:focus-visible {
   }
 }
 
-@media (max-width: 640px) {
+@media (max-width: 700px) {
+  .ocr-card { padding: 14px; }
+}
+
+@media (max-width: 580px) {
   .ocr-cards {
     grid-template-columns: minmax(0, 1fr);
   }

@@ -149,17 +149,17 @@ async function openGuide() {
 </template>
 
 <style scoped>
-.cloud { gap: 0.875rem; border-radius: 8px; color: #334155; font-size: 0.8125rem; overflow-wrap: anywhere; }
+.cloud { gap: 0.875rem; padding-top: 8px; color: #334155; font-size: 0.8125rem; overflow-wrap: anywhere; }
 .cloud :is(input, .settings-action-button, .settings-message) { border-radius: 8px; }
 .cloud :deep(svg) { flex: none; }
 .cloud-header, strong, .guide, .consent { display: flex; align-items: center; gap: 0.5rem; }
-.cloud-header { justify-content: space-between; gap: 1rem; }
+.cloud-header { gap: 12px; min-height: 64px; padding-block: 10px; }
 strong { font-size: 0.875rem; font-weight: 650; }
 .guide, .connected { color: var(--theme-accent-text); }
 .guide { align-self: flex-start; min-height: 1.75rem; font-weight: 550; }
 .guide:hover { text-decoration: underline; }
 .warning { color: #b45309; }
-.scope { margin-top: 0.25rem; line-height: 1.6; color: #475569; }
+.scope { margin-top: 3px; line-height: 18px; font-size: 12.5px; color: var(--settings-muted); }
 .fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr)); gap: 0.875rem; }
 small, dt { color: #64748b; font-size: 0.75rem; }
 .details { display: grid; gap: 0.75rem; border-block: 1px solid #e2e8f0; padding-block: 0.875rem; }

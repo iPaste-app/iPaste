@@ -23,7 +23,9 @@ function node(tag = "", text = "") {
     tag, tagName: tag.toUpperCase(), text, props: {}, children: [], parent: null,
     style: {}, value: "", addEventListener() {}, removeEventListener() {},
     closest(selector) {
-      for (let el = this; el; el = el.parent) if (hasClass(el, selector.slice(1))) return el;
+      for (let el = this; el; el = el.parent) {
+        if (selector.startsWith(".") ? hasClass(el, selector.slice(1)) : el.tag === selector) return el;
+      }
       return null;
     },
     getBoundingClientRect() {
@@ -33,6 +35,7 @@ function node(tag = "", text = "") {
     removeAttribute(key) { delete this.props[key]; },
     getRootNode() { return globalThis.document; },
     focus() { globalThis.document.activeElement = this; },
+    blur() { if (globalThis.document.activeElement === this) globalThis.document.activeElement = null; },
     showModal() { this.open = true; },
     close() { if (this.open) { this.open = false; this.props.onClose?.(); } },
   });
@@ -519,6 +522,192 @@ function fixture(options: { library?: boolean; initialTab?: "ocr" | "shortcuts";
   return { app, root, select, preferences, autostart, reads: () => ({ preferenceReads, autostartReads, snapshotReads }) };
 }
 
+test("the vertical sidebar maintains a single keyboard stop and resets content scroll", async () => {
+  const f = fixture();
+  try {
+    const list = all(f.root, el => el.props.role === "tablist")[0];
+    assert.equal(list.props["aria-orientation"], "vertical");
+    const tabs = all(list, el => el.props.role === "tab");
+    const content = all(f.root, el => el.props.role === "tabpanel")[0];
+    list.querySelectorAll = selector => selector === "button" ? tabs : [];
+    for (const [key, id] of [["End", "about"], ["ArrowDown", "general"], ["ArrowUp", "about"], ["Home", "general"], ["ArrowDown", "shortcuts"]]) {
+      content.scrollTop = 110;
+      let prevented = false;
+      list.props.onKeydown({ key, currentTarget: list, preventDefault() { prevented = true; } });
+      await nextTick();
+      const active = tabs.find(el => el.props.id === "settings-tab-" + id);
+      assert.ok(prevented);
+      assert.equal(document.activeElement, active);
+      assert.deepEqual(tabs.filter(el => el.props.tabindex === 0), [active]);
+      assert.deepEqual(tabs.filter(el => el.props["aria-selected"]), [active]);
+      assert.equal(content.props["aria-labelledby"], active.props.id);
+      assert.equal(content.scrollTop, 0);
+    }
+    assert.equal(state.ocrMounts, 0);
+  } finally { f.preferences.resolve(); f.autostart.resolve(false); f.app.unmount(); }
+});
+
+test("general controls expose only the saved selection in each of the three groups", async () => {
+  const f = fixture();
+  try {
+    const groups = all(f.root, el => el.props.role === "group");
+    const controls = groups.map(group => all(group, el => el.tag === "button"));
+    assert.deepEqual(controls.map(items => items.length), [2, 2, 4]);
+    const selected = () => controls.map(items => items.flatMap((el, i) => el.props["aria-pressed"] ? [i] : []));
+    assert.deepEqual(selected(), [[0], [0], [0]]);
+    const writes = [];
+    state.store.updatePanelOpenBehavior = value => writes.push(value);
+    state.store.updatePanelLayout = value => writes.push(value);
+    state.store.updateAppendCopyTimeout = value => writes.push(value);
+    for (const items of controls) items.at(-1).props.onClick();
+    await nextTick();
+    assert.deepEqual(writes, ["last_selected", "side", 10]);
+    assert.deepEqual(selected(), [[0], [0], [0]]);
+    Object.assign(state.store, { panelOpenBehavior: "last_selected", panelLayout: "side", appendCopyTimeoutMinutes: 10 });
+    await nextTick();
+    assert.deepEqual(selected(), [[1], [1], [3]]);
+  } finally { f.preferences.resolve(); f.autostart.resolve(false); f.app.unmount(); }
+});
+
+function strokeEvent(key, code, flags = {}) {
+  return { type: "keydown", key, code, preventDefault() {}, stopImmediatePropagation() {}, ...flags };
+}
+
+test("live keycaps follow modifiers and retain a fast chord until native pause completes", async () => {
+  const f = fixture({ initialTab: "shortcuts" });
+  const paused = deferred();
+  try {
+    f.preferences.resolve();
+    await flush();
+    state.api.setAppShortcutEnabled = async enabled => {
+      state.shortcutToggles.push(enabled);
+      if (!enabled) await paused.promise;
+    };
+    const row = all(f.root, el => hasClass(el, "settings-shortcuts-item"))[0];
+    const input = all(row, el => hasClass(el, "shortcut-capture-button"))[0];
+    const starting = input.props.onClick();
+    const press = async (key, code, flags, expected) => {
+      state.keyListeners.get(flags.type ?? "keydown")(strokeEvent(key, code, flags));
+      await nextTick();
+      assert.equal(text(input), expected);
+      assert.equal(button(row, "common.save").props.disabled, true);
+    };
+    await press("Control", "ControlLeft", { ctrlKey: true }, "Control");
+    await press("Shift", "ShiftLeft", { ctrlKey: true, shiftKey: true }, "Control+Shift");
+    await press("Control", "ControlLeft", { type: "keyup", shiftKey: true }, "Shift");
+    await press("Shift", "ShiftLeft", { type: "keyup" }, "settings.shortcuts.recording");
+    await press("x", "KeyX", {}, "X");
+    assert.equal(text(all(row, el => el.props.role === "alert")[0]), "settings.shortcuts.invalid");
+    await press("Alt", "AltLeft", { altKey: true }, "Alt");
+    assert.equal(all(row, el => el.props.role === "alert").length, 0);
+    await press("x", "KeyX", { altKey: true }, "Alt+X");
+    await press("Alt", "AltLeft", { type: "keyup" }, "Alt+X");
+    assert.deepEqual(state.shortcutWrites, []);
+    paused.resolve();
+    await starting;
+    await flush();
+    assert.equal(text(input), "Alt+X");
+    assert.equal(button(row, "common.save").props.disabled, false);
+    assert.equal(state.keyListeners.has("keyup"), false);
+    assert.deepEqual(state.shortcutToggles, [false, true]);
+  } finally { paused.resolve(); f.preferences.resolve(); f.autostart.resolve(false); f.app.unmount(); }
+});
+
+test("the focused editor can replace a conflicting chord without another click and cancel partial input", async () => {
+  const f = fixture({ initialTab: "shortcuts" });
+  try {
+    f.preferences.resolve();
+    await flush();
+    const row = all(f.root, el => hasClass(el, "settings-shortcuts-item"))[0];
+    const input = all(row, el => hasClass(el, "shortcut-capture-button"))[0];
+    await input.props.onClick();
+    state.keyListeners.get("keydown")(strokeEvent("s", "KeyS", { altKey: true }));
+    await flush();
+    assert.equal(text(input), "Alt+S");
+    assert.equal(button(row, "common.save").props.disabled, true);
+    await input.props.onKeydown(strokeEvent("Control", "ControlLeft", { ctrlKey: true }));
+    await nextTick();
+    assert.equal(text(input), "Control");
+    state.keyListeners.get("keydown")(strokeEvent("k", "KeyK", { ctrlKey: true }));
+    await flush();
+    assert.equal(text(input), "Control+K");
+    assert.equal(button(row, "common.save").props.disabled, false);
+    await input.props.onKeydown(strokeEvent("Enter", "Enter"));
+    assert.deepEqual(state.shortcutWrites, [["panel", "Control+K"]]);
+    await input.props.onClick();
+    state.keyListeners.get("keydown")(strokeEvent("Shift", "ShiftLeft", { shiftKey: true }));
+    state.keyListeners.get("keydown")(strokeEvent("Escape", "Escape"));
+    await flush();
+    assert.equal(text(input), "Control+K");
+    assert.equal(state.keyListeners.has("keyup"), false);
+    assert.deepEqual(state.shortcutToggles, [false, true, false, true, false, true]);
+  } finally { f.preferences.resolve(); f.autostart.resolve(false); f.app.unmount(); }
+});
+
+test("Escape releases the shortcut field both during recording and after a complete chord", async () => {
+  const f = fixture({ initialTab: "shortcuts" });
+  try {
+    f.preferences.resolve();
+    await flush();
+    const row = all(f.root, el => hasClass(el, "settings-shortcuts-item"))[0];
+    const input = all(row, el => hasClass(el, "shortcut-capture-button"))[0];
+    const original = text(input);
+    row.querySelector = selector => selector === ".shortcut-capture-button" ? input : null;
+    for (const draft of [false, true]) {
+      const edit = button(row, "common.edit");
+      await edit.props.onClick({ currentTarget: edit });
+      if (draft) {
+        state.keyListeners.get("keydown")(strokeEvent("k", "KeyK", { ctrlKey: true }));
+        await flush();
+        assert.equal(text(input), "Control+K");
+      }
+      assert.equal(document.activeElement, input);
+      const escape = strokeEvent("Escape", "Escape", { stopPropagation() {} });
+      if (draft) row.props.onKeydown(escape);
+      else state.keyListeners.get("keydown")(escape);
+      await flush();
+      assert.ok(document.activeElement !== input, "Escape should release the field focus");
+      assert.equal(text(input), original);
+    }
+    assert.deepEqual(state.shortcutWrites, []);
+  } finally { f.preferences.resolve(); f.autostart.resolve(false); f.app.unmount(); }
+});
+
+test("inline shortcut editing discards cancelled drafts and saves the recorded keys with Enter", async () => {
+  const f = fixture({ initialTab: "shortcuts" });
+  try {
+    f.preferences.resolve();
+    await flush();
+    const [panel, center] = all(f.root, el => hasClass(el, "settings-shortcuts-item"));
+    const capture = all(panel, el => hasClass(el, "shortcut-capture-button"))[0];
+    const original = text(capture);
+    assert.equal(all(capture, el => el.tag === "kbd").length, 3);
+    const chord = () => state.keyListeners.get("keydown")({
+      key: "x", code: "KeyX", ctrlKey: true, altKey: true,
+      preventDefault() {}, stopImmediatePropagation() {},
+    });
+    await panel.props.onDblclick();
+    chord();
+    await flush();
+    assert.equal(text(capture), "Control+Alt+X");
+    assert.notEqual(button(panel, "common.save").style.display, "none");
+    assert.equal(button(center, "common.save").style.display, "none");
+    panel.props.onKeydown({ key: "Escape", stopPropagation() {} });
+    await nextTick();
+    assert.equal(text(capture), original);
+    assert.equal(button(panel, "common.save").style.display, "none");
+    assert.deepEqual(state.shortcutWrites, []);
+    await button(panel, "common.edit").props.onClick();
+    chord();
+    await flush();
+    await capture.props.onKeydown({ key: "Enter", preventDefault() {} });
+    await nextTick();
+    assert.deepEqual(state.shortcutWrites, [["panel", "Control+Alt+X"]]);
+    assert.equal(button(panel, "common.save").style.display, "none");
+    assert.deepEqual(state.shortcutToggles, [false, true, false, true]);
+  } finally { f.preferences.resolve(); f.autostart.resolve(false); f.app.unmount(); }
+});
+
 test("opening settings performs no OCR mount or clipboard snapshot; autostart reads independently", async () => {
   const f = fixture();
   try {
@@ -975,6 +1164,8 @@ test("storage scans on demand, separates safe cleanup from confirmed history del
     button(f.root, "settings.retention.7").props.onClick();
     await nextTick();
     assert.ok(dialog.open);
+    assert.equal(button(f.root, "settings.retention.30").props["aria-pressed"], true);
+    assert.equal(button(f.root, "settings.retention.7").props["aria-pressed"], false);
     await button(f.root, "common.confirmDelete").props.onClick();
     await flush();
     assert.deepEqual(calls.at(-1), [7, 3]);

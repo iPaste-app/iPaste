@@ -103,11 +103,11 @@ async function changeRule(index: number, action: "toggle" | "delete") {
       <button v-if="!rules" class="permission-link" type="button" @click="load">{{ t("settings.retry") }}</button>
     </p>
     <template v-if="rules">
-      <section class="settings-panel settings-general-panel">
-        <h2 class="py-2.5 text-sm font-semibold text-slate-950">{{ t("privacy.builtins") }}</h2>
+      <section class="settings-panel">
+        <h2 class="settings-group-heading mb-2">{{ t("privacy.builtins") }}</h2>
         <div v-for="item in builtins" :key="item.key" class="privacy-row">
           <div class="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-3 gap-y-0.5 wrap-anywhere">
-            <span class="text-sm font-medium text-slate-800">{{ t(`privacy.${item.key}`) }}</span>
+            <span class="text-[13px] text-slate-800">{{ t(`privacy.${item.key}`) }}</span>
             <span class="text-xs text-slate-500">{{ item.hint }}</span>
           </div>
           <SettingsSwitch :enabled="rules[item.key]" :busy="busy" :label="t(`privacy.${item.key}`)"
@@ -115,9 +115,9 @@ async function changeRule(index: number, action: "toggle" | "delete") {
         </div>
       </section>
 
-      <section class="settings-panel settings-general-panel" @keydown.esc.stop="closeEditor">
-        <div class="flex flex-wrap items-center justify-between gap-2 py-2.5">
-          <h2 class="text-sm font-semibold text-slate-950">{{ t("privacy.custom") }}</h2>
+      <section class="settings-panel" @keydown.esc.stop="closeEditor">
+        <div class="flex flex-wrap items-center justify-between gap-2 pb-2">
+          <h2 class="settings-group-heading">{{ t("privacy.custom") }}</h2>
           <button v-if="!draft" ref="addButton" type="button" class="permission-link"
             :disabled="busy" @click="editRule()">
             <Plus class="size-4" aria-hidden="true" />{{ t("privacy.add") }}
@@ -164,14 +164,18 @@ async function changeRule(index: number, action: "toggle" | "delete") {
 
 <style scoped>
 .privacy-settings .permission-link { margin-top: 0; }
-.privacy-settings .settings-panel { border-radius: 8px; }
+.privacy-settings { padding-top: 22px; gap: 20px; }
 .privacy-row {
   display: flex;
   align-items: center;
   gap: 0.5rem;
-  min-height: 2.625rem;
-  padding-block: 0.375rem;
-  border-top: 1px solid #edf1f5;
+  min-height: 51px;
+  padding-block: 10px;
+}
+.privacy-row + .privacy-row { border-top: 1px solid var(--settings-line); }
+@media (max-height: 490px) {
+  .privacy-settings { padding-top: 16px; gap: 14px; }
+  .privacy-row { min-height: 45px; }
 }
 .privacy-control {
   max-width: 100%;
