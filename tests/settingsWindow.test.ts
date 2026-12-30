@@ -1079,6 +1079,7 @@ test("cloud setup starts off, verifies the workspace and requires explicit merge
     await nextTick();
     assert.equal(input("password").value, "");
     assert.equal(input("url").props.placeholder, "https://sync.example.com");
+    assert.equal(input("password").props.placeholder, "settings.cloud.apiKeyPlaceholder");
     assert.equal(button(panel, "settings.cloud.test").props.disabled, true);
     input("url").props["onUpdate:modelValue"]("https://example.org");
     input("password").props["onUpdate:modelValue"]("one-time-input");
@@ -1133,6 +1134,7 @@ test("cloud status supports retry, editing without revealing the key, and confir
     await nextTick();
     assert.equal(all(panel, el => el.props.type === "password")[0].value, "");
     assert.ok(text(panel).includes("settings.cloud.reuse"));
+    assert.equal(all(panel, el => el.props.type === "password")[0].props.placeholder, "settings.cloud.newKeyPlaceholder");
     assert.equal(button(panel, "settings.cloud.test").props.disabled, false);
     button(panel, "common.cancel").props.onClick();
     await nextTick();

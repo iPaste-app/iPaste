@@ -1,0 +1,35 @@
+/* Two uneven ink strokes sit behind the text, not under the whole row. */
+.settings-group-heading {
+  position: relative;
+  isolation: isolate;
+  width: fit-content;
+  max-width: 100%;
+  font-size: 14px;
+  line-height: 20px;
+  font-weight: 650;
+  color: #1b2330;
+}
+.settings-group-heading::before, .settings-group-heading::after {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  pointer-events: none;
+}
+.settings-group-heading::before {
+  left: -2px;
+  right: -2px;
+  bottom: 0;
+  height: 7px;
+  background: #cde5ff;
+  border-radius: 78% 35% 67% 19% / 69% 47% 87% 51%;
+  transform: rotate(-1.5deg) skewX(-16deg);
+}
+.settings-group-heading::after {
+  right: -3px;
+  bottom: -1px;
+  width: 43%;
+  height: 3px;
+  background: #76b1fa;
+  border-radius: 85% 24% 72% 33% / 84% 59% 73% 63%;
+  transform: rotate(-4deg);
+}

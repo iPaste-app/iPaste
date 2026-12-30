@@ -1,6 +1,7 @@
 @import "tailwindcss";
 @import "./theme.css";
 @import "./scrollbars.css";
+@import "./settings.css";
 
 :root {
   --window-radius: 1rem;

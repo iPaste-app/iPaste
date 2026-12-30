@@ -28,8 +28,8 @@ async function openGuide() {
 <template>
   <section class="settings-panel settings-column-panel cloud" :aria-busy="!!operation">
     <div class="cloud-header">
-      <div>
-        <strong>{{ t('settings.cloud.toggle') }}</strong>
+      <div class="min-w-0 flex-1">
+        <h2 class="settings-group-heading">{{ t('settings.cloud.toggle') }}</h2>
         <p id="cloud-scope" class="scope">{{ t('settings.cloud.scope') }}</p>
       </div>
       <button
@@ -67,6 +67,7 @@ async function openGuide() {
           <span>{{ t('settings.cloud.apiKey') }}</span>
           <input
             v-model="apiKey" type="password" autocomplete="new-password" spellcheck="false" :disabled="!!operation"
+            :placeholder="t(canReuseKey ? 'settings.cloud.newKeyPlaceholder' : 'settings.cloud.apiKeyPlaceholder')"
             :aria-describedby="canReuseKey ? 'cloud-reuse' : undefined"
           />
           <small v-if="canReuseKey" id="cloud-reuse">{{ t('settings.cloud.reuse') }}</small>
