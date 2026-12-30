@@ -7,9 +7,9 @@
     }
   </style>
   <path id="ipaste-stack-tray-page" fill="#12151B" d="
-    M2 18V7A5 5 0 0 1 7 2H18A5 5 0 0 1 22.9 6H12
-    A6 6 0 0 0 6 12V22.9A5 5 0 0 1 2 18Z"/>
-  <path fill="#3B82F6" d="
+    M1 20V7A6 6 0 0 1 7 1H20Q25 1 25 5Q25 6 24 6H13
+    A7 7 0 0 0 6 13V24Q6 25 5 25Q1 25 1 20Z"/>
+  <path transform="translate(1 1)" fill="#3B82F6" d="
     M12 8H26A4 4 0 0 1 30 12
     V24.85A0.85 0.85 0 0 1 28.55 25.45
     L22.56 19.46A0.45 0.45 0 0 1 22.76 18.7
